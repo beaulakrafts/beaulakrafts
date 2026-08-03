@@ -1,0 +1,58 @@
+{
+  "items": [
+    {
+      "name": "Amber Dusk",
+      "category": "Candles",
+      "price": 599,
+      "fragrance": "Amber, sandalwood, warm musk",
+      "burn_time": "40 hrs",
+      "description": "Our signature pour — deep amber and sandalwood, lit low and slow through a Hyderabad evening.",
+      "image": "images/candle-amber.svg"
+    },
+    {
+      "name": "Monsoon Petrichor",
+      "category": "Candles",
+      "price": 649,
+      "fragrance": "Wet earth, vetiver, green fig",
+      "burn_time": "38 hrs",
+      "description": "The smell of the first rain on dry soil, held in soy wax so it never fades with the season.",
+      "image": "images/candle-moss.svg"
+    },
+    {
+      "name": "Cedar Ember",
+      "category": "Candles",
+      "price": 599,
+      "fragrance": "Cedarwood, clove, dried orange peel",
+      "burn_time": "40 hrs",
+      "description": "Smoky and warm, built for the two months a year Hyderabad actually gets cold.",
+      "image": "images/candle-amber.svg"
+    },
+    {
+      "name": "Neroli & Fig",
+      "category": "Wax Sachets",
+      "price": 249,
+      "fragrance": "Neroli, fig leaf, white musk",
+      "burn_time": "Lasts 3–4 months",
+      "description": "Slip it into a wardrobe or drawer — a quiet, lingering scent with no flame required.",
+      "image": "images/sachet.svg"
+    },
+    {
+      "name": "Rosewood Bloom",
+      "category": "Wax Sachets",
+      "price": 249,
+      "fragrance": "Rosewood, peony, soft vanilla",
+      "burn_time": "Lasts 3–4 months",
+      "description": "A gentle floral note for gifting — pairs well with the Amber Dusk candle.",
+      "image": "images/sachet.svg"
+    },
+    {
+      "name": "The Hearth Set",
+      "category": "Gift Sets",
+      "price": 1499,
+      "fragrance": "Amber Dusk, Cedar Ember, Rosewood Bloom",
+      "burn_time": "Set of 3",
+      "description": "Our three most-gifted scents, boxed together for someone who's just moved, married, or missed.",
+      "image": "images/giftset.svg"
+    }
+  ]
+}
