@@ -1,4 +1,4 @@
-const WHATSAPP_NUMBER = "91XXXXXXXXXX"; // TODO: replace with the real WhatsApp number, digits only, country code first
+const WHATSAPP_NUMBER = "919000460042"; // TODO: replace with the real WhatsApp number, digits only, country code first
 
 let allProducts = [];
 let activeCategory = "all";
