@@ -3,76 +3,167 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Beaulakrafts — Hand-poured candles & wax sachets, Hyderabad</title>
-<meta name="description" content="Hand-poured soy candles and wax sachets made in small batches in Hyderabad. Browse the catalogue and order directly on WhatsApp.">
-
-<meta property="og:title" content="Beaulakrafts — Hand-poured candles & wax sachets">
-<meta property="og:description" content="Small-batch soy candles and wax sachets, hand-poured in Hyderabad.">
+<title>Beaulakrafts — Our new website is on its way</title>
+<meta name="description" content="Beaulakrafts hand-pours soy candles and wax sachets in small batches in Hyderabad. Our new website is being built — message us on WhatsApp to order in the meantime.">
+<meta property="og:title" content="Beaulakrafts — Coming soon">
+<meta property="og:description" content="Hand-poured soy candles & wax sachets from Hyderabad. Our new website is being built.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="images/candle-amber.svg">
-
 <link rel="icon" type="image/svg+xml" href="images/seal.svg">
 
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,300..900&family=Work+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:ital,opsz,wght@0,9..144,300..900;1,9..144,300..600&family=Work+Sans:wght@400;500;600&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 
-<link rel="stylesheet" href="style.css">
+<style>
+  :root {
+    --ink: #1B1815;
+    --ink-soft: #2A2521;
+    --parchment: #F1E9D8;
+    --amber: #C97A2B;
+    --ember: #7A3B2E;
+    --ash: #948C7E;
+    --line: #C9BB9C;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    min-height: 100vh;
+    display: flex;
+    flex-direction: column;
+    background: var(--ink);
+    color: var(--parchment);
+    font-family: "Work Sans", sans-serif;
+    line-height: 1.6;
+    overflow-x: hidden;
+  }
+  .glow {
+    position: fixed;
+    inset: auto 0 -30vh 0;
+    height: 90vh;
+    background: radial-gradient(ellipse at 50% 70%, rgba(201,122,43,.38), rgba(122,59,46,.18) 40%, transparent 70%);
+    pointer-events: none;
+    animation: breathe 6s ease-in-out infinite;
+  }
+  @keyframes breathe { 50% { opacity: .65; transform: scale(1.04); } }
+
+  main {
+    position: relative;
+    flex: 1;
+    display: grid;
+    place-items: center;
+    padding: 3rem 1.5rem;
+    text-align: center;
+  }
+  .wrap { max-width: 36rem; }
+
+  .brand {
+    display: inline-flex; align-items: center; gap: .6rem;
+    font-family: "Fraunces", serif; font-size: 1.25rem; font-weight: 600;
+    letter-spacing: .02em;
+  }
+  .brand img { width: 36px; height: 36px; }
+
+  /* Candle */
+  .candle { margin: 2.75rem auto 2.25rem; width: 64px; position: relative; }
+  .flame {
+    width: 18px; height: 34px; margin: 0 auto;
+    background: radial-gradient(ellipse at 50% 75%, #fff4d6 0 20%, #f4b860 45%, var(--amber) 70%, transparent 72%);
+    border-radius: 50% 50% 45% 45% / 65% 65% 35% 35%;
+    transform-origin: 50% 100%;
+    animation: flicker 2.4s ease-in-out infinite;
+    filter: drop-shadow(0 0 14px rgba(244,184,96,.75));
+  }
+  @keyframes flicker {
+    0%,100% { transform: rotate(-2deg) scaleY(1); }
+    30% { transform: rotate(2deg) scaleY(1.07); }
+    60% { transform: rotate(-1deg) scaleY(.95); }
+  }
+  .wick { width: 2px; height: 8px; margin: 0 auto; background: #3a2c22; }
+  .wax {
+    height: 84px; border-radius: 6px 6px 4px 4px;
+    background: linear-gradient(90deg, #e6d9bd, var(--parchment) 45%, #d9c9a6);
+    box-shadow: inset 0 6px 0 rgba(255,255,255,.35);
+  }
+
+  .eyebrow {
+    font-family: "Space Mono", monospace; font-size: .78rem;
+    letter-spacing: .18em; text-transform: uppercase; color: var(--amber);
+    margin: 0 0 .9rem;
+  }
+  h1 {
+    font-family: "Fraunces", serif; font-weight: 500;
+    font-size: clamp(2.1rem, 6vw, 3.3rem); line-height: 1.1; margin: 0 0 1.1rem;
+  }
+  h1 em { font-style: italic; color: var(--amber); font-weight: 400; }
+  .lede { color: #d8cfbd; margin: 0 auto 2rem; max-width: 30rem; }
+
+  .progress {
+    height: 4px; max-width: 16rem; margin: 0 auto 2.25rem;
+    background: rgba(241,233,216,.12); border-radius: 99px; overflow: hidden;
+  }
+  .progress span {
+    display: block; height: 100%; width: 40%;
+    background: linear-gradient(90deg, var(--ember), var(--amber));
+    border-radius: inherit;
+    animation: pour 2.8s ease-in-out infinite;
+  }
+  @keyframes pour { 0% { transform: translateX(-100%); } 100% { transform: translateX(260%); } }
+
+  .btn {
+    display: inline-flex; align-items: center; gap: .55rem;
+    padding: .85rem 1.4rem; border-radius: 99px;
+    background: var(--amber); color: var(--ink);
+    font-weight: 600; text-decoration: none;
+    transition: transform .2s, background .2s;
+  }
+  .btn:hover { background: #dd8c3a; transform: translateY(-2px); }
+  .btn:focus-visible { outline: 2px solid var(--parchment); outline-offset: 3px; }
+  .alt { margin-top: 1.1rem; font-size: .92rem; color: var(--ash); }
+  .alt a { color: var(--parchment); text-underline-offset: 3px; }
+
+  footer {
+    position: relative; text-align: center; padding: 1.5rem;
+    font-size: .8rem; color: var(--ash); border-top: 1px solid rgba(201,187,156,.15);
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .glow, .flame, .progress span { animation: none; }
+  }
+</style>
 </head>
 <body>
-
-<a class="skip-link" href="#catalogue">Skip to catalogue</a>
-
-<header class="page-header">
-  <div class="page-header-glow" aria-hidden="true"></div>
-  <div class="page-header-inner">
-    <div class="brand">
-      <img src="images/seal.svg" alt="" class="brand-seal" width="34" height="34">
-      <span>Beaulakrafts</span>
-    </div>
-    <p class="page-header-tagline">Hand-poured soy candles &amp; wax sachets, made in small batches in Hyderabad.</p>
-    <a class="btn btn-whatsapp" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener">
-      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.39 1.26 4.81L2 22l5.44-1.36c1.36.72 2.9 1.13 4.6 1.13 5.46 0 9.91-4.45 9.91-9.9C21.95 6.45 17.5 2 12.04 2zm5.8 14.02c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.12.11-1.8-.12-.42-.14-.96-.32-1.65-.62-2.9-1.25-4.8-4.16-4.94-4.35-.14-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.02-2.41.27-.29.58-.36.78-.36.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .9 2.14.07.15.12.32.02.52-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.13.63-.08.17-.2.72-.84.92-1.13.19-.29.38-.24.64-.14.26.1 1.65.78 1.93.92.29.14.48.21.55.33.07.12.07.68-.17 1.36z"/></svg>
-      Message us on WhatsApp
-    </a>
-  </div>
-</header>
+<div class="glow" aria-hidden="true"></div>
 
 <main>
-  <section class="catalogue" id="catalogue">
-    <div class="catalogue-controls">
-      <input type="search" id="search-input" placeholder="Search fragrance or name…" aria-label="Search products">
-      <div class="filter-chips" id="filter-chips" role="group" aria-label="Filter by category">
-        <button class="chip is-active" data-category="all">All</button>
-        <button class="chip" data-category="Candles">Candles</button>
-        <button class="chip" data-category="Wax Sachets">Wax Sachets</button>
-        <button class="chip" data-category="Gift Sets">Gift Sets</button>
-      </div>
+  <div class="wrap">
+    <div class="brand">
+      <img src="images/seal.svg" alt="" width="36" height="36">
+      <span>Beaulakrafts</span>
     </div>
 
-    <div class="product-grid" id="product-grid">
-      <p class="loading-note">Loading the catalogue…</p>
+    <div class="candle" aria-hidden="true">
+      <div class="flame"></div>
+      <div class="wick"></div>
+      <div class="wax"></div>
     </div>
-    <p class="empty-note" id="empty-note" hidden>Nothing matches that search — try a different fragrance note.</p>
-  </section>
+
+    <p class="eyebrow">Website in progress</p>
+    <h1>Something warm is <em>being poured.</em></h1>
+    <p class="lede">We're building our new website for hand-poured soy candles &amp; wax sachets, made in small batches in Hyderabad. It'll be ready soon. Until then, we're happy to take orders on WhatsApp.</p>
+
+    <div class="progress" role="progressbar" aria-label="Website under construction"><span></span></div>
+
+    <a class="btn" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener">
+      <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.39 1.26 4.81L2 22l5.44-1.36c1.36.72 2.9 1.13 4.6 1.13 5.46 0 9.91-4.45 9.91-9.9C21.95 6.45 17.5 2 12.04 2zm5.8 14.02c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.12.11-1.8-.12-.42-.14-.96-.32-1.65-.62-2.9-1.25-4.8-4.16-4.94-4.35-.14-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.02-2.41.27-.29.58-.36.78-.36.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .9 2.14.07.15.12.32.02.52-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.13.63-.08.17-.2.72-.84.92-1.13.19-.29.38-.24.64-.14.26.1 1.65.78 1.93.92.29.14.48.21.55.33.07.12.07.68-.17 1.36z"/></svg>
+      Order on WhatsApp
+    </a>
+    <p class="alt">or follow along on <a href="https://instagram.com/beaulakrafts" target="_blank" rel="noopener">Instagram</a></p>
+  </div>
 </main>
 
-<footer class="site-footer" id="contact">
-  <img src="images/seal.svg" alt="" class="brand-seal" width="30" height="30">
-  <p class="footer-brand">Beaulakrafts</p>
-  <p class="footer-line">Hyderabad, India</p>
-  <div class="footer-links">
-    <a href="https://wa.me/91XXXXXXXXXX" target="_blank" rel="noopener">WhatsApp</a>
-    <a href="https://instagram.com/beaulakrafts" target="_blank" rel="noopener">Instagram</a>
-    <a href="/admin/">Admin</a>
-  </div>
-  <p class="footer-fine">© <span id="year"></span> Beaulakrafts. Hand-poured, always.</p>
-</footer>
-
-<a class="whatsapp-fab" href="https://wa.me/91XXXXXXXXXX?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener" aria-label="Message us on WhatsApp">
-  <svg width="26" height="26" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.39 1.26 4.81L2 22l5.44-1.36c1.36.72 2.9 1.13 4.6 1.13 5.46 0 9.91-4.45 9.91-9.9C21.95 6.45 17.5 2 12.04 2zm5.8 14.02c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.12.11-1.8-.12-.42-.14-.96-.32-1.65-.62-2.9-1.25-4.8-4.16-4.94-4.35-.14-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.02-2.41.27-.29.58-.36.78-.36.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .9 2.14.07.15.12.32.02.52-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.13.63-.08.17-.2.72-.84.92-1.13.19-.29.38-.24.64-.14.26.1 1.65.78 1.93.92.29.14.48.21.55.33.07.12.07.68-.17 1.36z"/></svg>
-</a>
-
-<script src="products.js"></script>
+<footer>© <span id="year"></span> Beaulakrafts · Hand-poured, always.</footer>
+<script>document.getElementById('year').textContent = new Date().getFullYear();</script>
 </body>
 </html>
