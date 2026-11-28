@@ -123,6 +123,25 @@
   .alt { margin-top: 1.1rem; font-size: .92rem; color: var(--ash); }
   .alt a { color: var(--parchment); text-underline-offset: 3px; }
 
+  .catalogues { margin: 0 auto 2.25rem; max-width: 30rem; }
+  .catalogues h2 {
+    font-family: 'Space Mono', monospace; font-size: .75rem; font-weight: 400;
+    letter-spacing: .18em; text-transform: uppercase; color: var(--ash); margin: 0 0 .9rem;
+  }
+  .cat-links { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  .cat {
+    display: flex; align-items: center; gap: .75rem; text-align: left;
+    padding: .9rem 1rem; border-radius: 14px; text-decoration: none; color: var(--parchment);
+    background: rgba(241,233,216,.06); border: 1px solid rgba(201,187,156,.22);
+    transition: transform .2s, border-color .2s, background .2s;
+  }
+  .cat:hover { transform: translateY(-2px); border-color: var(--amber); background: rgba(241,233,216,.1); }
+  .cat:focus-visible { outline: 2px solid var(--parchment); outline-offset: 3px; }
+  .cat svg { flex: none; color: var(--amber); }
+  .cat strong { display: block; font-weight: 600; }
+  .cat small { display: block; font-size: .8rem; color: var(--ash); }
+  .cat.xmas svg { color: #e0605a; }
+
   footer {
     position: relative; text-align: center; padding: 1.5rem;
     font-size: .8rem; color: var(--ash); border-top: 1px solid rgba(201,187,156,.15);
@@ -151,9 +170,23 @@
 
     <p class="eyebrow">Website in progress</p>
     <h1>Something warm is <em>being poured.</em></h1>
-    <p class="lede">We're building our new website for hand-poured soy candles &amp; wax sachets, made in small batches in Hyderabad. It'll be ready soon. Until then, we're happy to take orders on WhatsApp.</p>
+    <p class="lede">We're building our new website for hand-poured soy candles &amp; wax sachets, made in small batches in Hyderabad. It'll be ready soon. Until then, browse our catalogues below and order on WhatsApp.</p>
 
     <div class="progress" role="progressbar" aria-label="Website under construction"><span></span></div>
+
+    <section class="catalogues" aria-labelledby="cat-title">
+      <h2 id="cat-title">Browse our catalogues</h2>
+      <div class="cat-links">
+        <a class="cat" href="/Beaulakrafts_Catalogue.pdf" target="_blank" rel="noopener">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><path d="M14 2v6h6"/><path d="M12 18v-6"/><path d="m9 15 3 3 3-3"/></svg>
+          <span><strong>Full Catalogue</strong><small>Candles, sachets &amp; gift sets · PDF</small></span>
+        </a>
+        <a class="cat xmas" href="/BK_Christmas_Catalogue.pdf" target="_blank" rel="noopener">
+          <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 2l1.2 2.6L16 5l-2 2 .5 2.8L12 8.5 9.5 9.8 10 7 8 5l2.8-.4z"/><path d="M12 10l-5 6h3l-4 5h12l-4-5h3z"/></svg>
+          <span><strong>Christmas Catalogue</strong><small>Festive collection · PDF</small></span>
+        </a>
+      </div>
+    </section>
 
     <a class="btn" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener">
       <svg width="18" height="18" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12.04 2C6.58 2 2.13 6.45 2.13 11.91c0 1.75.46 3.39 1.26 4.81L2 22l5.44-1.36c1.36.72 2.9 1.13 4.6 1.13 5.46 0 9.91-4.45 9.91-9.9C21.95 6.45 17.5 2 12.04 2zm5.8 14.02c-.24.68-1.4 1.3-1.93 1.38-.5.08-1.12.11-1.8-.12-.42-.14-.96-.32-1.65-.62-2.9-1.25-4.8-4.16-4.94-4.35-.14-.19-1.18-1.57-1.18-3 0-1.42.75-2.12 1.02-2.41.27-.29.58-.36.78-.36.2 0 .39 0 .56.01.18.01.42-.07.66.5.24.58.82 2 .9 2.14.07.15.12.32.02.52-.1.19-.15.31-.29.48-.15.17-.31.38-.44.51-.15.15-.3.31-.13.6.17.29.75 1.24 1.61 2.01 1.11.99 2.04 1.3 2.33 1.44.29.15.46.13.63-.08.17-.2.72-.84.92-1.13.19-.29.38-.24.64-.14.26.1 1.65.78 1.93.92.29.14.48.21.55.33.07.12.07.68-.17 1.36z"/></svg>
