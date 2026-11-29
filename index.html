@@ -3,10 +3,10 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Beaulakrafts — Hand-poured soy candles & wax sachets, Hyderabad</title>
-<meta name="description" content="Beaulakrafts hand-pours soy candles and wax sachets in Hyderabad. Browse our catalogues and order on WhatsApp.">
-<meta property="og:title" content="Beaulakrafts — Hand-poured soy candles & wax sachets">
-<meta property="og:description" content="Hand-poured soy candles, wax sachets and gift sets, made in Hyderabad.">
+<title>Beaulakrafts | Soy candles and wax sachets, Hyderabad</title>
+<meta name="description" content="Handmade soy candles, wax sachets and gift sets from Hyderabad. See the catalogue and order on WhatsApp.">
+<meta property="og:title" content="Beaulakrafts | Soy candles and wax sachets">
+<meta property="og:description" content="Soy candles, wax sachets and gift sets, made by hand in Hyderabad.">
 <meta property="og:type" content="website">
 <meta property="og:image" content="images/candle-amber.svg">
 <link rel="icon" type="image/svg+xml" href="images/seal.svg">
@@ -17,15 +17,16 @@
 
 <style>
   :root {
-    --paper: #F5F0E6;
-    --card: #EDE6D8;
-    --card-2: #E4DBC8;
-    --ink: #2B2622;
-    --clay: #A44A2E;
-    --clay-dark: #8A3C23;
-    --moss: #5F6B4A;
-    --stone: #6F675B;
-    --line: #D8CFBC;
+    --paper: #EFECE6;      /* smoked parchment */
+    --card: #D8CFC2;       /* sandstone */
+    --ink: #241B15;        /* espresso bean */
+    --clay: #8C4A27;       /* burnt amber */
+    --clay-deep: #8C4A27;
+    --clay-dark: #6F391E;
+    --flame: #B5702F;      /* candle flame */
+    --moss: #5E4F3F;       /* umber, small labels */
+    --stone: #5A4E44;      /* secondary text */
+    --line: #C9BFAF;       /* hairline borders */
   }
   * { box-sizing: border-box; }
   html { scroll-behavior: smooth; scroll-padding-top: 4.5rem; }
@@ -51,11 +52,11 @@
 
   .btn {
     display: inline-flex; align-items: center; gap: .55rem;
-    padding: .85rem 1.4rem; border-radius: 10px; font-weight: 600;
+    padding: .85rem 1.4rem; min-height: 44px; border-radius: 6px; font-weight: 600;
     text-decoration: none; border: 1px solid transparent;
     transition: background .2s, border-color .2s, color .2s;
   }
-  .btn-primary { background: var(--clay); color: #fff; }
+  .btn-primary { background: var(--clay-deep); color: var(--paper); }
   .btn-primary:hover { background: var(--clay-dark); }
   .btn-ghost { border-color: var(--ink); color: var(--ink); }
   .btn-ghost:hover { background: var(--ink); color: var(--paper); }
@@ -64,7 +65,7 @@
   /* Nav */
   .nav {
     position: sticky; top: 0; z-index: 10;
-    background: rgba(245,240,230,.94); backdrop-filter: blur(6px);
+    background: var(--paper);
     border-bottom: 1px solid var(--line);
   }
   .nav .container { display: flex; align-items: center; justify-content: space-between; height: 4rem; }
@@ -75,6 +76,16 @@
   .nav ul a:hover { color: var(--ink); }
   .nav .btn { padding: .55rem 1rem; font-size: .9rem; }
 
+  .nav-toggle { display: none; width: 44px; height: 44px; border: 0; background: none; cursor: pointer; color: var(--ink); align-items: center; justify-content: center; }
+  .nav-toggle span, .nav-toggle span::before, .nav-toggle span::after { display: block; width: 22px; height: 2px; background: currentColor; border-radius: 2px; transition: transform .2s, top .2s, background .2s; }
+  .nav-toggle span { position: relative; }
+  .nav-toggle span::before, .nav-toggle span::after { content: ""; position: absolute; left: 0; }
+  .nav-toggle span::before { top: -7px; }
+  .nav-toggle span::after { top: 7px; }
+  .nav.open .nav-toggle span { background: transparent; }
+  .nav.open .nav-toggle span::before { top: 0; transform: rotate(45deg); }
+  .nav.open .nav-toggle span::after { top: 0; transform: rotate(-45deg); }
+
   /* Hero */
   .hero { padding: 5rem 0 4.5rem; }
   .hero .container { display: grid; grid-template-columns: 1.15fr .85fr; gap: 3rem; align-items: center; }
@@ -83,11 +94,11 @@
   .hero .lede { font-size: 1.1rem; color: var(--stone); max-width: 32rem; margin-bottom: 2rem; }
   .hero .actions { display: flex; flex-wrap: wrap; gap: .8rem; }
   .hero-art {
-    aspect-ratio: 1; border-radius: 20px; background: var(--card);
+    aspect-ratio: 1; border-radius: 12px; background: var(--card);
     border: 1px solid var(--line); display: grid; place-items: center;
   }
   .candle { width: 96px; }
-  .flame { width: 22px; height: 42px; margin: 0 auto; background: var(--clay);
+  .flame { width: 22px; height: 42px; margin: 0 auto; background: var(--flame);
     border-radius: 50% 50% 45% 45% / 70% 70% 30% 30%; transform-origin: 50% 100%;
     animation: flicker 3s ease-in-out infinite; }
   @keyframes flicker { 0%,100% { transform: rotate(-2deg) scaleY(1); } 40% { transform: rotate(2deg) scaleY(1.06); } 70% { transform: rotate(-1deg) scaleY(.96); } }
@@ -99,59 +110,56 @@
   .about .container { display: grid; grid-template-columns: 1fr 1fr; gap: 3.5rem; align-items: start; }
   .about p + p { margin-top: 1rem; }
   .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; }
-  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.4rem; }
+  .stat { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.4rem; }
   .stat strong { display: block; font-size: 1.6rem; font-weight: 700; letter-spacing: -.02em; color: var(--clay); }
   .stat span { font-size: .88rem; color: var(--stone); }
 
   /* Products */
   .products { background: var(--card); }
   .grid-3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-  .product { background: var(--paper); border: 1px solid var(--line); border-radius: 16px; overflow: hidden; }
+  .product { background: var(--paper); border: 1px solid var(--line); border-radius: 10px; overflow: hidden; }
   .product .art { height: 11rem; display: grid; place-items: center; }
-  .product .art.a { background: #E9D9C3; }
-  .product .art.b { background: #DCE0CF; }
-  .product .art.c { background: #EBD3C8; }
+  .product .art.a { background: #E4D6BF; }
+  .product .art.b { background: #D9D3C3; }
+  .product .art.c { background: #E3CDBB; }
   .product .body { padding: 1.4rem; }
   .product h3 { margin-bottom: .4rem; }
   .product p { font-size: .94rem; color: var(--stone); margin-bottom: 1rem; }
-  .product a { font-size: .9rem; font-weight: 600; color: var(--clay); text-decoration: none; }
+  .product a { font-size: .9rem; font-weight: 600; color: var(--clay-deep); text-decoration: none; }
   .product a:hover { text-decoration: underline; text-underline-offset: 3px; }
 
   /* Process */
   .steps { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1.25rem; counter-reset: s; }
   .step { border-top: 2px solid var(--ink); padding-top: 1rem; }
-  .step::before { counter-increment: s; content: "0" counter(s); font-size: .8rem; font-weight: 600; color: var(--clay); letter-spacing: .08em; }
+  .step::before { counter-increment: s; content: "0" counter(s); font-size: .8rem; font-weight: 600; color: var(--clay-deep); letter-spacing: .08em; }
   .step h3 { margin: .35rem 0 .4rem; }
   .step p { font-size: .94rem; color: var(--stone); }
 
   /* Catalogues */
-  .catalogues { background: var(--ink); color: var(--paper); }
-  .catalogues .eyebrow { color: #B9C59B; }
-  .catalogues .muted { color: #BDB4A3; }
+  .catalogues { background: var(--card); }
   .cat-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.25rem; }
   .cat {
     display: flex; gap: 1rem; align-items: center; text-decoration: none;
-    padding: 1.5rem; border-radius: 14px; border: 1px solid rgba(245,240,230,.2);
-    transition: border-color .2s, background .2s;
+    padding: 1.5rem; border-radius: 8px; background: var(--paper); border: 1px solid var(--line);
+    transition: border-color .2s;
   }
-  .cat:hover { border-color: var(--clay); background: rgba(245,240,230,.05); }
-  .cat svg { flex: none; color: #D98A6C; }
+  .cat:hover { border-color: var(--clay); }
+  .cat svg { flex: none; color: var(--clay-deep); }
   .cat strong { display: block; font-size: 1.05rem; }
-  .cat small { color: #BDB4A3; font-size: .85rem; }
+  .cat small { color: var(--stone); font-size: .85rem; }
 
   /* Gifting */
   .gift .box {
-    background: var(--clay); color: #fff; border-radius: 20px; padding: 3.5rem;
+    background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 3.5rem;
     display: grid; grid-template-columns: 1.3fr .7fr; gap: 2rem; align-items: center;
   }
   .gift h2 { margin-bottom: .8rem; }
-  .gift p { color: #F6E4DB; max-width: 32rem; }
-  .gift .btn { background: var(--paper); color: var(--ink); justify-self: end; }
-  .gift .btn:hover { background: #fff; }
+  .gift p { color: var(--stone); max-width: 32rem; }
+  .gift .btn { justify-self: end; }
 
   /* How to order */
   .order-steps { display: grid; grid-template-columns: repeat(3, 1fr); gap: 1.25rem; }
-  .order-step { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 1.5rem; }
+  .order-step { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 1.5rem; }
   .order-step .n { width: 2rem; height: 2rem; border-radius: 50%; background: var(--ink); color: var(--paper); display: grid; place-items: center; font-size: .85rem; font-weight: 600; margin-bottom: 1rem; }
   .order-step p { font-size: .94rem; color: var(--stone); margin-top: .4rem; }
 
@@ -171,7 +179,7 @@
   .contact-list li { display: flex; gap: .8rem; align-items: baseline; }
   .contact-list b { min-width: 6.5rem; font-size: .8rem; text-transform: uppercase; letter-spacing: .1em; color: var(--moss); font-weight: 600; }
   .contact-list a { font-weight: 500; text-underline-offset: 3px; }
-  .contact .panel { background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 2.25rem; }
+  .contact .panel { background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 2.25rem; }
   .contact .panel p { margin: .6rem 0 1.4rem; }
 
   footer { border-top: 1px solid var(--line); padding: 2rem 0; font-size: .85rem; color: var(--stone); }
@@ -182,16 +190,50 @@
 
   @media (max-width: 860px) {
     section { padding: 3.5rem 0; }
-    .nav ul { display: none; }
+    .nav .container { gap: .5rem; }
+    .brand { margin-right: auto; }
+    .nav-toggle { display: inline-flex; }
+    .nav ul { display: none; position: absolute; top: 100%; left: 0; right: 0; flex-direction: column; gap: 0; background: var(--paper); border-bottom: 1px solid var(--line); padding: .25rem 1.25rem .75rem; }
+    .nav.open ul { display: flex; }
+    .nav ul a { display: block; padding: .9rem 0; font-size: 1rem; color: var(--ink); border-bottom: 1px solid var(--line); }
+    .nav ul li:last-child a { border-bottom: 0; }
     .hero .container, .about .container, .contact .container, .gift .box { grid-template-columns: 1fr; }
-    .hero-art { max-width: 20rem; }
+    .hero-art { aspect-ratio: auto; padding: 2rem 0; }
     .grid-3, .order-steps { grid-template-columns: 1fr; }
     .steps { grid-template-columns: 1fr 1fr; }
     .cat-grid { grid-template-columns: 1fr; }
     .gift .box { padding: 2rem; }
     .gift .btn { justify-self: start; }
   }
-  @media (max-width: 480px) { .steps { grid-template-columns: 1fr; } }
+  @media (max-width: 600px) {
+    .container { width: min(100% - 2.5rem, 68rem); }
+    section { padding: 3rem 0; }
+    .section-head { margin-bottom: 2rem; }
+    .nav .container { height: 3.75rem; }
+    .brand { font-size: 1rem; }
+    .brand img { width: 26px; height: 26px; }
+    .nav .btn { padding: .5rem .95rem; font-size: .88rem; }
+    .nav ul { padding-left: 1.25rem; padding-right: 1.25rem; }
+    .hero { padding: 2.25rem 0 2.5rem; }
+    .hero .container { gap: 2rem; }
+    .hero h1 { font-size: 2.35rem; }
+    .hero .lede { font-size: 1rem; margin-bottom: 1.5rem; }
+    .hero .actions .btn { flex: 1 1 100%; justify-content: center; }
+    .stats { gap: .75rem; }
+    .stat { padding: 1.1rem; }
+    .stat strong { font-size: 1.3rem; }
+    .product .art { height: 9rem; }
+    .product .body { padding: 1.2rem; }
+    .steps { grid-template-columns: 1fr; gap: 1.5rem; }
+    .cat { padding: 1.1rem; }
+    .gift .box { padding: 1.75rem 1.4rem; }
+    .gift .btn { width: 100%; justify-content: center; }
+    .order-step { padding: 1.25rem; }
+    .contact-list li { flex-direction: column; gap: .15rem; }
+    .contact .panel { padding: 1.5rem; }
+    .contact .panel .btn { width: 100%; justify-content: center; }
+    footer .container { flex-direction: column; text-align: center; justify-content: center; }
+  }
   @media (prefers-reduced-motion: reduce) { .flame { animation: none; } html { scroll-behavior: auto; } }
 </style>
 </head>
@@ -200,15 +242,16 @@
 <header class="nav">
   <div class="container">
     <a class="brand" href="#top"><img src="images/seal.svg" alt="" width="30" height="30"><span>Beaulakrafts</span></a>
-    <ul>
-      <li><a href="#about">Our story</a></li>
-      <li><a href="#collection">Collection</a></li>
-      <li><a href="#process">Process</a></li>
+    <ul id="menu">
+      <li><a href="#about">About</a></li>
+      <li><a href="#collection">Products</a></li>
+      <li><a href="#process">How it's made</a></li>
       <li><a href="#catalogues">Catalogues</a></li>
       <li><a href="#faq">FAQ</a></li>
       <li><a href="#contact">Contact</a></li>
     </ul>
     <a class="btn btn-primary" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener">Order</a>
+    <button class="nav-toggle" type="button" aria-label="Menu" aria-expanded="false" aria-controls="menu"><span></span></button>
   </div>
 </header>
 
@@ -217,12 +260,12 @@
   <section class="hero">
     <div class="container">
       <div>
-        <p class="eyebrow">Hand-poured · Hyderabad</p>
-        <h1>Hand-poured candles, <em>made slowly.</em></h1>
-        <p class="lede">Soy candles and wax sachets, poured by hand. Made to sit quietly in your home, or to be given to someone you care about.</p>
+        <p class="eyebrow">Soy candles · Wax sachets · Gift sets</p>
+        <h1>Soy candles and wax sachets, <em>made by hand</em> in Hyderabad.</h1>
+        <p class="lede">Look through the catalogue, pick what you like and message us on WhatsApp. We also make gift sets.</p>
         <div class="actions">
           <a class="btn btn-primary" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener">Order on WhatsApp</a>
-          <a class="btn btn-ghost" href="#collection">See the collection</a>
+          <a class="btn btn-ghost" href="#collection">See what we make</a>
         </div>
       </div>
       <div class="hero-art" aria-hidden="true">
@@ -234,16 +277,16 @@
   <section id="about" class="about">
     <div class="container">
       <div>
-        <p class="eyebrow">Our story</p>
-        <h2>Made by hand, one pour at a time.</h2>
-        <p class="muted">Beaulakrafts is a Hyderabad studio making soy candles and wax sachets by hand. Everything is poured locally, and every piece still gets proper attention.</p>
-        <p class="muted">We keep things simple: good wax, honest making and packaging that's ready to gift.</p>
+        <p class="eyebrow">About us</p>
+        <h2>Who we are</h2>
+        <p class="muted">Beaulakrafts makes soy candles and wax sachets by hand in Hyderabad.</p>
+        <p class="muted">We also put together gift sets, and there's a separate Christmas collection.</p>
       </div>
       <div class="stats">
-        <div class="stat"><strong>100%</strong><span>Hand-poured</span></div>
-        <div class="stat"><strong>Soy</strong><span>Wax base</span></div>
-        <div class="stat"><strong>Local</strong><span>Made in Hyderabad</span></div>
-        <div class="stat"><strong>Gifts</strong><span>Sets &amp; festive range</span></div>
+        <div class="stat"><strong>Soy wax</strong><span>For the candles</span></div>
+        <div class="stat"><strong>By hand</strong><span>Poured in Hyderabad</span></div>
+        <div class="stat"><strong>Gift sets</strong><span>Packed and ready</span></div>
+        <div class="stat"><strong>Christmas</strong><span>Has its own catalogue</span></div>
       </div>
     </div>
   </section>
@@ -251,14 +294,14 @@
   <section id="collection" class="products">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">The collection</p>
-        <h2>Made for your home, and for gifting.</h2>
-        <p class="muted">A look at what we make. The full range, with all options, is in our catalogue.</p>
+        <p class="eyebrow">Products</p>
+        <h2>What we make</h2>
+        <p class="muted">The full range is in the catalogue below.</p>
       </div>
       <div class="grid-3">
         <article class="product">
           <div class="art a" aria-hidden="true">
-            <svg width="90" height="110" viewBox="0 0 90 110" fill="none"><path d="M45 8c6 8 9 14 6 20-2 4-9 4-12 0-3-6 1-12 6-20z" fill="#A44A2E"/><rect x="43.5" y="28" width="3" height="10" fill="#2B2622"/><rect x="12" y="38" width="66" height="66" rx="10" fill="#F5F0E6" stroke="#2B2622" stroke-width="2.5"/><rect x="22" y="56" width="46" height="22" rx="4" fill="#A44A2E" opacity=".9"/></svg>
+            <svg width="90" height="110" viewBox="0 0 90 110" fill="none"><path d="M45 8c6 8 9 14 6 20-2 4-9 4-12 0-3-6 1-12 6-20z" fill="#B5702F"/><rect x="43.5" y="28" width="3" height="10" fill="#241B15"/><rect x="12" y="38" width="66" height="66" rx="10" fill="#EFECE6" stroke="#241B15" stroke-width="2.5"/><rect x="22" y="56" width="46" height="22" rx="4" fill="#8C4A27" opacity=".9"/></svg>
           </div>
           <div class="body">
             <h3>Soy Candles</h3>
@@ -268,21 +311,21 @@
         </article>
         <article class="product">
           <div class="art b" aria-hidden="true">
-            <svg width="100" height="100" viewBox="0 0 100 100" fill="none"><path d="M42 14h16l-2 14H44z" fill="#5F6B4A"/><path d="M30 28h40l8 14v44a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V42z" fill="#F5F0E6" stroke="#2B2622" stroke-width="2.5"/><circle cx="50" cy="66" r="12" fill="#5F6B4A" opacity=".85"/></svg>
+            <svg width="100" height="100" viewBox="0 0 100 100" fill="none"><path d="M42 14h16l-2 14H44z" fill="#6B5640"/><path d="M30 28h40l8 14v44a6 6 0 0 1-6 6H28a6 6 0 0 1-6-6V42z" fill="#EFECE6" stroke="#241B15" stroke-width="2.5"/><circle cx="50" cy="66" r="12" fill="#6B5640" opacity=".85"/></svg>
           </div>
           <div class="body">
             <h3>Wax Sachets</h3>
-            <p>Scented wax sachets for wardrobes, drawers and small spaces.</p>
+            <p>Scented wax sachets for wardrobes and drawers.</p>
             <a href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20know%20about%20your%20wax%20sachets" target="_blank" rel="noopener">Ask about sachets →</a>
           </div>
         </article>
         <article class="product">
           <div class="art c" aria-hidden="true">
-            <svg width="110" height="100" viewBox="0 0 110 100" fill="none"><rect x="14" y="38" width="82" height="52" rx="6" fill="#F5F0E6" stroke="#2B2622" stroke-width="2.5"/><rect x="10" y="26" width="90" height="16" rx="4" fill="#A44A2E"/><path d="M55 26v64" stroke="#2B2622" stroke-width="2.5"/><path d="M55 26c-10-14-24-8-18 0M55 26c10-14 24-8 18 0" stroke="#2B2622" stroke-width="2.5" stroke-linecap="round"/></svg>
+            <svg width="110" height="100" viewBox="0 0 110 100" fill="none"><rect x="14" y="38" width="82" height="52" rx="6" fill="#EFECE6" stroke="#241B15" stroke-width="2.5"/><rect x="10" y="26" width="90" height="16" rx="4" fill="#8C4A27"/><path d="M55 26v64" stroke="#241B15" stroke-width="2.5"/><path d="M55 26c-10-14-24-8-18 0M55 26c10-14 24-8 18 0" stroke="#241B15" stroke-width="2.5" stroke-linecap="round"/></svg>
           </div>
           <div class="body">
             <h3>Gift Sets</h3>
-            <p>Curated sets of candles and sachets, packed and ready to give.</p>
+            <p>Candles and sachets packed together as a gift.</p>
             <a href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20know%20about%20your%20gift%20sets" target="_blank" rel="noopener">Ask about gift sets →</a>
           </div>
         </article>
@@ -294,14 +337,13 @@
     <div class="container">
       <div class="section-head">
         <p class="eyebrow">How it's made</p>
-        <h2>Slow on purpose.</h2>
-        <p class="muted">Nothing is rushed. Here's how a batch comes together.</p>
+        <h2>How a candle is made</h2>
       </div>
       <div class="steps">
-        <div class="step"><h3>Melt</h3><p>Soy wax is melted gently and brought to the right temperature.</p></div>
-        <div class="step"><h3>Pour</h3><p>Each jar and mould is poured by hand, batch by batch.</p></div>
-        <div class="step"><h3>Set</h3><p>The wax is left to set properly before anything is touched.</p></div>
-        <div class="step"><h3>Pack</h3><p>Finished pieces are checked and packed, ready for you or a gift.</p></div>
+        <div class="step"><h3>Melt</h3><p>The soy wax is melted.</p></div>
+        <div class="step"><h3>Pour</h3><p>Each jar is poured by hand.</p></div>
+        <div class="step"><h3>Set</h3><p>The wax is left to set.</p></div>
+        <div class="step"><h3>Pack</h3><p>Each piece is packed, ready to send.</p></div>
       </div>
     </div>
   </section>
@@ -310,8 +352,8 @@
     <div class="container">
       <div class="section-head">
         <p class="eyebrow">Catalogues</p>
-        <h2>Browse everything we make.</h2>
-        <p class="muted">Download the catalogues for the full range, then message us the ones you like.</p>
+        <h2>See the full range</h2>
+        <p class="muted">Download the PDFs for the full range, then message us what you'd like.</p>
       </div>
       <div class="cat-grid">
         <a class="cat" href="/Beaulakrafts_Catalogue.pdf" target="_blank" rel="noopener">
@@ -330,11 +372,11 @@
     <div class="container">
       <div class="box">
         <div>
-          <p class="eyebrow" style="color:#F6E4DB">Festive &amp; gifting</p>
-          <h2>Looking for something to give?</h2>
-          <p>Our Christmas collection and gift sets are made for sharing. Message us with what you have in mind and we'll help you pick.</p>
+          <p class="eyebrow">Gifts</p>
+          <h2>Buying a gift?</h2>
+          <p>Message us on WhatsApp and we'll help you choose a gift set or something from the Christmas collection.</p>
         </div>
-        <a class="btn" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27m%20looking%20for%20a%20gift" target="_blank" rel="noopener">Plan a gift</a>
+        <a class="btn btn-primary" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27m%20looking%20for%20a%20gift" target="_blank" rel="noopener">Ask about gifts</a>
       </div>
     </div>
   </section>
@@ -342,13 +384,13 @@
   <section id="order">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">How to order</p>
-        <h2>Ordering is a short chat.</h2>
+        <p class="eyebrow">Orders</p>
+        <h2>How to order</h2>
       </div>
       <div class="order-steps">
-        <div class="order-step"><div class="n">1</div><h3>Pick</h3><p>Browse the catalogues and note what you like.</p></div>
-        <div class="order-step"><div class="n">2</div><h3>Message</h3><p>Send us the items on WhatsApp. We'll confirm details with you.</p></div>
-        <div class="order-step"><div class="n">3</div><h3>Receive</h3><p>We pack your order with care and get it to you.</p></div>
+        <div class="order-step"><div class="n">1</div><h3>Pick</h3><p>Look through the catalogue and note what you want.</p></div>
+        <div class="order-step"><div class="n">2</div><h3>Message</h3><p>Send us the list on WhatsApp and we'll confirm the details.</p></div>
+        <div class="order-step"><div class="n">3</div><h3>Receive</h3><p>We pack your order and send it to you.</p></div>
       </div>
     </div>
   </section>
@@ -356,25 +398,25 @@
   <section id="faq" class="faq">
     <div class="container">
       <div class="section-head">
-        <p class="eyebrow">Questions</p>
-        <h2>Good to know.</h2>
+        <p class="eyebrow">FAQ</p>
+        <h2>Common questions</h2>
       </div>
       <div class="faq-list">
         <details>
-          <summary>How do I place an order?</summary>
-          <p>Message us on WhatsApp with the items you'd like. We'll confirm availability and details there.</p>
+          <summary>How do I order?</summary>
+          <p>Message us on WhatsApp with what you want. We'll confirm availability and details there.</p>
         </details>
         <details>
-          <summary>Can I order gift sets or bulk for an occasion?</summary>
-          <p>Yes. Tell us the occasion and quantity on WhatsApp and we'll work out options with you.</p>
+          <summary>Do you do gift sets or bulk orders?</summary>
+          <p>Yes. Tell us what you need and how many on WhatsApp.</p>
         </details>
         <details>
           <summary>Where are your products made?</summary>
-          <p>Everything is hand-poured in Hyderabad.</p>
+          <p>In Hyderabad.</p>
         </details>
         <details>
-          <summary>Where can I see the full range?</summary>
-          <p>Download the Full Catalogue or the Christmas Catalogue from the section above.</p>
+          <summary>Where can I see everything you make?</summary>
+          <p>In the Full Catalogue and the Christmas Catalogue, in the Catalogues section above.</p>
         </details>
       </div>
     </div>
@@ -383,9 +425,9 @@
   <section id="contact" class="contact">
     <div class="container">
       <div>
-        <p class="eyebrow">Get in touch</p>
-        <h2>Let's talk candles.</h2>
-        <p class="muted">The quickest way to reach us is WhatsApp. You can also follow our latest pours on Instagram.</p>
+        <p class="eyebrow">Contact</p>
+        <h2>Get in touch</h2>
+        <p class="muted">WhatsApp is the quickest way to reach us. We're on Instagram too.</p>
         <ul class="contact-list">
           <li><b>WhatsApp</b><a href="https://wa.me/919000460042" target="_blank" rel="noopener">+91 90004 60042</a></li>
           <li><b>Instagram</b><a href="https://instagram.com/beaulakrafts" target="_blank" rel="noopener">@beaulakrafts</a></li>
@@ -393,8 +435,8 @@
         </ul>
       </div>
       <div class="panel">
-        <h3>Ready to order?</h3>
-        <p class="muted">Send us a message and we'll get back to you.</p>
+        <h3>Want to order?</h3>
+        <p class="muted">Send us a message on WhatsApp.</p>
         <a class="btn btn-primary" href="https://wa.me/919000460042?text=Hi%20Beaulakrafts%2C%20I%27d%20like%20to%20ask%20about%20your%20candles" target="_blank" rel="noopener">Order on WhatsApp</a>
       </div>
     </div>
@@ -404,15 +446,27 @@
 
 <footer>
   <div class="container">
-    <span>© <span id="year"></span> Beaulakrafts · Hand-poured, always.</span>
+    <span>© <span id="year"></span> Beaulakrafts, Hyderabad</span>
     <nav>
-      <a href="#collection">Collection</a>
+      <a href="#collection">Products</a>
       <a href="#catalogues">Catalogues</a>
       <a href="#contact">Contact</a>
     </nav>
   </div>
 </footer>
 
-<script>document.getElementById('year').textContent = new Date().getFullYear();</script>
+<script>
+document.getElementById('year').textContent = new Date().getFullYear();
+
+// Mobile menu
+(function () {
+  var nav = document.querySelector('.nav');
+  var btn = document.querySelector('.nav-toggle');
+  function set(open) { nav.classList.toggle('open', open); btn.setAttribute('aria-expanded', open); }
+  btn.addEventListener('click', function () { set(!nav.classList.contains('open')); });
+  nav.querySelectorAll('ul a').forEach(function (a) { a.addEventListener('click', function () { set(false); }); });
+  document.addEventListener('keydown', function (e) { if (e.key === 'Escape') set(false); });
+})();
+</script>
 </body>
 </html>
