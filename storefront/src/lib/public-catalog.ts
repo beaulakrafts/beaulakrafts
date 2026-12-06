@@ -1,0 +1,290 @@
+import "server-only";
+
+import { db } from "@/lib/db";
+import { getProductImageUrl } from "@/lib/product-media";
+
+export type PublicProductImage = {
+  id: string;
+  name: string;
+  url: string | null;
+};
+
+export type PublicCategory = {
+  id: string;
+  name: string;
+  slug: string;
+};
+
+export type PublicProduct = {
+  id: string;
+  name: string;
+  slug: string;
+  description: string;
+  category: PublicCategory;
+  price: string;
+  unit: string;
+  minimumOrderQuantity: number;
+  weight: string;
+  weightUnit: "" | "g" | "kg";
+  availableQuantity: number;
+  inStock: boolean;
+  fragrances: string[];
+  customisations: {
+    fragrance: boolean;
+    colour: boolean;
+    personalisedLabels: boolean;
+    packaging: boolean;
+    customQuantities: boolean;
+  };
+  images: PublicProductImage[];
+};
+
+type ProductRow = {
+  id: string;
+  name: string;
+  seo_slug: string | null;
+  description: string | null;
+  category_id: string;
+  category_name: string;
+  category_slug: string;
+  product_price: string;
+  unit: string;
+  minimum_order_quantity: number;
+  product_weight: string | null;
+  product_weight_unit: "" | "g" | "kg" | null;
+  available_quantity: string;
+};
+
+type ImageRow = {
+  product_id: string;
+  id: string;
+  original_filename: string | null;
+  alt_text: string | null;
+  object_key: string;
+  display_order: number;
+};
+
+type FragranceRow = {
+  product_id: string;
+  name: string;
+};
+
+type CustomisationRow = {
+  product_id: string;
+  fragrance: boolean;
+  colour: boolean;
+  personalised_labels: boolean;
+  packaging: boolean;
+  custom_quantities: boolean;
+};
+
+function publicProductWhere(extraWhere = "") {
+  return `p.publication_status = 'published'
+          AND p.sales_status = 'available'
+          AND pa.catalog_status = 'active'
+          ${extraWhere}`;
+}
+
+async function mapPublicProducts(
+  rows: ProductRow[],
+): Promise<PublicProduct[]> {
+  if (!rows.length) return [];
+
+  const productIds = rows.map((row) => row.id);
+  const [imageResult, fragranceResult, customisationResult] =
+    await Promise.all([
+      db.query<ImageRow>(
+        `SELECT pi.product_id, pi.id, ma.original_filename, pi.alt_text,
+                ma.object_key, pi.display_order
+         FROM product_images AS pi
+         JOIN media_assets AS ma ON ma.id = pi.media_asset_id
+         WHERE pi.product_id = ANY($1::uuid[])
+         ORDER BY pi.product_id, pi.display_order`,
+        [productIds],
+      ),
+      db.query<FragranceRow>(
+        `SELECT pf.product_id, f.name
+         FROM product_fragrances AS pf
+         JOIN fragrances AS f ON f.id = pf.fragrance_id
+         WHERE pf.product_id = ANY($1::uuid[])
+           AND f.is_active
+         ORDER BY pf.product_id, pf.display_order`,
+        [productIds],
+      ),
+      db.query<CustomisationRow>(
+        `SELECT product_id, fragrance, colour, personalised_labels,
+                packaging, custom_quantities
+         FROM product_customisation_options
+         WHERE product_id = ANY($1::uuid[])`,
+        [productIds],
+      ),
+    ]);
+
+  const imagesByProduct = new Map<string, PublicProductImage[]>();
+  for (const image of imageResult.rows) {
+    let url: string | null = null;
+    try {
+      url = getProductImageUrl(image.object_key);
+    } catch {
+      url = null;
+    }
+    const images = imagesByProduct.get(image.product_id) ?? [];
+    images.push({
+      id: image.id,
+      name: image.original_filename ?? image.alt_text ?? "Product image",
+      url,
+    });
+    imagesByProduct.set(image.product_id, images);
+  }
+
+  const fragrancesByProduct = new Map<string, string[]>();
+  for (const fragrance of fragranceResult.rows) {
+    const fragrances = fragrancesByProduct.get(fragrance.product_id) ?? [];
+    fragrances.push(fragrance.name);
+    fragrancesByProduct.set(fragrance.product_id, fragrances);
+  }
+
+  const customisationsByProduct = new Map<string, CustomisationRow>();
+  for (const customisation of customisationResult.rows) {
+    customisationsByProduct.set(customisation.product_id, customisation);
+  }
+
+  return rows.map((row) => {
+    const availableQuantity = Number(row.available_quantity);
+    const customisation = customisationsByProduct.get(row.id);
+    return {
+      id: row.id,
+      name: row.name,
+      slug: row.seo_slug ?? row.id,
+      description: row.description ?? "",
+      category: {
+        id: row.category_id,
+        name: row.category_name,
+        slug: row.category_slug,
+      },
+      price: row.product_price,
+      unit: row.unit,
+      minimumOrderQuantity: row.minimum_order_quantity,
+      weight: row.product_weight ?? "",
+      weightUnit: row.product_weight_unit ?? "",
+      availableQuantity,
+      inStock: availableQuantity > 0,
+      fragrances: fragrancesByProduct.get(row.id) ?? [],
+      customisations: {
+        fragrance: customisation?.fragrance ?? false,
+        colour: customisation?.colour ?? false,
+        personalisedLabels: customisation?.personalised_labels ?? false,
+        packaging: customisation?.packaging ?? false,
+        customQuantities: customisation?.custom_quantities ?? false,
+      },
+      images: imagesByProduct.get(row.id) ?? [],
+    };
+  });
+}
+
+export async function getPublicCategories(): Promise<PublicCategory[]> {
+  const result = await db.query<PublicCategory>(
+    `SELECT c.id, c.name, c.slug
+     FROM categories AS c
+     WHERE c.is_active
+     ORDER BY c.sort_order, lower(c.name)`,
+  );
+  return result.rows;
+}
+
+export async function getPublicProducts(): Promise<PublicProduct[]> {
+  const result = await db.query<ProductRow>(
+    `SELECT p.id, p.name, p.seo_slug, p.description,
+            c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
+            p.product_weight::text, p.product_weight_unit,
+            COALESCE(pa.available_quantity, 0)::text AS available_quantity
+     FROM products AS p
+     JOIN categories AS c ON c.id = p.category_id
+     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
+     WHERE ${publicProductWhere("AND c.is_active")}
+     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+  );
+  return mapPublicProducts(result.rows);
+}
+
+export async function getPublicCategoryBySlug(
+  slug: string,
+): Promise<PublicCategory | null> {
+  const result = await db.query<PublicCategory>(
+    `SELECT id, name, slug
+     FROM categories
+     WHERE is_active
+       AND slug = $1`,
+    [slug],
+  );
+  return result.rows[0] ?? null;
+}
+
+export async function getPublicCategoryProducts(
+  categorySlug: string,
+): Promise<{ category: PublicCategory; products: PublicProduct[] } | null> {
+  const category = await getPublicCategoryBySlug(categorySlug);
+  if (!category) return null;
+
+  const result = await db.query<ProductRow>(
+    `SELECT p.id, p.name, p.seo_slug, p.description,
+            c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
+            p.product_weight::text, p.product_weight_unit,
+            COALESCE(pa.available_quantity, 0)::text AS available_quantity
+     FROM products AS p
+     JOIN categories AS c ON c.id = p.category_id
+     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
+     WHERE ${publicProductWhere("AND c.is_active AND c.slug = $1")}
+     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+    [categorySlug],
+  );
+  return {
+    category,
+    products: await mapPublicProducts(result.rows),
+  };
+}
+
+export async function getPublicProductBySlug(
+  slug: string,
+): Promise<PublicProduct | null> {
+  const result = await db.query<ProductRow>(
+    `SELECT p.id, p.name, p.seo_slug, p.description,
+            c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
+            p.product_weight::text, p.product_weight_unit,
+            COALESCE(pa.available_quantity, 0)::text AS available_quantity
+     FROM products AS p
+     JOIN categories AS c ON c.id = p.category_id
+     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
+     WHERE ${publicProductWhere("AND c.is_active AND (p.seo_slug = $1 OR p.id::text = $1)")}
+     LIMIT 1`,
+    [slug],
+  );
+  const products = await mapPublicProducts(result.rows);
+  return products[0] ?? null;
+}
+
+export async function getPublicCartProducts(
+  ids: string[],
+): Promise<PublicProduct[]> {
+  if (!ids.length) return [];
+  const result = await db.query<ProductRow>(
+    `SELECT p.id, p.name, p.seo_slug, p.description,
+            c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
+            p.product_weight::text, p.product_weight_unit,
+            COALESCE(pa.available_quantity, 0)::text AS available_quantity
+     FROM products AS p
+     JOIN categories AS c ON c.id = p.category_id
+     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
+     WHERE p.id = ANY($1::uuid[])
+       AND p.publication_status = 'published'
+       AND p.sales_status = 'available'
+       AND c.is_active
+     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+    [ids],
+  );
+  return mapPublicProducts(result.rows);
+}

@@ -1,0 +1,30 @@
+import { getPublicCartProducts } from "@/lib/public-catalog";
+
+export const runtime = "nodejs";
+
+export async function GET(request: Request) {
+  const ids = new URL(request.url).searchParams.get("ids")?.split(",") ?? [];
+  if (ids.length > 100) {
+    return Response.json({ error: "Invalid cart data." }, { status: 400 });
+  }
+
+  const uuidPattern =
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+  const uniqueIds = Array.from(
+    new Set(
+      ids.filter(
+        (id): id is string =>
+          typeof id === "string" && uuidPattern.test(id),
+      ),
+    ),
+  );
+
+  try {
+    return Response.json(await getPublicCartProducts(uniqueIds));
+  } catch {
+    return Response.json(
+      { error: "Current product availability could not be loaded." },
+      { status: 500 },
+    );
+  }
+}

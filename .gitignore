@@ -1,0 +1,7 @@
+
+# BeaulaKrafts Next.js storefront
+storefront/.next/
+storefront/node_modules/
+storefront/.env*
+!storefront/.env.example
+storefront/tsconfig.tsbuildinfo

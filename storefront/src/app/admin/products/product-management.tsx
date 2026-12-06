@@ -1,0 +1,375 @@
+"use client";
+
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { useEffect, useRef, useState } from "react";
+import { ProductDetails } from "./product-details";
+import { ProductForm } from "./product-form";
+import { ProductList } from "./product-list";
+import {
+  PRODUCT_STATUSES,
+  createEmptyProductForm,
+  type ProductFormValues,
+  type ProductImageFile,
+  type ProductRecord,
+  type ProductStatus,
+} from "./product-types";
+import { ProductSearchSelect } from "./product-search-select";
+
+type ActivePanel =
+  | { type: "list" }
+  | { type: "form"; productId: string | null }
+  | { type: "view"; productId: string };
+
+function getDistinctOptions(values: string[]) {
+  const options = new Map<string, string>();
+  for (const value of values) {
+    const trimmed = value.trim();
+    const key = trimmed.toLowerCase();
+    if (key && !options.has(key)) options.set(key, trimmed);
+  }
+  return [...options.values()].sort((left, right) =>
+    left.localeCompare(right),
+  );
+}
+
+export function ProductManagement({
+  initialProducts,
+  categories,
+  fragranceOptions,
+}: {
+  initialProducts: ProductRecord[];
+  categories: string[];
+  fragranceOptions: string[];
+}) {
+  const router = useRouter();
+  const products = initialProducts;
+  const [activePanel, setActivePanel] = useState<ActivePanel>({ type: "list" });
+  const [search, setSearch] = useState("");
+  const [categoryFilter, setCategoryFilter] = useState("");
+  const [statusFilter, setStatusFilter] = useState<ProductStatus | "">("");
+  const [view, setView] = useState<"table" | "grid">("table");
+  const previewUrls = useRef(new Set<string>());
+
+  useEffect(
+    () => () => {
+      previewUrls.current.forEach((url) => URL.revokeObjectURL(url));
+      previewUrls.current.clear();
+    },
+    [],
+  );
+
+  function createProductImage(file: File): ProductImageFile {
+    const previewUrl = URL.createObjectURL(file);
+    previewUrls.current.add(previewUrl);
+    return {
+      id: crypto.randomUUID(),
+      name: file.name,
+      previewUrl,
+      file,
+    };
+  }
+
+  function releaseUnusedImages(nextProducts: ProductRecord[]) {
+    const usedUrls = new Set(
+      nextProducts.flatMap((product) =>
+        product.images.map((image) => image.previewUrl),
+      ),
+    );
+    previewUrls.current.forEach((url) => {
+      if (!usedUrls.has(url)) {
+        URL.revokeObjectURL(url);
+        previewUrls.current.delete(url);
+      }
+    });
+  }
+
+  const editingProduct =
+    activePanel.type === "form" && activePanel.productId
+      ? products.find((product) => product.id === activePanel.productId)
+      : undefined;
+  const viewedProduct =
+    activePanel.type === "view"
+      ? products.find((product) => product.id === activePanel.productId)
+      : undefined;
+
+  function openForm(productId: string | null = null) {
+    setActivePanel({ type: "form", productId });
+  }
+
+  function cancelForm() {
+    releaseUnusedImages(products);
+    setActivePanel({ type: "list" });
+  }
+
+  async function saveProduct(values: ProductFormValues) {
+    if (activePanel.type !== "form") return;
+
+    const editableValues = { ...values };
+    delete (editableValues as Partial<ProductFormValues>).stockQuantity;
+    const body = new FormData();
+    body.set(
+      "product",
+      JSON.stringify({
+        ...editableValues,
+        images: editableValues.images.map(({ id, name }) => ({ id, name })),
+      }),
+    );
+    editableValues.images.forEach((image) => {
+      if (image.file) body.set(`image:${image.id}`, image.file, image.name);
+    });
+
+    const response = await fetch(
+      activePanel.productId
+        ? `/api/admin/products/${activePanel.productId}`
+        : "/api/admin/products",
+      {
+        method: activePanel.productId ? "PUT" : "POST",
+        body,
+      },
+    );
+    const result = (await response.json()) as { error?: string };
+    if (!response.ok) {
+      throw new Error(result.error ?? "The product could not be saved.");
+    }
+
+    releaseUnusedImages(products);
+    setActivePanel({ type: "list" });
+    router.refresh();
+  }
+
+  const normalizedSearch = search.trim().toLowerCase();
+  const filterCategories = getDistinctOptions([
+    ...categories,
+    ...products.map((product) => product.category),
+  ]);
+  const filteredProducts = products.filter((product) => {
+    const matchesSearch =
+      !normalizedSearch ||
+      product.name.toLowerCase().includes(normalizedSearch) ||
+      product.sku.toLowerCase().includes(normalizedSearch);
+    const matchesCategory =
+      !categoryFilter || product.category === categoryFilter;
+    const matchesStatus = !statusFilter || product.status === statusFilter;
+    return matchesSearch && matchesCategory && matchesStatus;
+  });
+  const emptyState =
+    products.length === 0 ? (
+      <div className="product-empty-state">
+        <span aria-hidden="true" className="product-empty-icon">
+          +
+        </span>
+        <h2>No products yet</h2>
+        <p>
+          Add confirmed product information to start building the catalogue.
+          No sample products are preloaded.
+        </p>
+        <button
+          className="product-button product-button-primary"
+          onClick={() => openForm()}
+          type="button"
+        >
+          Add your first product
+        </button>
+      </div>
+    ) : (
+      <div className="product-empty-state product-empty-state-compact">
+        <h2>No matching products</h2>
+        <p>Try a different search term or clear the selected filters.</p>
+        <button
+          className="product-button product-button-secondary"
+          onClick={() => {
+            setSearch("");
+            setCategoryFilter("");
+            setStatusFilter("");
+          }}
+          type="button"
+        >
+          Clear filters
+        </button>
+      </div>
+    );
+
+  if (activePanel.type === "form") {
+    if (activePanel.productId && !editingProduct) {
+      return (
+        <div className="product-panel-message" role="alert">
+          <h1>Product not found</h1>
+          <button
+            className="product-button product-button-secondary"
+            onClick={() => setActivePanel({ type: "list" })}
+            type="button"
+          >
+            Back to products
+          </button>
+        </div>
+      );
+    }
+
+    const initialValues = editingProduct
+      ? {
+          ...editingProduct,
+          status:
+            editingProduct.status === "Out of Stock"
+              ? "Active" as const
+              : editingProduct.status,
+          images: [...editingProduct.images],
+          fragranceNames: [...editingProduct.fragranceNames],
+          bulkPricingTiers: editingProduct.bulkPricingTiers.map((tier) => ({
+            ...tier,
+          })),
+          customisation: { ...editingProduct.customisation },
+        }
+      : createEmptyProductForm();
+    const existingSkus = products
+      .filter((product) => product.id !== activePanel.productId)
+      .map((product) => product.sku);
+    const availableCategories = getDistinctOptions([
+      ...categories,
+      ...(editingProduct ? [editingProduct.category] : []),
+    ]);
+    const availableFragrances = getDistinctOptions(fragranceOptions);
+
+    return (
+      <ProductForm
+        categoryOptions={availableCategories}
+        existingSkus={existingSkus}
+        fragranceOptions={availableFragrances}
+        initialValues={initialValues}
+        key={activePanel.productId ?? "new-product"}
+        onCancel={cancelForm}
+        onCreateImage={createProductImage}
+        onSave={saveProduct}
+      />
+    );
+  }
+
+  if (activePanel.type === "view") {
+    if (!viewedProduct) {
+      return (
+        <div className="product-panel-message" role="alert">
+          <h1>Product not found</h1>
+          <button
+            className="product-button product-button-secondary"
+            onClick={() => setActivePanel({ type: "list" })}
+            type="button"
+          >
+            Back to products
+          </button>
+        </div>
+      );
+    }
+
+    return (
+      <ProductDetails
+        onBack={() => setActivePanel({ type: "list" })}
+        onEdit={() => openForm(viewedProduct.id)}
+        product={viewedProduct}
+      />
+    );
+  }
+
+  return (
+    <div className="product-management">
+      <header className="product-page-header">
+        <div>
+          <p className="admin-eyebrow">Catalogue</p>
+          <h1>Products</h1>
+          <p>Manage product details and pricing. Availability reflects inventory balances.</p>
+        </div>
+        <button
+          className="product-button product-button-primary"
+          onClick={() => openForm()}
+          type="button"
+        >
+          <span aria-hidden="true">+</span> Add Product
+        </button>
+      </header>
+
+      <div className="product-session-note">
+        Product information is loaded from the catalogue database.
+      </div>
+
+      <section aria-label="Product list controls" className="product-list-panel">
+        <div className="product-list-toolbar">
+          <div className="product-search-field">
+            <label htmlFor="product-search">Search products</label>
+            <input
+              id="product-search"
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Search by name or SKU"
+              type="search"
+              value={search}
+            />
+          </div>
+          <ProductSearchSelect
+            clearable={false}
+            emptyOptionLabel="All categories"
+            filter
+            id="product-category-filter"
+            label="Category"
+            onChange={setCategoryFilter}
+            options={filterCategories}
+            placeholder="Search categories"
+            value={categoryFilter}
+          />
+          <div className="product-filter-field">
+            <label htmlFor="product-status-filter">Status</label>
+            <select
+              id="product-status-filter"
+              onChange={(event) =>
+                setStatusFilter(
+                  PRODUCT_STATUSES.find(
+                    (status) => status === event.target.value,
+                  ) ?? "",
+                )
+              }
+              value={statusFilter}
+            >
+              <option value="">All statuses</option>
+              {PRODUCT_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {status}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div aria-label="Product view" className="product-view-toggle">
+            <button
+              aria-pressed={view === "table"}
+              onClick={() => setView("table")}
+              type="button"
+            >
+              Table
+            </button>
+            <button
+              aria-pressed={view === "grid"}
+              onClick={() => setView("grid")}
+              type="button"
+            >
+              Grid
+            </button>
+          </div>
+        </div>
+
+        {filteredProducts.length > 0 && (
+          <div className="product-results-summary">
+            {filteredProducts.length}{" "}
+            {filteredProducts.length === 1 ? "product" : "products"}
+          </div>
+        )}
+        <ProductList
+          emptyState={emptyState}
+          onEdit={(productId) => openForm(productId)}
+          onView={(productId) => setActivePanel({ type: "view", productId })}
+          products={filteredProducts}
+          view={view}
+        />
+      </section>
+
+      <p className="product-back-link">
+        <Link href="/admin">← Back to admin overview</Link>
+      </p>
+    </div>
+  );
+}
