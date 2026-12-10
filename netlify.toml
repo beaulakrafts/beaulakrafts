@@ -2,3 +2,6 @@
   base = "storefront"
   command = "npm run build"
   publish = ".next"
+
+[[context.deploy-preview.plugins]]
+  package = "@netlify/plugin-nextjs"
