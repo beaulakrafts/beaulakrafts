@@ -8,6 +8,12 @@ import {
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
 import {
+  BulkPricingConflictError,
+  isValidOriginalTierIds,
+  syncBulkPricingTiers,
+  type ProductInputTier,
+} from "@/lib/bulk-pricing";
+import {
   deleteProductImageObject,
   getProductImageUrl,
   uploadProductImage,
@@ -85,12 +91,6 @@ type ProductInputImage = {
   file?: File;
 };
 
-type ProductInputTier = {
-  minimumQuantity: number;
-  maximumQuantity: number | null;
-  unitPrice: string;
-};
-
 type ProductInput = {
   name: string;
   sku: string;
@@ -110,6 +110,7 @@ type ProductInput = {
   images: ProductInputImage[];
   mainImageId: string;
   bulkPricingTiers: ProductInputTier[];
+  originalBulkPricingTierIds: string[];
 };
 
 export class ProductCatalogError extends Error {
@@ -189,7 +190,7 @@ export async function getProductManagementData() {
         `SELECT id, product_id, minimum_quantity, maximum_quantity,
                 unit_price::text
          FROM bulk_pricing_tiers
-         WHERE product_id = ANY($1::uuid[])
+         WHERE product_id = ANY($1::uuid[]) AND is_active
          ORDER BY product_id, minimum_quantity`,
         [productIds],
       ),
@@ -461,6 +462,12 @@ function parseProductInput(formData: FormData): ProductInput {
     throw new ProductCatalogError(400, "Fragrance names must be unique.");
   }
 
+  const rawOriginalTierIds = data.originalBulkPricingTierIds;
+  if (!isValidOriginalTierIds(rawOriginalTierIds)) {
+    throw new ProductCatalogError(400, "The original bulk pricing tiers are invalid. Reload the page and try again.");
+  }
+  const originalBulkPricingTierIds = rawOriginalTierIds.map((id) => id.toLowerCase());
+
   const rawTiers = data.bulkPricingTiers;
   if (!Array.isArray(rawTiers) || rawTiers.length > 20) {
     throw new ProductCatalogError(400, "A product can have up to 20 bulk pricing tiers.");
@@ -532,6 +539,7 @@ function parseProductInput(formData: FormData): ProductInput {
     images,
     mainImageId,
     bulkPricingTiers,
+    originalBulkPricingTierIds,
   };
 }
 
@@ -867,18 +875,12 @@ async function persistProduct(
       [id, input.mainImageId || null, adminUserId],
     );
 
-    await client.query(`DELETE FROM bulk_pricing_tiers WHERE product_id = $1`, [
+    await syncBulkPricingTiers(
+      client,
       id,
-    ]);
-    for (const tier of input.bulkPricingTiers) {
-      await client.query(
-        `INSERT INTO bulk_pricing_tiers (
-           product_id, minimum_quantity, maximum_quantity, unit_price
-         )
-         VALUES ($1, $2, $3, $4)`,
-        [id, tier.minimumQuantity, tier.maximumQuantity, tier.unitPrice],
-      );
-    }
+      input.originalBulkPricingTierIds,
+      input.bulkPricingTiers,
+    );
 
     await client.query(`DELETE FROM product_fragrances WHERE product_id = $1`, [
       id,
@@ -1012,6 +1014,9 @@ export async function updateAdminProduct(
 
 export function getProductApiError(error: unknown) {
   const normalizedError = requestError(error);
+  if (normalizedError instanceof BulkPricingConflictError) {
+    return { status: 409, message: normalizedError.message };
+  }
   if (normalizedError instanceof ProductCatalogError) {
     return { status: normalizedError.status, message: normalizedError.message };
   }

@@ -102,7 +102,10 @@ export function ProductManagement({
     setActivePanel({ type: "list" });
   }
 
-  async function saveProduct(values: ProductFormValues) {
+  async function saveProduct(
+    values: ProductFormValues,
+    originalBulkPricingTierIds: string[],
+  ) {
     if (activePanel.type !== "form") return;
 
     const editableValues = { ...values };
@@ -112,6 +115,7 @@ export function ProductManagement({
       "product",
       JSON.stringify({
         ...editableValues,
+        originalBulkPricingTierIds,
         images: editableValues.images.map(({ id, name }) => ({ id, name })),
       }),
     );

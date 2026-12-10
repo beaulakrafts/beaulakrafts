@@ -30,7 +30,7 @@ type ProductFormProps = {
   categoryOptions: string[];
   onCancel: () => void;
   onCreateImage: (file: File) => ProductImageFile;
-  onSave: (values: ProductFormValues) => Promise<void>;
+  onSave: (values: ProductFormValues, originalBulkPricingTierIds: string[]) => Promise<void>;
 };
 
 type FieldProps = {
@@ -373,6 +373,9 @@ export function ProductForm({
   onSave,
 }: ProductFormProps) {
   const [values, setValues] = useState(initialValues);
+  const [originalBulkPricingTierIds] = useState(() =>
+    initialValues.bulkPricingTiers.map((tier) => tier.id),
+  );
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
@@ -533,7 +536,7 @@ export function ProductForm({
     setSaving(true);
     setSubmitError("");
     try {
-      await onSave(values);
+      await onSave(values, originalBulkPricingTierIds);
     } catch (error) {
       setSubmitError(
         error instanceof Error

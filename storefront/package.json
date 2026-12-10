@@ -7,6 +7,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "test:bulk-pricing": "node --experimental-strip-types --test tests/bulk-pricing.test.mjs",
     "db:migrate:create": "node-pg-migrate create --migrations-dir migrations --template-file-name migrations/templates/migration.js",
     "db:migrate:up": "node --env-file=.env.local node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir migrations --database-url-var DATABASE_MIGRATOR_URL --no-verbose"
   },
@@ -19,6 +20,7 @@
     "sharp": "^0.35.6"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.3",
     "@tailwindcss/turbopack": "4.3.3",
     "@types/node": "^20",
     "@types/pg": "^8.23.1",
