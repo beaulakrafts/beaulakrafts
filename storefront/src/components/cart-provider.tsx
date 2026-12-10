@@ -10,7 +10,9 @@ import {
   type ReactNode,
 } from "react";
 import {
+  addCartItem,
   readCart,
+  setCartItemQuantity,
   writeCart,
   type CartItem,
 } from "@/lib/cart";
@@ -19,8 +21,9 @@ type CartContextValue = {
   items: CartItem[];
   itemCount: number;
   hydrated: boolean;
-  addItem: (item: Omit<CartItem, "quantity">, quantity: number) => void;
-  updateQuantity: (productId: string, quantity: number) => void;
+  addItem: (item: Omit<CartItem, "quantity">, quantity: number) => Promise<void>;
+  updateQuantity: (productId: string, quantity: number) => Promise<void>;
+  reconcileStock: (products: { id: string; availableQuantity: number }[]) => void;
   removeItem: (productId: string) => void;
   clearCart: () => void;
 };
@@ -52,36 +55,36 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addItem = useCallback(
-    (item: Omit<CartItem, "quantity">, quantity: number) => {
-      if (!Number.isInteger(quantity) || quantity < 1) return;
-      const current = readCart();
-      const existing = current.find(
-        (currentItem) => currentItem.productId === item.productId,
-      );
-      const nextItems = existing
-        ? current.map((currentItem) =>
-            currentItem.productId === item.productId
-              ? {
-                  ...currentItem,
-                  ...item,
-                  quantity: currentItem.quantity + quantity,
-                }
-              : currentItem,
-          )
-        : [...current, { ...item, quantity }];
-      commit(nextItems);
+    async (item: Omit<CartItem, "quantity">, quantity: number) => {
+      await addCartItem(item, quantity);
+      setItems(readCart());
     },
-    [commit],
+    [],
   );
 
   const updateQuantity = useCallback(
-    (productId: string, quantity: number) => {
-      if (!Number.isInteger(quantity) || quantity < 1) return;
-      commit(
-        readCart().map((item) =>
-          item.productId === productId ? { ...item, quantity } : item,
-        ),
+    async (productId: string, quantity: number) => {
+      await setCartItemQuantity(productId, quantity);
+      setItems(readCart());
+    },
+    [],
+  );
+
+  const reconcileStock = useCallback(
+    (products: { id: string; availableQuantity: number }[]) => {
+      const availableById = new Map(
+        products.map((product) => [product.id, product.availableQuantity]),
       );
+      let changed = false;
+      const next = readCart().map((item) => {
+        const available = availableById.get(item.productId);
+        if (available !== undefined && available > 0 && item.quantity > available) {
+          changed = true;
+          return { ...item, quantity: available };
+        }
+        return item;
+      });
+      if (changed) commit(next);
     },
     [commit],
   );
@@ -104,6 +107,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       hydrated,
       addItem,
       updateQuantity,
+      reconcileStock,
       removeItem,
       clearCart,
     }),
@@ -112,6 +116,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       hydrated,
       addItem,
       updateQuantity,
+      reconcileStock,
       removeItem,
       clearCart,
     ],

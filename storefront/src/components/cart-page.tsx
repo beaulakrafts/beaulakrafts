@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart-provider";
 import type { PublicProduct } from "@/lib/public-catalog";
 
@@ -14,16 +14,145 @@ function formatPrice(price: string | number) {
   }).format(typeof price === "string" ? Number(price) : price);
 }
 
+function CartQuantityControl({
+  productId,
+  name,
+  quantity,
+  maximum,
+  updateQuantity,
+  refreshStock,
+}: {
+  productId: string;
+  name: string;
+  quantity: number;
+  maximum: number;
+  updateQuantity: (productId: string, quantity: number) => Promise<void>;
+  refreshStock: () => void;
+}) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const revision = useRef(0);
+  const active = useRef<{ quantity: number; revision: number } | null>(null);
+  const queued = useRef<{ quantity: number; revision: number } | null>(null);
+
+  function normalize(value: string) {
+    const parsed = Number(value);
+    return Number.isFinite(parsed)
+      ? Math.min(maximum, Math.max(1, Math.floor(parsed)))
+      : 1;
+  }
+
+  function submit(value: string) {
+    const next = normalize(value);
+    setDraft(String(next));
+    const submission = { quantity: next, revision: revision.current };
+
+    if (active.current) {
+      if (active.current.quantity === next) {
+        active.current.revision = submission.revision;
+        queued.current = null;
+      } else {
+        queued.current = submission;
+      }
+      return;
+    }
+    if (next === quantity) {
+      setDraft(null);
+      setError("");
+      return;
+    }
+
+    active.current = submission;
+    setPending(true);
+    void (async () => {
+      let current: typeof submission | null = submission;
+      while (current) {
+        active.current = current;
+        setError("");
+        try {
+          await updateQuantity(productId, current.quantity);
+          if (revision.current === current.revision && !queued.current) {
+            setDraft(null);
+          }
+        } catch (reason) {
+          setError(
+            reason instanceof Error
+              ? reason.message
+              : "The quantity could not be updated. Please try again.",
+          );
+          refreshStock();
+        }
+        current = queued.current;
+        queued.current = null;
+      }
+      active.current = null;
+      setPending(false);
+    })();
+  }
+
+  return (
+    <div className="cart-item-controls">
+      <label htmlFor={`cart-quantity-${productId}`}>Quantity</label>
+      <div className="cart-stepper">
+        <button
+          aria-label={`Decrease ${name} quantity`}
+          disabled={normalize(draft ?? String(quantity)) <= 1}
+          onClick={() => submit(String(normalize(draft ?? String(quantity)) - 1))}
+          type="button"
+        >
+          −
+        </button>
+        <input
+          id={`cart-quantity-${productId}`}
+          max={maximum}
+          min={1}
+          onBlur={(event) => {
+            if (draft !== null) submit(event.currentTarget.value);
+          }}
+          onChange={(event) => {
+            revision.current += 1;
+            setDraft(event.currentTarget.value);
+            setError("");
+          }}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") event.currentTarget.blur();
+          }}
+          step={1}
+          type="number"
+          value={draft ?? quantity}
+        />
+        <button
+          aria-label={`Increase ${name} quantity`}
+          disabled={normalize(draft ?? String(quantity)) >= maximum}
+          onClick={() => submit(String(normalize(draft ?? String(quantity)) + 1))}
+          type="button"
+        >
+          +
+        </button>
+      </div>
+      <span className="cart-item-limit">
+        {maximum} available. Press Enter or leave the field to update.
+      </span>
+      {pending ? <span role="status">Checking availability…</span> : null}
+      {error ? <p role="alert">{error}</p> : null}
+    </div>
+  );
+}
+
 export function CartPage() {
   const {
     items,
     hydrated,
     updateQuantity,
+    reconcileStock,
     removeItem,
   } = useCart();
   const [currentProducts, setCurrentProducts] = useState<PublicProduct[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [hasLoadedProducts, setHasLoadedProducts] = useState(false);
   const [loadError, setLoadError] = useState("");
+  const [refreshKey, setRefreshKey] = useState(0);
 
   useEffect(() => {
     if (!hydrated) return;
@@ -36,6 +165,7 @@ export function CartPage() {
       `/api/public/cart-products?ids=${encodeURIComponent(
         items.map((item) => item.productId).join(","),
       )}`,
+      { cache: "no-store" },
     )
       .then(async (response) => {
         const result = (await response.json()) as
@@ -51,23 +181,9 @@ export function CartPage() {
         if (!cancelled) {
           const products = result as PublicProduct[];
           setCurrentProducts(products);
-          const productsById = new Map(
-              products.map((product) => [product.id, product]),
-          );
-          for (const item of items) {
-              const product = productsById.get(item.productId);
-              if (!product) continue;
-              const minimum = Math.max(1, product.minimumOrderQuantity);
-              const maximum = Math.max(0, product.availableQuantity);
-              if (maximum < minimum) continue;
-              const quantity = Math.min(
-                maximum,
-                Math.max(minimum, item.quantity),
-              );
-              if (quantity !== item.quantity) {
-                updateQuantity(item.productId, quantity);
-              }
-          }
+          setHasLoadedProducts(true);
+          setLoadError("");
+          reconcileStock(products);
         }
       })
       .catch((error) => {
@@ -86,7 +202,7 @@ export function CartPage() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, items, updateQuantity]);
+  }, [hydrated, items, reconcileStock, refreshKey]);
 
   const productsById = useMemo(
     () =>
@@ -103,7 +219,7 @@ export function CartPage() {
         if (
           !product ||
           !product.inStock ||
-          product.availableQuantity < product.minimumOrderQuantity
+          item.quantity > product.availableQuantity
         ) {
           return total;
         }
@@ -124,7 +240,7 @@ export function CartPage() {
         <p className="cart-status" role="status">
           Loading your cart…
         </p>
-      ) : loadError ? (
+      ) : loadError && !hasLoadedProducts ? (
         <div className="cart-empty" role="alert">
           <p>{loadError}</p>
           <Link className="button button-dark" href="/shop">
@@ -142,19 +258,14 @@ export function CartPage() {
       ) : (
         <div className="cart-layout">
           <section aria-label="Cart items" className="cart-items">
+            {loadError ? <p role="alert">{loadError} Please try again.</p> : null}
             {items.map((item) => {
               const product = productsById.get(item.productId);
               const unavailable = !product || !product.inStock;
-              const minimum = product
-                ? Math.max(1, product.minimumOrderQuantity)
-                : 1;
               const maximum = product
                 ? Math.max(0, product.availableQuantity)
                 : 0;
-              const cannotPurchase =
-                unavailable ||
-                (product !== undefined &&
-                  product.availableQuantity < product.minimumOrderQuantity);
+              const cannotPurchase = unavailable;
 
               return (
                 <article className="cart-item" key={item.productId}>
@@ -192,61 +303,14 @@ export function CartPage() {
                       </p>
                     )}
                     {!cannotPurchase ? (
-                      <div className="cart-item-controls">
-                        <label
-                          htmlFor={`cart-quantity-${item.productId}`}
-                        >
-                          Quantity
-                        </label>
-                        <div className="cart-stepper">
-                          <button
-                            aria-label={`Decrease ${item.name} quantity`}
-                            disabled={item.quantity <= minimum}
-                            onClick={() =>
-                              updateQuantity(
-                                item.productId,
-                                Math.max(minimum, item.quantity - 1),
-                              )
-                            }
-                            type="button"
-                          >
-                            −
-                          </button>
-                          <input
-                            id={`cart-quantity-${item.productId}`}
-                            max={maximum}
-                            min={minimum}
-                            onChange={(event) => {
-                              const requested =
-                                Number.parseInt(event.target.value, 10) ||
-                                minimum;
-                              updateQuantity(
-                                item.productId,
-                                Math.min(maximum, Math.max(minimum, requested)),
-                              );
-                            }}
-                            step={1}
-                            type="number"
-                            value={item.quantity}
-                          />
-                          <button
-                            aria-label={`Increase ${item.name} quantity`}
-                            disabled={item.quantity >= maximum}
-                            onClick={() =>
-                              updateQuantity(
-                                item.productId,
-                                Math.min(maximum, item.quantity + 1),
-                              )
-                            }
-                            type="button"
-                          >
-                            +
-                          </button>
-                        </div>
-                        <span className="cart-item-limit">
-                          {maximum} available
-                        </span>
-                      </div>
+                      <CartQuantityControl
+                        maximum={maximum}
+                        name={item.name}
+                        productId={item.productId}
+                        quantity={item.quantity}
+                        refreshStock={() => setRefreshKey((current) => current + 1)}
+                        updateQuantity={updateQuantity}
+                      />
                     ) : null}
                   </div>
                   <button

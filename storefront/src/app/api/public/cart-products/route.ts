@@ -1,4 +1,5 @@
 import { getPublicCartProducts } from "@/lib/public-catalog";
+import { validateCartProductRequest } from "@/lib/cart-validation";
 
 export const runtime = "nodejs";
 
@@ -20,11 +21,17 @@ export async function GET(request: Request) {
   );
 
   try {
-    return Response.json(await getPublicCartProducts(uniqueIds));
+    return Response.json(await getPublicCartProducts(uniqueIds), {
+      headers: { "Cache-Control": "no-store" },
+    });
   } catch {
     return Response.json(
       { error: "Current product availability could not be loaded." },
       { status: 500 },
     );
   }
+}
+
+export async function POST(request: Request) {
+  return validateCartProductRequest(request, getPublicCartProducts);
 }

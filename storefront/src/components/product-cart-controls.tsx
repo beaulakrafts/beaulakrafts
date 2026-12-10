@@ -9,7 +9,6 @@ type ProductCartControlsProps = {
   slug: string;
   price: string;
   imageUrl: string | null;
-  minimumOrderQuantity: number;
   availableQuantity: number;
 };
 
@@ -19,35 +18,54 @@ export function ProductCartControls({
   slug,
   price,
   imageUrl,
-  minimumOrderQuantity,
   availableQuantity,
 }: ProductCartControlsProps) {
   const { addItem } = useCart();
-  const [quantity, setQuantity] = useState(minimumOrderQuantity);
-  const [added, setAdded] = useState(false);
-  const minimum = Math.max(1, minimumOrderQuantity);
+  const [quantity, setQuantity] = useState("1");
+  const [addedQuantity, setAddedQuantity] = useState<number | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [error, setError] = useState("");
+  const minimum = 1;
   const maximum = Math.max(0, availableQuantity);
-  const canAdd = maximum > 0 && minimum <= maximum;
+  const canAdd = maximum > 0;
+  const parsedQuantity = Number(quantity);
+  const normalizedQuantity = Number.isFinite(parsedQuantity)
+    ? Math.min(maximum, Math.max(minimum, Math.floor(parsedQuantity)))
+    : minimum;
 
   function changeQuantity(nextValue: number) {
     if (!Number.isFinite(nextValue)) return;
-    setAdded(false);
-    setQuantity(Math.min(maximum, Math.max(minimum, nextValue)));
+    setAddedQuantity(null);
+    setError("");
+    setQuantity(String(Math.min(maximum, Math.max(minimum, nextValue))));
   }
 
-  function handleAdd() {
-    if (!canAdd) return;
-    addItem(
-      {
-        productId,
-        name,
-        slug,
-        price,
-        imageUrl,
-      },
-      quantity,
-    );
-    setAdded(true);
+  async function handleAdd() {
+    if (!canAdd || adding) return;
+    setAdding(true);
+    setAddedQuantity(null);
+    setError("");
+    const submittedQuantity = normalizedQuantity;
+    setQuantity(String(submittedQuantity));
+    try {
+      await addItem(
+        {
+          productId,
+          name,
+          slug,
+          price,
+          imageUrl,
+        },
+        submittedQuantity,
+      );
+      setAddedQuantity(submittedQuantity);
+    } catch (reason) {
+      setError(
+        reason instanceof Error ? reason.message : "The product could not be added.",
+      );
+    } finally {
+      setAdding(false);
+    }
   }
 
   return (
@@ -57,27 +75,31 @@ export function ProductCartControls({
         <div className="product-cart-stepper">
           <button
             aria-label="Decrease quantity"
-            disabled={!canAdd || quantity <= minimum}
-            onClick={() => changeQuantity(quantity - 1)}
+            disabled={!canAdd || adding || normalizedQuantity <= minimum}
+            onClick={() => changeQuantity(normalizedQuantity - 1)}
             type="button"
           >
             −
           </button>
           <input
             id={`quantity-${productId}`}
+            disabled={!canAdd}
             max={maximum}
             min={minimum}
-            onChange={(event) =>
-              changeQuantity(Number.parseInt(event.target.value, 10) || minimum)
-            }
+            onBlur={() => changeQuantity(normalizedQuantity)}
+            onChange={(event) => {
+              setQuantity(event.currentTarget.value);
+              setAddedQuantity(null);
+              setError("");
+            }}
             step={1}
             type="number"
             value={quantity}
           />
           <button
             aria-label="Increase quantity"
-            disabled={!canAdd || quantity >= maximum}
-            onClick={() => changeQuantity(quantity + 1)}
+            disabled={!canAdd || adding || normalizedQuantity >= maximum}
+            onClick={() => changeQuantity(normalizedQuantity + 1)}
             type="button"
           >
             +
@@ -85,9 +107,7 @@ export function ProductCartControls({
         </div>
         {canAdd ? (
           <span className="product-cart-limit">
-            {minimum > 1 ? `Minimum ${minimum}` : ""}
-            {minimum > 1 && maximum > minimum ? " · " : ""}
-            {maximum > 0 ? `${maximum} available` : ""}
+            {maximum} available
           </span>
         ) : (
           <span className="product-cart-limit">
@@ -97,12 +117,17 @@ export function ProductCartControls({
       </div>
       <button
         className="product-cart-button"
-        disabled={!canAdd}
+        disabled={!canAdd || adding}
         onClick={handleAdd}
         type="button"
       >
-        {added ? "Added to cart" : "Add to cart"}
+        {adding
+          ? "Checking availability…"
+          : addedQuantity !== null
+            ? `Added ${addedQuantity} to cart`
+            : "Add to cart"}
       </button>
+      {error ? <p role="alert">{error}</p> : null}
     </div>
   );
 }

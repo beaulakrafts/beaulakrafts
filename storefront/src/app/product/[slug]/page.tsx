@@ -114,12 +114,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   </dd>
                 </>
               ) : null}
-              {product.minimumOrderQuantity > 1 ? (
-                <>
-                  <dt>Minimum quantity</dt>
-                  <dd>{product.minimumOrderQuantity}</dd>
-                </>
-              ) : null}
               <dt>Unit</dt>
               <dd>{product.unit}</dd>
             </dl>
@@ -149,7 +143,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <ProductCartControls
               availableQuantity={product.availableQuantity}
               imageUrl={mainImage?.url ?? null}
-              minimumOrderQuantity={product.minimumOrderQuantity}
               name={product.name}
               price={product.price}
               productId={product.id}
