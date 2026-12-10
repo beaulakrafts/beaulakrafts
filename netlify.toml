@@ -1,0 +1,4 @@
+[context.deploy-preview]
+  base = "storefront"
+  command = "npm run build"
+  publish = ".next"
