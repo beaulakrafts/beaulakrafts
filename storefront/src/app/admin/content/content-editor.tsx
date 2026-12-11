@@ -1,7 +1,7 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useState, type FormEvent, type ReactNode } from "react";
 import {
   HOMEPAGE_SECTION_LABELS,
   MAX_FEATURED_ITEMS,
@@ -27,6 +27,33 @@ type Props = {
 type TextKey<T> = {
   [K in keyof T]: T[K] extends string ? K : never;
 }[keyof T];
+
+const formatDate = (value: string | null) =>
+  value
+    ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
+    : "Never";
+
+function Card({
+  id,
+  title,
+  description,
+  children,
+}: {
+  id?: string;
+  title: string;
+  description?: string;
+  children: ReactNode;
+}) {
+  return (
+    <section className="settings-card" id={id}>
+      <header className="settings-card-header">
+        <h2>{title}</h2>
+        {description && <p>{description}</p>}
+      </header>
+      {children}
+    </section>
+  );
+}
 
 export function ContentEditor(props: Props) {
   const router = useRouter();
@@ -141,7 +168,7 @@ export function ContentEditor(props: Props) {
     onChange: (value: string) => void,
     options: { max: number; multiline?: boolean; wide?: boolean },
   ) => (
-    <div className={`category-form-field${options.wide ? " category-form-wide" : ""}`}>
+    <div className={`settings-field${options.wide ? " settings-field-wide" : ""}`}>
       <label htmlFor={id}>{label}</label>
       {options.multiline ? (
         <textarea disabled={!editable} id={id} maxLength={options.max} onChange={(e) => onChange(e.target.value)} rows={3} value={value} />
@@ -151,21 +178,26 @@ export function ContentEditor(props: Props) {
     </div>
   );
 
-  const visibility = (
-    section: "collections" | "bestsellers" | "story" | "gifting" | "instagram",
+  const toggle = (
+    label: string,
+    checked: boolean,
+    onChange: (checked: boolean) => void,
   ) => (
-    <label className="category-form-field">
-      <span>
-        <input
-          checked={content[section].visible}
-          disabled={!editable}
-          onChange={(e) => setVisible(section, e.target.checked)}
-          type="checkbox"
-        />{" "}
-        Show this section
-      </span>
+    <label className="content-toggle settings-field-wide">
+      <input
+        checked={checked}
+        disabled={!editable}
+        onChange={(e) => onChange(e.target.checked)}
+        type="checkbox"
+      />
+      <span>{label}</span>
     </label>
   );
+
+  const visibility = (
+    section: "collections" | "bestsellers" | "story" | "gifting" | "instagram",
+    label = "Show this section",
+  ) => toggle(label, content[section].visible, (v) => setVisible(section, v));
 
   const picker = (
     section: "collections" | "bestsellers",
@@ -175,22 +207,27 @@ export function ContentEditor(props: Props) {
   ) => {
     const selected = (content[section] as Record<string, unknown>)[key] as string[];
     return (
-      <fieldset className="category-form-field category-form-wide">
-        <legend>
-          {label} (up to {MAX_FEATURED_ITEMS}; leave empty for automatic)
-        </legend>
-        {options.length === 0 && <p>None available.</p>}
-        {options.map((option) => (
-          <label key={option.id}>
-            <input
-              checked={selected.includes(option.id)}
-              disabled={!editable || (!selected.includes(option.id) && selected.length >= MAX_FEATURED_ITEMS)}
-              onChange={() => toggleId(section, key, option.id)}
-              type="checkbox"
-            />{" "}
-            {option.name}
-          </label>
-        ))}
+      <fieldset className="content-picker settings-field-wide">
+        <legend>{label}</legend>
+        <p className="settings-note">
+          Choose up to {MAX_FEATURED_ITEMS}. Leave empty for automatic selection.
+          {" "}
+          <strong>{selected.length}</strong> selected.
+        </p>
+        {options.length === 0 && <p className="settings-note">None available.</p>}
+        <div className="content-picker-options">
+          {options.map((option) => (
+            <label key={option.id}>
+              <input
+                checked={selected.includes(option.id)}
+                disabled={!editable || (!selected.includes(option.id) && selected.length >= MAX_FEATURED_ITEMS)}
+                onChange={() => toggleId(section, key, option.id)}
+                type="checkbox"
+              />
+              <span>{option.name}</span>
+            </label>
+          ))}
+        </div>
       </fieldset>
     );
   };
@@ -198,163 +235,272 @@ export function ContentEditor(props: Props) {
   const nameOf = (options: Option[], id: string) =>
     options.find((option) => option.id === id)?.name ?? "Unavailable";
 
+  const status = !props.hasPublished
+    ? { label: "Not published", tone: "idle" }
+    : needsPublish
+      ? { label: "Unpublished changes", tone: "draft" }
+      : { label: "Published", tone: "live" };
+
+  const anchorFor = (id: HomepageSectionId) =>
+    id === "story" || id === "instagram" ? "content-other" : `content-${id}`;
+
+  const overviewRows: {
+    key: string;
+    label: string;
+    type: string;
+    shown: boolean | null;
+    href: string;
+  }[] = [
+    { key: "promo", label: "Promotional banner", type: "Banner", shown: content.promoBanner.visible, href: "#content-promo" },
+    { key: "hero", label: "Hero", type: "Hero", shown: null, href: "#content-hero" },
+    ...content.sectionOrder.map((id) => ({
+      key: id,
+      label: HOMEPAGE_SECTION_LABELS[id],
+      type: "Section",
+      shown: content[id].visible,
+      href: `#${anchorFor(id)}`,
+    })),
+  ];
+
+  const isEmpty = !props.hasPublished && !props.draft;
+
   return (
     <>
-      <p role="status">
-        {props.hasPublished
-          ? `Live content published ${props.publishedAt ? new Date(props.publishedAt).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" }) : ""}.`
-          : "No content has been published. The storefront is using its built-in homepage text."}{" "}
-        {needsPublish ? "There are unpublished changes." : ""}
-      </p>
+      <section className="settings-card" aria-labelledby="content-overview-title">
+        <header className="settings-card-header content-overview-header">
+          <div>
+            <h2 id="content-overview-title">Homepage content</h2>
+            <p>Edit as a draft, preview, then publish. Nothing changes on the storefront until you publish.</p>
+          </div>
+          <span className={`content-status content-status-${status.tone}`}>{status.label}</span>
+        </header>
 
-      <form className="fragrance-add-panel category-form" onSubmit={saveDraft}>
-        {message && <p className="fragrance-success category-form-wide" role="status">{message}</p>}
-        {error && <p className="fragrance-error category-form-wide" role="alert">{error}</p>}
-
-        <h2 className="category-form-wide">Promotional banner</h2>
-        <label className="category-form-field">
-          <span>
-            <input checked={content.promoBanner.visible} disabled={!editable} onChange={(e) => setVisible("promoBanner", e.target.checked)} type="checkbox" /> Show banner
-          </span>
-        </label>
-        {field("promo-text", "Banner text", content.promoBanner.text, (v) => setText("promoBanner", "text", v), { max: 160, wide: true })}
-        {field("promo-cta", "Button text", content.promoBanner.ctaText, (v) => setText("promoBanner", "ctaText", v), { max: 40 })}
-        {field("promo-href", "Button link (/, # or https://)", content.promoBanner.ctaHref, (v) => setText("promoBanner", "ctaHref", v), { max: 200 })}
-
-        <h2 className="category-form-wide">Hero</h2>
-        {field("hero-eyebrow", "Eyebrow", content.hero.eyebrow, (v) => setText("hero", "eyebrow", v), { max: 80 })}
-        {field("hero-heading", "Heading", content.hero.heading, (v) => setText("hero", "heading", v), { max: 120 })}
-        {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
-        {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
-        {field("hero-link", "Link text", content.hero.secondaryCtaText, (v) => setText("hero", "secondaryCtaText", v), { max: 40 })}
-
-        <h2 className="category-form-wide">Collections</h2>
-        {visibility("collections")}
-        {field("collections-eyebrow", "Eyebrow", content.collections.eyebrow, (v) => setText("collections", "eyebrow", v), { max: 80 })}
-        {field("collections-heading", "Heading", content.collections.heading, (v) => setText("collections", "heading", v), { max: 120 })}
-        {field("collections-intro", "Description", content.collections.intro, (v) => setText("collections", "intro", v), { max: 400, multiline: true, wide: true })}
-        {picker("collections", "categoryIds", "Featured categories", props.categories)}
-
-        <h2 className="category-form-wide">Bestsellers</h2>
-        {visibility("bestsellers")}
-        {field("bestsellers-eyebrow", "Eyebrow", content.bestsellers.eyebrow, (v) => setText("bestsellers", "eyebrow", v), { max: 80 })}
-        {field("bestsellers-heading", "Heading", content.bestsellers.heading, (v) => setText("bestsellers", "heading", v), { max: 120 })}
-        {field("bestsellers-intro", "Description", content.bestsellers.intro, (v) => setText("bestsellers", "intro", v), { max: 400, multiline: true, wide: true })}
-        {picker("bestsellers", "productIds", "Featured products", props.products)}
-
-        <h2 className="category-form-wide">Gifting</h2>
-        {visibility("gifting")}
-        {field("gifting-eyebrow", "Eyebrow", content.gifting.eyebrow, (v) => setText("gifting", "eyebrow", v), { max: 80 })}
-        {field("gifting-heading", "Heading", content.gifting.heading, (v) => setText("gifting", "heading", v), { max: 120 })}
-        {field("gifting-intro", "Description", content.gifting.intro, (v) => setText("gifting", "intro", v), { max: 400, multiline: true, wide: true })}
-        {field("gifting-cta", "Button text", content.gifting.ctaText, (v) => setText("gifting", "ctaText", v), { max: 40 })}
-
-        <h2 className="category-form-wide">Other sections</h2>
-        <div className="category-form-wide">
-          <p>Our story</p>
-          {visibility("story")}
-          <p>Studio / Instagram</p>
-          {visibility("instagram")}
+        <div className="settings-tiles">
+          <div className="settings-tile">
+            <span>Last published</span>
+            <strong>{formatDate(props.publishedAt)}</strong>
+            <small>{props.hasPublished ? "Live on the storefront" : "Storefront uses its built-in text"}</small>
+          </div>
+          <div className="settings-tile">
+            <span>Draft last saved</span>
+            <strong>{formatDate(props.draftUpdatedAt)}</strong>
+            <small>{props.draft ? "Draft exists" : "No draft saved yet"}</small>
+          </div>
         </div>
 
-        <h2 className="category-form-wide">Section order</h2>
-        <ol className="category-form-wide">
-          {content.sectionOrder.map((id, index) => (
-            <li key={id}>
-              {HOMEPAGE_SECTION_LABELS[id]}{" "}
-              <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} up`} className="fragrance-action-button" disabled={!editable || index === 0} onClick={() => move(id, -1)} type="button">↑</button>{" "}
-              <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} down`} className="fragrance-action-button" disabled={!editable || index === content.sectionOrder.length - 1} onClick={() => move(id, 1)} type="button">↓</button>
+        {isEmpty && (
+          <div className="content-empty">
+            <h3>No homepage content has been saved yet</h3>
+            <p>
+              The storefront is showing its built-in homepage text. Start a draft
+              to customise the banner, hero and sections.
+            </p>
+            {editable && (
+              <a className="settings-button" href="#content-promo">
+                Start your first draft
+              </a>
+            )}
+          </div>
+        )}
+
+        <ul className="content-list" aria-label="Homepage content sections">
+          {overviewRows.map((row, index) => (
+            <li key={row.key}>
+              <span className="content-list-main">
+                <strong>{row.label}</strong>
+                <small>{row.type}</small>
+              </span>
+              <span
+                className={`content-pill${row.shown === false ? " content-pill-off" : ""}`}
+              >
+                {row.shown === null ? "Always shown" : row.shown ? "Shown" : "Hidden"}
+              </span>
+              <span className="content-list-position">
+                {index >= 2 ? `Position ${index - 1}` : ""}
+              </span>
+              <a className="settings-button-secondary" href={row.href}>
+                {editable ? "Edit" : "View"}
+              </a>
             </li>
           ))}
-        </ol>
+        </ul>
+      </section>
 
-        <div className="category-form-actions category-form-wide">
-          {editable && (
-            <button className="product-button product-button-primary" disabled={busy || !dirty} type="submit">
-              {busy ? "Working…" : "Save draft"}
-            </button>
-          )}
-          {editable && dirty && (
-            <button className="fragrance-action-button" onClick={() => setContent(JSON.parse(saved) as HomepageContent)} type="button">
-              Discard unsaved changes
-            </button>
-          )}
-          {props.canPublish && (
-            <button
-              className="product-button product-button-primary"
-              disabled={busy || dirty || !needsPublish}
-              onClick={() => void publish()}
-              type="button"
-            >
-              Publish to storefront
-            </button>
-          )}
-          {dirty && <span>Save the draft before publishing.</span>}
-        </div>
+      <form className="content-form" onSubmit={saveDraft}>
+        {message && <p className="settings-feedback settings-feedback-success" role="status">{message}</p>}
+        {error && <p className="settings-feedback settings-feedback-error" role="alert">{error}</p>}
+
+        <Card id="content-promo" title="Promotional banner" description="Optional strip shown above the header.">
+          <div className="settings-form">
+            {toggle("Show banner", content.promoBanner.visible, (v) => setVisible("promoBanner", v))}
+            {field("promo-text", "Banner text", content.promoBanner.text, (v) => setText("promoBanner", "text", v), { max: 160, wide: true })}
+            {field("promo-cta", "Button text", content.promoBanner.ctaText, (v) => setText("promoBanner", "ctaText", v), { max: 40 })}
+            {field("promo-href", "Button link (/, # or https://)", content.promoBanner.ctaHref, (v) => setText("promoBanner", "ctaHref", v), { max: 200 })}
+          </div>
+        </Card>
+
+        <Card id="content-hero" title="Hero" description="The first thing visitors see.">
+          <div className="settings-form">
+            {field("hero-eyebrow", "Eyebrow", content.hero.eyebrow, (v) => setText("hero", "eyebrow", v), { max: 80 })}
+            {field("hero-heading", "Heading", content.hero.heading, (v) => setText("hero", "heading", v), { max: 120 })}
+            {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
+            {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
+            {field("hero-link", "Link text", content.hero.secondaryCtaText, (v) => setText("hero", "secondaryCtaText", v), { max: 40 })}
+          </div>
+        </Card>
+
+        <Card id="content-collections" title="Collections" description="Featured categories on the homepage.">
+          <div className="settings-form">
+            {visibility("collections")}
+            {field("collections-eyebrow", "Eyebrow", content.collections.eyebrow, (v) => setText("collections", "eyebrow", v), { max: 80 })}
+            {field("collections-heading", "Heading", content.collections.heading, (v) => setText("collections", "heading", v), { max: 120 })}
+            {field("collections-intro", "Description", content.collections.intro, (v) => setText("collections", "intro", v), { max: 400, multiline: true, wide: true })}
+            {picker("collections", "categoryIds", "Featured categories", props.categories)}
+          </div>
+        </Card>
+
+        <Card id="content-bestsellers" title="Bestsellers" description="Featured products on the homepage.">
+          <div className="settings-form">
+            {visibility("bestsellers")}
+            {field("bestsellers-eyebrow", "Eyebrow", content.bestsellers.eyebrow, (v) => setText("bestsellers", "eyebrow", v), { max: 80 })}
+            {field("bestsellers-heading", "Heading", content.bestsellers.heading, (v) => setText("bestsellers", "heading", v), { max: 120 })}
+            {field("bestsellers-intro", "Description", content.bestsellers.intro, (v) => setText("bestsellers", "intro", v), { max: 400, multiline: true, wide: true })}
+            {picker("bestsellers", "productIds", "Featured products", props.products)}
+          </div>
+        </Card>
+
+        <Card id="content-gifting" title="Gifting" description="Gifting call-to-action section.">
+          <div className="settings-form">
+            {visibility("gifting")}
+            {field("gifting-eyebrow", "Eyebrow", content.gifting.eyebrow, (v) => setText("gifting", "eyebrow", v), { max: 80 })}
+            {field("gifting-heading", "Heading", content.gifting.heading, (v) => setText("gifting", "heading", v), { max: 120 })}
+            {field("gifting-intro", "Description", content.gifting.intro, (v) => setText("gifting", "intro", v), { max: 400, multiline: true, wide: true })}
+            {field("gifting-cta", "Button text", content.gifting.ctaText, (v) => setText("gifting", "ctaText", v), { max: 40 })}
+          </div>
+        </Card>
+
+        <Card id="content-other" title="Other sections" description="These keep their standard content; only visibility can be changed.">
+          <div className="settings-form">
+            {visibility("story", "Show “Our story”")}
+            {visibility("instagram", "Show “Studio / Instagram”")}
+          </div>
+        </Card>
+
+        <Card id="content-order" title="Section order" description="Controls the order sections appear on the homepage.">
+          <ol className="content-order">
+            {content.sectionOrder.map((id, index) => (
+              <li key={id}>
+                <span className="content-order-index">{index + 1}</span>
+                <span className="content-order-label">{HOMEPAGE_SECTION_LABELS[id]}</span>
+                <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} up`} className="settings-button-secondary" disabled={!editable || index === 0} onClick={() => move(id, -1)} type="button">↑</button>
+                <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} down`} className="settings-button-secondary" disabled={!editable || index === content.sectionOrder.length - 1} onClick={() => move(id, 1)} type="button">↓</button>
+              </li>
+            ))}
+          </ol>
+        </Card>
+
+        <section className="settings-card content-actions-card">
+          <div className="content-actions">
+            <p className="settings-note">
+              {dirty
+                ? "You have unsaved changes. Save the draft before publishing."
+                : needsPublish
+                  ? "The draft differs from the live storefront."
+                  : "The draft matches the live storefront."}
+            </p>
+            <div className="content-actions-buttons">
+              {editable && dirty && (
+                <button className="settings-button-secondary" onClick={() => setContent(JSON.parse(saved) as HomepageContent)} type="button">
+                  Discard unsaved changes
+                </button>
+              )}
+              {editable && (
+                <button className="settings-button" disabled={busy || !dirty} type="submit">
+                  {busy ? "Working…" : "Save draft"}
+                </button>
+              )}
+              {props.canPublish && (
+                <button
+                  className="settings-button settings-button-publish"
+                  disabled={busy || dirty || !needsPublish}
+                  onClick={() => void publish()}
+                  type="button"
+                >
+                  Publish to storefront
+                </button>
+              )}
+            </div>
+          </div>
+        </section>
       </form>
 
-      <section className="fragrance-list-panel" aria-label="Preview">
-        <h2>Preview (this draft, not live)</h2>
-        {content.promoBanner.visible && (
-          <p>
-            <strong>{content.promoBanner.text}</strong>
-            {content.promoBanner.ctaText ? ` — [${content.promoBanner.ctaText}]` : ""}
-          </p>
-        )}
-        <div>
-          <small>{content.hero.eyebrow}</small>
-          <h3>{content.hero.heading}</h3>
-          <p>{content.hero.description}</p>
-          <p>
-            [{content.hero.ctaText}] · {content.hero.secondaryCtaText} →
-          </p>
-        </div>
-        {content.sectionOrder.map((id) => {
-          if (!content[id].visible) {
+      <section className="settings-card" aria-label="Preview">
+        <header className="settings-card-header">
+          <h2>Preview</h2>
+          <p>This draft only. It is not live.</p>
+        </header>
+        <div className="content-preview">
+          {content.promoBanner.visible && (
+            <p className="content-preview-banner">
+              <strong>{content.promoBanner.text}</strong>
+              {content.promoBanner.ctaText ? ` — [${content.promoBanner.ctaText}]` : ""}
+            </p>
+          )}
+          <div className="content-preview-block">
+            <small>{content.hero.eyebrow}</small>
+            <h3>{content.hero.heading}</h3>
+            <p>{content.hero.description}</p>
+            <p>
+              [{content.hero.ctaText}] · {content.hero.secondaryCtaText} →
+            </p>
+          </div>
+          {content.sectionOrder.map((id) => {
+            if (!content[id].visible) {
+              return (
+                <p className="content-preview-muted" key={id}>
+                  {HOMEPAGE_SECTION_LABELS[id]} — hidden
+                </p>
+              );
+            }
+            if (id === "collections") {
+              const ids = content.collections.categoryIds;
+              return (
+                <div className="content-preview-block" key={id}>
+                  <small>{content.collections.eyebrow}</small>
+                  <h3>{content.collections.heading}</h3>
+                  <p>{content.collections.intro}</p>
+                  <p>Categories: {ids.length ? ids.map((x) => nameOf(props.categories, x)).join(", ") : "automatic (first four)"}</p>
+                </div>
+              );
+            }
+            if (id === "bestsellers") {
+              const ids = content.bestsellers.productIds;
+              return (
+                <div className="content-preview-block" key={id}>
+                  <small>{content.bestsellers.eyebrow}</small>
+                  <h3>{content.bestsellers.heading}</h3>
+                  <p>{content.bestsellers.intro}</p>
+                  <p>Products: {ids.length ? ids.map((x) => nameOf(props.products, x)).join(", ") : "automatic (first eight)"}</p>
+                </div>
+              );
+            }
+            if (id === "gifting") {
+              return (
+                <div className="content-preview-block" key={id}>
+                  <small>{content.gifting.eyebrow}</small>
+                  <h3>{content.gifting.heading}</h3>
+                  <p>{content.gifting.intro}</p>
+                  <p>[{content.gifting.ctaText}]</p>
+                </div>
+              );
+            }
             return (
-              <p key={id}>
-                <em>{HOMEPAGE_SECTION_LABELS[id]} — hidden</em>
+              <p className="content-preview-muted" key={id}>
+                {HOMEPAGE_SECTION_LABELS[id]} — shown with its standard content
               </p>
             );
-          }
-          if (id === "collections") {
-            const ids = content.collections.categoryIds;
-            return (
-              <div key={id}>
-                <small>{content.collections.eyebrow}</small>
-                <h3>{content.collections.heading}</h3>
-                <p>{content.collections.intro}</p>
-                <p>Categories: {ids.length ? ids.map((x) => nameOf(props.categories, x)).join(", ") : "automatic (first four)"}</p>
-              </div>
-            );
-          }
-          if (id === "bestsellers") {
-            const ids = content.bestsellers.productIds;
-            return (
-              <div key={id}>
-                <small>{content.bestsellers.eyebrow}</small>
-                <h3>{content.bestsellers.heading}</h3>
-                <p>{content.bestsellers.intro}</p>
-                <p>Products: {ids.length ? ids.map((x) => nameOf(props.products, x)).join(", ") : "automatic (first eight)"}</p>
-              </div>
-            );
-          }
-          if (id === "gifting") {
-            return (
-              <div key={id}>
-                <small>{content.gifting.eyebrow}</small>
-                <h3>{content.gifting.heading}</h3>
-                <p>{content.gifting.intro}</p>
-                <p>[{content.gifting.ctaText}]</p>
-              </div>
-            );
-          }
-          return (
-            <p key={id}>
-              <em>{HOMEPAGE_SECTION_LABELS[id]} — shown with its standard content</em>
-            </p>
-          );
-        })}
+          })}
+        </div>
       </section>
     </>
   );

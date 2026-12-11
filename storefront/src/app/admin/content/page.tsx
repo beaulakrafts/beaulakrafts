@@ -27,16 +27,11 @@ export default async function ContentPage() {
 
   return (
     <AdminShell>
-      <div className="fragrance-management category-management">
-        <header className="product-page-header">
-          <div>
-            <p className="admin-eyebrow">Storefront</p>
-            <h1>Website content</h1>
-            <p>
-              Edit the homepage as a draft, preview it, then publish. Nothing
-              changes on the storefront until you publish.
-            </p>
-          </div>
+      <div className="settings-page">
+        <header className="settings-header">
+          <p className="admin-eyebrow">Storefront</p>
+          <h1>Website Content</h1>
+          <p>Manage homepage banners, promotional sections and storefront content.</p>
         </header>
         <ContentEditor
           canPublish={data.canPublish}
