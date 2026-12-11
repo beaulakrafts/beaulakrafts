@@ -4,6 +4,8 @@ import { findActiveAdminUserId } from "./src/lib/admin-auth";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google],
+  // Netlify is not auto-detected by Auth.js; without this, deploy-preview hosts raise UntrustedHost.
+  trustHost: true,
   session: {
     strategy: "jwt",
   },
