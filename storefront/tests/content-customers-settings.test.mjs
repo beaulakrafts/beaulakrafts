@@ -182,6 +182,47 @@ test("settings migration adds the table and owner permissions, then rolls back",
   await applyMigration(settingsMigration);
 });
 
+test("settings migration rollback preserves pre-existing permissions and links", async () => {
+  await applyMigration(settingsMigration, "down");
+  await db.query("INSERT INTO admin_roles (role_key, name) VALUES ('viewer', 'Viewer')");
+  await db.query(
+    "INSERT INTO admin_permissions (permission_key, description) VALUES ('settings.view', 'pre-existing')",
+  );
+  await db.query(
+    `INSERT INTO admin_role_permissions (role_id, permission_id)
+     SELECT r.id, p.id FROM admin_roles r, admin_permissions p
+     WHERE r.role_key IN ('viewer', 'owner') AND p.permission_key = 'settings.view'`,
+  );
+
+  await applyMigration(settingsMigration);
+  const view = await db.query(
+    "SELECT description FROM admin_permissions WHERE permission_key = 'settings.view'",
+  );
+  assert.equal(view.rows[0].description, "pre-existing");
+  await applyMigration(settingsMigration, "down");
+
+  const kept = await db.query(
+    `SELECT r.role_key FROM admin_role_permissions rp
+     JOIN admin_roles r ON r.id = rp.role_id
+     JOIN admin_permissions p ON p.id = rp.permission_id
+     WHERE p.permission_key = 'settings.view' ORDER BY 1`,
+  );
+  assert.deepEqual(kept.rows.map((r) => r.role_key), ["owner", "viewer"]);
+  const manage = await db.query(
+    "SELECT count(*)::int AS n FROM admin_permissions WHERE permission_key = 'settings.manage'",
+  );
+  assert.equal(manage.rows[0].n, 0);
+  const tracking = await db.query(
+    "SELECT to_regclass('store_settings_migration_created') AS t",
+  );
+  assert.equal(tracking.rows[0].t, null);
+
+  await db.query("DELETE FROM admin_role_permissions");
+  await db.query("DELETE FROM admin_permissions WHERE permission_key LIKE 'settings.%'");
+  await db.query("DELETE FROM admin_roles WHERE role_key = 'viewer'");
+  await applyMigration(settingsMigration);
+});
+
 test("grant migration limits write access to content and settings", async () => {
   const table = async (name, kind) =>
     (await db.query(`SELECT has_table_privilege('beaulakrafts_app', $1, $2) AS ok`, [name, kind])).rows[0].ok;
