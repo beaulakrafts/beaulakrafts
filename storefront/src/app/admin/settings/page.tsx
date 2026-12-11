@@ -26,25 +26,25 @@ export default async function SettingsPage() {
     throw error;
   }
 
+  const roles = data.admin.roles.join(", ") || "No role assigned";
+
   return (
     <AdminShell>
-      <div className="fragrance-management category-management">
-        <header className="product-page-header">
-          <div>
-            <p className="admin-eyebrow">Administration</p>
-            <h1>Settings</h1>
-            <p>Store details, storefront options and account information.</p>
-          </div>
+      <div className="settings-page">
+        <header className="settings-header">
+          <p className="admin-eyebrow">Administration</p>
+          <h1>Settings</h1>
+          <p>Manage your store information and storefront preferences.</p>
         </header>
 
         {data.tableMissing && (
-          <p className="fragrance-error" role="alert">
+          <p className="settings-banner settings-banner-error" role="alert">
             The settings database changes have not been applied yet, so settings
             cannot be saved.
           </p>
         )}
         {data.usingDefaults && !data.tableMissing && (
-          <p role="status">
+          <p className="settings-banner" role="status">
             No settings have been saved yet. The values shown are the storefront
             defaults.
           </p>
@@ -55,29 +55,49 @@ export default async function SettingsPage() {
           initial={data.settings}
         />
 
-        <section className="fragrance-list-panel" aria-label="Operations">
-          <h2>Operations</h2>
-          <p>Currency: {STORE_CURRENCY} (fixed)</p>
-          <p>
-            Default stock location:{" "}
-            {data.defaultLocation
-              ? `${data.defaultLocation.name} (${data.defaultLocation.code})`
-              : "None set"}
-            . This is managed in the inventory data.
-          </p>
-          <p>
-            Order processing and notification preferences are not available
-            yet. No emails or notifications are sent from this admin.
+        <section className="settings-card" aria-labelledby="settings-operations-title">
+          <header className="settings-card-header">
+            <h2 id="settings-operations-title">Operations</h2>
+            <p>Read-only store operation details.</p>
+          </header>
+          <div className="settings-tiles">
+            <div className="settings-tile">
+              <span>Currency</span>
+              <strong>{STORE_CURRENCY}</strong>
+              <small>Fixed for this store</small>
+            </div>
+            <div className="settings-tile">
+              <span>Default stock location</span>
+              <strong>
+                {data.defaultLocation
+                  ? `${data.defaultLocation.name} (${data.defaultLocation.code})`
+                  : "None set"}
+              </strong>
+              <small>Managed in the inventory data</small>
+            </div>
+          </div>
+          <p className="settings-note">
+            Order processing and notification preferences are not available yet.
+            No emails or notifications are sent from this admin.
           </p>
         </section>
 
-        <section className="fragrance-list-panel" aria-label="Security">
-          <h2>Security</h2>
-          <p>
-            Signed in as {data.admin.name} ({data.admin.email})
-          </p>
-          <p>Role: {data.admin.roles.join(", ") || "No role assigned"}</p>
-          <p>
+        <section className="settings-card" aria-labelledby="settings-security-title">
+          <header className="settings-card-header">
+            <h2 id="settings-security-title">Security</h2>
+            <p>Your current admin session.</p>
+          </header>
+          <div className="settings-profile">
+            <span className="settings-avatar" aria-hidden="true">
+              {(data.admin.name || data.admin.email).trim().charAt(0).toUpperCase()}
+            </span>
+            <div className="settings-profile-details">
+              <strong>{data.admin.name}</strong>
+              <span>{data.admin.email}</span>
+            </div>
+            <span className="settings-role">{roles}</span>
+          </div>
+          <p className="settings-note">
             Sign-in, secrets and database credentials cannot be viewed or
             changed here.
           </p>
@@ -86,3 +106,4 @@ export default async function SettingsPage() {
     </AdminShell>
   );
 }
+

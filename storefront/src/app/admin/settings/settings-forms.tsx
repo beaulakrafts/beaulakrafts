@@ -47,12 +47,12 @@ function Feedback({ message, error }: { message: string; error: string }) {
   return (
     <>
       {message && (
-        <p className="fragrance-success category-form-wide" role="status">
+        <p className="settings-feedback settings-feedback-success settings-field-wide" role="status">
           {message}
         </p>
       )}
       {error && (
-        <p className="fragrance-error category-form-wide" role="alert">
+        <p className="settings-feedback settings-feedback-error settings-field-wide" role="alert">
           {error}
         </p>
       )}
@@ -73,35 +73,38 @@ function StoreForm({
     setValues((current) => ({ ...current, [key]: value }));
 
   return (
-    <section className="fragrance-add-panel" aria-labelledby="settings-store-title">
-      <h2 id="settings-store-title">Store information</h2>
+    <section className="settings-card" aria-labelledby="settings-store-title">
+      <header className="settings-card-header">
+        <h2 id="settings-store-title">Store information</h2>
+        <p>How your business appears to customers.</p>
+      </header>
       <form
-        className="category-form"
+        className="settings-form"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           void save(values);
         }}
       >
         <Feedback error={error} message={message} />
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="store-name">Store name</label>
           <input disabled={!canManage} id="store-name" maxLength={80} onChange={(e) => set("name")(e.target.value)} required value={values.name} />
         </div>
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="store-email">Business email</label>
           <input disabled={!canManage} id="store-email" maxLength={254} onChange={(e) => set("email")(e.target.value)} type="email" value={values.email} />
         </div>
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="store-phone">Contact number</label>
           <input disabled={!canManage} id="store-phone" maxLength={20} onChange={(e) => set("phone")(e.target.value)} value={values.phone} />
         </div>
-        <div className="category-form-field category-form-wide">
+        <div className="settings-field settings-field-wide">
           <label htmlFor="store-address">Business address</label>
           <textarea disabled={!canManage} id="store-address" maxLength={300} onChange={(e) => set("address")(e.target.value)} rows={3} value={values.address} />
         </div>
         {canManage && (
-          <div className="category-form-actions category-form-wide">
-            <button className="product-button product-button-primary" disabled={busy} type="submit">
+          <div className="settings-actions settings-field-wide">
+            <button className="settings-button" disabled={busy} type="submit">
               {busy ? "Saving…" : "Save store information"}
             </button>
           </div>
@@ -124,22 +127,24 @@ function StorefrontForm({
     setValues((current) => ({ ...current, [key]: value }));
 
   return (
-    <section className="fragrance-add-panel" aria-labelledby="settings-storefront-title">
-      <h2 id="settings-storefront-title">Storefront</h2>
-      <p>Currency is INR.</p>
+    <section className="settings-card" aria-labelledby="settings-storefront-title">
+      <header className="settings-card-header">
+        <h2 id="settings-storefront-title">Storefront settings</h2>
+        <p>Announcement bar, timezone and social links. Currency is INR.</p>
+      </header>
       <form
-        className="category-form"
+        className="settings-form"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           void save(values);
         }}
       >
         <Feedback error={error} message={message} />
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="storefront-timezone">Store timezone</label>
           <input disabled={!canManage} id="storefront-timezone" onChange={(e) => set("timezone")(e.target.value)} required value={values.timezone} />
         </div>
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="storefront-announcement-visible">Announcement bar</label>
           <select
             disabled={!canManage}
@@ -151,25 +156,25 @@ function StorefrontForm({
             <option value="no">Hidden</option>
           </select>
         </div>
-        <div className="category-form-field category-form-wide">
+        <div className="settings-field settings-field-wide">
           <label htmlFor="storefront-announcement">Announcement text</label>
           <input disabled={!canManage} id="storefront-announcement" maxLength={160} onChange={(e) => set("announcementText")(e.target.value)} value={values.announcementText} />
         </div>
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="storefront-contact">Contact link (https)</label>
           <input disabled={!canManage} id="storefront-contact" maxLength={200} onChange={(e) => set("contactUrl")(e.target.value)} value={values.contactUrl} />
         </div>
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="storefront-instagram">Instagram link (https)</label>
           <input disabled={!canManage} id="storefront-instagram" maxLength={200} onChange={(e) => set("instagramUrl")(e.target.value)} value={values.instagramUrl} />
         </div>
-        <div className="category-form-field">
+        <div className="settings-field">
           <label htmlFor="storefront-facebook">Facebook link (https)</label>
           <input disabled={!canManage} id="storefront-facebook" maxLength={200} onChange={(e) => set("facebookUrl")(e.target.value)} value={values.facebookUrl} />
         </div>
         {canManage && (
-          <div className="category-form-actions category-form-wide">
-            <button className="product-button product-button-primary" disabled={busy} type="submit">
+          <div className="settings-actions settings-field-wide">
+            <button className="settings-button" disabled={busy} type="submit">
               {busy ? "Saving…" : "Save storefront settings"}
             </button>
           </div>
