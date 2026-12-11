@@ -83,14 +83,22 @@
 }
 
 .admin-navigation-link:hover,
-.admin-navigation-link:focus-visible,
-.admin-navigation-link[aria-current="page"] {
+.admin-navigation-link:focus-visible {
   background: rgb(255 255 255 / 10%);
   color: var(--admin-white);
 }
 
 .admin-navigation-link[aria-current="page"] {
-  border-color: rgb(255 255 255 / 18%);
+  border-color: transparent;
+  border-radius: 8px;
+  background: #54233a;
+  box-shadow: inset 3px 0 0 var(--admin-beige);
+  color: var(--admin-white);
+  font-weight: 600;
+}
+
+.admin-navigation-link[aria-current="page"] .admin-navigation-icon {
+  color: var(--admin-beige);
 }
 
 .admin-navigation-link span {

@@ -102,14 +102,9 @@ export function AdminNavigation() {
     <nav aria-label="Admin navigation" className="admin-navigation">
       {ADMIN_NAVIGATION_ITEMS.map((item) => {
         const href = item.href ?? `/admin#${item.id}`;
-        const active =
-          item.id === "overview"
-            ? pathname === "/admin" && (!hash || hash === "#overview")
-            : item.id === "products"
-              ? pathname === "/admin/products"
-              : item.id === "fragrances"
-                ? pathname === "/admin/fragrances"
-              : pathname === "/admin" && hash === `#${item.id}`;
+        const active = item.href
+          ? pathname === item.href || pathname.startsWith(`${item.href}/`)
+          : pathname === "/admin" && (!hash || hash === `#${item.id}`);
 
         return (
           <Link
