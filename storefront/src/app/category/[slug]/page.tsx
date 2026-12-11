@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { Announcement } from "@/components/announcement";
 import { ProductCard } from "@/components/product-card";
 import {
   getPublicCategories,
@@ -42,9 +43,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
 
   return (
     <>
-      <div className="announcement">
-        <p>Handmade with care, for the moments that matter</p>
-      </div>
+      <Announcement />
       <Header categories={categories} />
       <main className="catalogue-page">
         <header className="catalogue-heading">

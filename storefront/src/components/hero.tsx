@@ -1,22 +1,24 @@
 import Image from "next/image";
 import Link from "next/link";
+import { DEFAULT_HOMEPAGE_CONTENT, type HomepageContent } from "@/lib/content-validation";
 
-export function Hero() {
+export function Hero({
+  content = DEFAULT_HOMEPAGE_CONTENT.hero,
+}: {
+  content?: HomepageContent["hero"];
+}) {
   return (
     <section className="hero">
       <div className="hero-copy">
-        <p className="eyebrow">Small-batch, handmade with heart</p>
-        <h1 className="serif">A little warmth, made by hand.</h1>
-        <p className="hero-description">
-          Handmade soy candles and scented creations, made to bring a little
-          calm to your home and a little joy to someone&apos;s day.
-        </p>
+        <p className="eyebrow">{content.eyebrow}</p>
+        <h1 className="serif">{content.heading}</h1>
+        <p className="hero-description">{content.description}</p>
         <div className="hero-actions">
           <Link className="button button-dark" href="#collections">
-            Shop Collection
+            {content.ctaText}
           </Link>
           <Link className="text-link" href="#gifting">
-            Explore Gifting <span aria-hidden="true">→</span>
+            {content.secondaryCtaText} <span aria-hidden="true">→</span>
           </Link>
         </div>
         <p className="hero-note">Illustrated product previews · Photography coming soon</p>

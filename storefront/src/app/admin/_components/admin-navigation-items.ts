@@ -49,7 +49,12 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     icon: "orders",
     href: "/admin/orders",
   },
-  { id: "customers", label: "Customers", icon: "customers" },
+  {
+    id: "customers",
+    label: "Customers",
+    icon: "customers",
+    href: "/admin/customers",
+  },
   {
     id: "bulk-enquiries",
     label: "Bulk Enquiries",
@@ -60,8 +65,14 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     id: "website-content",
     label: "Website Content",
     icon: "content",
+    href: "/admin/content",
   },
-  { id: "settings", label: "Settings", icon: "settings" },
+  {
+    id: "settings",
+    label: "Settings",
+    icon: "settings",
+    href: "/admin/settings",
+  },
 ];
 
 export const ADMIN_MODULES = ADMIN_NAVIGATION_ITEMS.filter(

@@ -4,6 +4,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { Announcement } from "@/components/announcement";
 import { ProductCartControls } from "@/components/product-cart-controls";
 import {
   getPublicCategories,
@@ -57,9 +58,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   return (
     <>
-      <div className="announcement">
-        <p>Handmade with care, for the moments that matter</p>
-      </div>
+      <Announcement />
       <Header categories={categories} />
       <main className="product-detail-page">
         <nav aria-label="Breadcrumb" className="product-breadcrumb">

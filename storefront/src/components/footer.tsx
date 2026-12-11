@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
+import { getStoreSettings } from "@/lib/public-content";
 
 const supportLinks = [
   { label: "Privacy Policy", href: "#footer" },
@@ -7,7 +8,12 @@ const supportLinks = [
   { label: "Shipping and Returns", href: "#footer" },
 ];
 
-export function Footer({ categories = [] }: { categories?: PublicCategory[] }) {
+export async function Footer({
+  categories = [],
+}: {
+  categories?: PublicCategory[];
+}) {
+  const { store, storefront } = await getStoreSettings();
   return (
     <footer className="site-footer" id="footer">
       <div className="footer-main">
@@ -43,8 +49,19 @@ export function Footer({ categories = [] }: { categories?: PublicCategory[] }) {
         </div>
         <div className="footer-column" id="contact">
           <h2>Say hello</h2>
-          <span>Contact details coming soon</span>
-          <Link href="#instagram">Instagram · link coming soon</Link>
+          {store.email && <a href={`mailto:${store.email}`}>{store.email}</a>}
+          {store.phone && <span>{store.phone}</span>}
+          {store.address && <span>{store.address}</span>}
+          {storefront.contactUrl && <a href={storefront.contactUrl}>Contact us</a>}
+          {storefront.instagramUrl ? (
+            <a href={storefront.instagramUrl}>Instagram</a>
+          ) : (
+            <Link href="#instagram">Instagram · link coming soon</Link>
+          )}
+          {storefront.facebookUrl && <a href={storefront.facebookUrl}>Facebook</a>}
+          {!store.email && !store.phone && !storefront.contactUrl && (
+            <span>Contact details coming soon</span>
+          )}
         </div>
       </div>
       <div className="footer-bottom">

@@ -13,6 +13,7 @@
     "test:inventory": "node --experimental-strip-types --test tests/inventory-management.test.mjs",
     "test:orders": "node --experimental-strip-types --test tests/order-management.test.mjs",
     "test:enquiries": "node --experimental-strip-types --test tests/enquiry-management.test.mjs",
+    "test:remaining-modules": "node --experimental-strip-types --test tests/content-customers-settings.test.mjs",
     "db:migrate:create": "node-pg-migrate create --migrations-dir migrations --template-file-name migrations/templates/migration.js",
     "db:migrate:up": "node --env-file=.env.local node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir migrations --database-url-var DATABASE_MIGRATOR_URL --no-verbose"
   },

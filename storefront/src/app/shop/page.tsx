@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
+import { Announcement } from "@/components/announcement";
 import { Footer } from "@/components/footer";
 import { ProductCard } from "@/components/product-card";
 import {
@@ -29,9 +30,7 @@ export default async function ShopPage() {
 
   return (
     <>
-      <div className="announcement">
-        <p>Handmade with care, for the moments that matter</p>
-      </div>
+      <Announcement />
       <Header categories={categories} />
       <main className="catalogue-page">
         <header className="catalogue-heading">
