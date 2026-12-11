@@ -87,9 +87,16 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
   }
 }
 
-export function AdminNavigation() {
+export function AdminNavigation({
+  permissions,
+}: {
+  permissions: readonly string[];
+}) {
   const pathname = usePathname();
   const [hash, setHash] = useState("");
+  const visibleItems = ADMIN_NAVIGATION_ITEMS.filter((item) =>
+    permissions.includes(item.viewPermission),
+  );
 
   useEffect(() => {
     const updateHash = () => setHash(window.location.hash);
@@ -100,7 +107,7 @@ export function AdminNavigation() {
 
   return (
     <nav aria-label="Admin navigation" className="admin-navigation">
-      {ADMIN_NAVIGATION_ITEMS.map((item) => {
+      {visibleItems.map((item) => {
         const href = item.href ?? `/admin#${item.id}`;
         const active = item.href
           ? pathname === item.href || pathname.startsWith(`${item.href}/`)

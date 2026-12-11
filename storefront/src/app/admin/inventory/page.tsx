@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdminAuthorizationError } from "@/lib/admin-auth";
-import { getInventoryManagementData } from "@/lib/inventory-catalog";
+import { getInventoryCapabilities, getInventoryManagementData } from "@/lib/inventory-catalog";
 import { AdminShell } from "../_components/admin-shell";
 import { InventoryManagement } from "./inventory-management";
 
@@ -16,8 +16,10 @@ export const metadata: Metadata = {
 
 export default async function InventoryPage() {
   let items;
+  let capabilities;
   try {
     items = await getInventoryManagementData();
+    capabilities = await getInventoryCapabilities();
   } catch (error) {
     if (error instanceof AdminAuthorizationError) {
       notFound();
@@ -27,7 +29,11 @@ export default async function InventoryPage() {
 
   return (
     <AdminShell>
-      <InventoryManagement initialItems={items} />
+      <InventoryManagement
+        canAdjust={capabilities.canAdjust}
+        canReceive={capabilities.canReceive}
+        initialItems={items}
+      />
     </AdminShell>
   );
 }

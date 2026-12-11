@@ -58,11 +58,12 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   refunded: "Refunded",
 };
 
-// Admins may only move fulfilment forward or cancel unpaid orders. Payment and
-// refund states are owned by the payment provider and are never set manually.
+// Admins may move fulfilment forward or cancel before anything has shipped.
+// Payment review and refund states are changed only through their own audited
+// workflows, never by choosing a status here.
 const TRANSITIONS: Record<string, readonly OrderStatus[]> = {
-  paid: ["processing"],
-  processing: ["partially_shipped", "shipped"],
+  paid: ["processing", "cancelled"],
+  processing: ["partially_shipped", "shipped", "cancelled"],
   partially_shipped: ["shipped"],
   shipped: ["delivered"],
   payment_failed: ["cancelled"],

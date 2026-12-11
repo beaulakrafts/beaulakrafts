@@ -15,12 +15,17 @@ const STATUS_LABELS: Record<string, string> = {
 
 export function InventoryManagement({
   initialItems,
+  canAdjust,
+  canReceive,
 }: {
   initialItems: InventoryRecord[];
+  canAdjust: boolean;
+  canReceive: boolean;
 }) {
   const [items, setItems] = useState(initialItems);
   const [search, setSearch] = useState("");
   const [selected, setSelected] = useState<InventoryRecord | null>(null);
+  const [mode, setMode] = useState<"adjustment" | "receipt">("adjustment");
   const [delta, setDelta] = useState("");
   const [reason, setReason] = useState("");
   const [requestKey, setRequestKey] = useState(() => crypto.randomUUID());
@@ -58,8 +63,9 @@ export function InventoryManagement({
     return next;
   }
 
-  async function select(item: InventoryRecord) {
+  async function select(item: InventoryRecord, nextMode: "adjustment" | "receipt") {
     setSelected(item);
+    setMode(nextMode);
     setDelta("");
     setReason("");
     setRequestKey(crypto.randomUUID());
@@ -79,9 +85,14 @@ export function InventoryManagement({
     setMessage("");
     setError("");
 
+    const receiving = mode === "receipt";
     const quantityDelta = Number(delta);
     if (delta.trim() === "" || !Number.isInteger(quantityDelta) || quantityDelta === 0) {
       setError("Enter a whole-number quantity change other than 0.");
+      return;
+    }
+    if (receiving && quantityDelta < 0) {
+      setError("Received stock must be a positive whole number.");
       return;
     }
     if (selected.quantityOnHand + quantityDelta < 0) {
@@ -91,30 +102,33 @@ export function InventoryManagement({
 
     setBusy(true);
     try {
-      const response = await fetch("/api/admin/inventory", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          productId: selected.productId,
-          locationCode: selected.locationCode,
-          quantityDelta,
-          reason,
-          idempotencyKey: requestKey,
-        }),
-      });
-      await readJson<unknown>(response, "The stock adjustment could not be saved.");
+      const response = await fetch(
+        receiving ? "/api/admin/inventory/receipts" : "/api/admin/inventory",
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            productId: selected.productId,
+            locationCode: selected.locationCode,
+            quantityDelta,
+            reason,
+            idempotencyKey: requestKey,
+          }),
+        },
+      );
+      await readJson<unknown>(response, "The stock change could not be saved.");
       const next = await refreshItems();
       setSelected(next.find((item) => item.productId === selected.productId) ?? null);
       await loadHistory(selected.productId);
       setDelta("");
       setReason("");
       setRequestKey(crypto.randomUUID());
-      setMessage("Stock adjusted successfully.");
+      setMessage(receiving ? "Stock received successfully." : "Stock adjusted successfully.");
     } catch (mutationError) {
       setError(
         mutationError instanceof Error
           ? mutationError.message
-          : "The stock adjustment could not be saved.",
+          : "The stock change could not be saved.",
       );
     } finally {
       setBusy(false);
@@ -145,7 +159,9 @@ export function InventoryManagement({
       {selected && (
         <section className="fragrance-add-panel inventory-adjust-panel" aria-labelledby="adjust-title">
           <div>
-            <h2 id="adjust-title">Adjust stock</h2>
+            <h2 id="adjust-title">
+              {mode === "receipt" ? "Receive stock" : "Adjust stock"}
+            </h2>
             <p>
               {selected.name} ({selected.sku}) · {selected.locationName}:{" "}
               {selected.quantityOnHand} on hand, {selected.quantityReserved} reserved
@@ -153,12 +169,15 @@ export function InventoryManagement({
           </div>
           <form className="category-form" onSubmit={submit}>
             <div className="category-form-field">
-              <label htmlFor="stock-delta">Quantity change</label>
+              <label htmlFor="stock-delta">
+                {mode === "receipt" ? "Quantity received" : "Quantity change"}
+              </label>
               <input
                 id="stock-delta"
                 inputMode="numeric"
+                min={mode === "receipt" ? 1 : undefined}
                 onChange={(event) => setDelta(event.target.value)}
-                placeholder="e.g. 10 or -3"
+                placeholder={mode === "receipt" ? "e.g. 25" : "e.g. 10 or -3"}
                 required
                 step={1}
                 type="number"
@@ -183,7 +202,11 @@ export function InventoryManagement({
                 disabled={busy}
                 type="submit"
               >
-                {busy ? "Saving…" : "Save adjustment"}
+                {busy
+                  ? "Saving…"
+                  : mode === "receipt"
+                    ? "Save received stock"
+                    : "Save adjustment"}
               </button>
               <button
                 className="fragrance-inline-button fragrance-inline-button-muted"
@@ -291,13 +314,24 @@ export function InventoryManagement({
                     </td>
                     <td>
                       <div className="fragrance-actions">
-                        <button
-                          className="fragrance-action-button"
-                          onClick={() => void select(item)}
-                          type="button"
-                        >
-                          Adjust
-                        </button>
+                        {canReceive && (
+                          <button
+                            className="fragrance-action-button"
+                            onClick={() => void select(item, "receipt")}
+                            type="button"
+                          >
+                            Receive
+                          </button>
+                        )}
+                        {canAdjust && (
+                          <button
+                            className="fragrance-action-button"
+                            onClick={() => void select(item, "adjustment")}
+                            type="button"
+                          >
+                            Adjust
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

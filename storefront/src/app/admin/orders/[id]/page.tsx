@@ -8,6 +8,7 @@ import {
   PAYMENT_STATUS_LABELS,
 } from "@/lib/order-validation";
 import { AdminShell } from "../../_components/admin-shell";
+import { FulfilmentPanel } from "./fulfilment-panel";
 import { OrderStatusForm } from "./order-status-form";
 
 export const metadata: Metadata = {
@@ -142,6 +143,8 @@ export default async function OrderDetailPage({
             </ul>
           )}
         </section>
+
+        <FulfilmentPanel order={order} />
 
         <OrderStatusForm
           allowedStatuses={order.allowedStatuses}

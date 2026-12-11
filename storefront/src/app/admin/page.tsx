@@ -1,79 +1,188 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import { AdminEmptyState } from "./_components/admin-empty-state";
+import { notFound } from "next/navigation";
+import { AdminAuthorizationError } from "@/lib/admin-auth";
+import {
+  getDashboardData,
+  type DashboardStockItem,
+} from "@/lib/dashboard-catalog";
 import { AdminShell } from "./_components/admin-shell";
-import { ADMIN_MODULES } from "./_components/admin-navigation-items";
 
-const moduleDescriptions: Record<string, string> = {
-  products: "Product listings and details will be managed here.",
-  fragrances: "Fragrance names and availability will be managed here.",
-  categories: "Shop categories and collections will be organised here.",
-  inventory: "Stock levels and inventory changes will be reviewed here.",
-  orders: "Customer orders and fulfilment will be managed here.",
-  customers: "Customer records and account details will appear here.",
-  "bulk-enquiries":
-    "Requests for return favours, corporate gifting and custom hampers will be managed here.",
-  "website-content":
-    "Homepage content, collection details and brand information will be edited here.",
-  settings: "Store preferences and administration options will be configured here.",
+export const metadata: Metadata = {
+  title: "Overview | BeaulaKrafts Admin",
+  description: "A live summary of the BeaulaKrafts store.",
+  robots: {
+    index: false,
+    follow: false,
+  },
 };
 
-export default function AdminPage() {
+const PRODUCT_STATUS_LABELS: Record<string, string> = {
+  active: "Active",
+  out_of_stock: "Out of stock",
+  draft: "Draft",
+  discontinued: "Discontinued",
+};
+
+function StockList({
+  empty,
+  items,
+  total,
+}: {
+  empty: string;
+  items: DashboardStockItem[];
+  total: number;
+}) {
+  if (items.length === 0) return <p className="settings-note">{empty}</p>;
+  return (
+    <>
+      <ul className="dashboard-list">
+        {items.map((item) => (
+          <li key={item.id}>
+            <span>{item.name}</span>
+            <strong>{item.available}</strong>
+          </li>
+        ))}
+      </ul>
+      {total > items.length && (
+        <p className="settings-note">
+          Showing {items.length} of {total}.{" "}
+          <Link href="/admin/inventory">View all in Inventory</Link>
+        </p>
+      )}
+    </>
+  );
+}
+
+export default async function AdminPage() {
+  let data;
+  try {
+    data = await getDashboardData();
+  } catch (error) {
+    if (error instanceof AdminAuthorizationError) {
+      notFound();
+    }
+    throw error;
+  }
+
+  const { products, stock, orders, enquiries } = data;
+  const hasSections = products || stock || orders || enquiries;
+
   return (
     <AdminShell>
-      <div className="admin-page">
-        <section aria-labelledby="overview-title" className="admin-overview" id="overview">
-          <div className="admin-page-heading">
-            <div>
-              <p className="admin-eyebrow">Store administration</p>
-              <h1 id="overview-title">Overview</h1>
-              <p className="admin-page-intro">
-                A workspace for the day-to-day running of BeaulaKrafts.
-              </p>
-            </div>
-            <span className="admin-preview-badge">UI foundation</span>
-          </div>
+      <div className="settings-page">
+        <header className="settings-header">
+          <p className="admin-eyebrow">Store administration</p>
+          <h1>Overview</h1>
+          <p>A live summary of your catalogue, stock, orders and enquiries.</p>
+        </header>
 
-          <div className="admin-welcome-panel">
-            <div>
-              <span className="admin-panel-kicker">Your workspace</span>
-              <h2>Ready when you are.</h2>
+        {!hasSections && (
+          <p className="settings-banner" role="status">
+            Your role does not include access to any dashboard summaries.
+          </p>
+        )}
+
+        {products && (
+          <section className="settings-card" aria-labelledby="dash-products-title">
+            <header className="settings-card-header">
+              <h2 id="dash-products-title">Products</h2>
               <p>
-                This dashboard is not connected to store data yet. Sales,
-                products, customers and orders are not shown.
+                <Link href="/admin/products">Manage products</Link>
               </p>
-            </div>
-            <Link className="admin-primary-link" href="#products">
-              Explore products <span aria-hidden="true">→</span>
-            </Link>
-          </div>
-        </section>
-
-        <section aria-labelledby="modules-title" className="admin-modules">
-          <div className="admin-section-heading">
-            <div>
-              <p className="admin-eyebrow">Workspace</p>
-              <h2 id="modules-title">Store tools</h2>
-            </div>
-            <p>Choose an area to see what will be managed here.</p>
-          </div>
-
-          <div className="admin-module-grid">
-            {ADMIN_MODULES.map((module) => (
-              <section
-                aria-labelledby={`${module.id}-title`}
-                className="admin-module-card"
-                id={module.id}
-                key={module.id}
-              >
-                <div className="admin-module-heading">
-                  <h3 id={`${module.id}-title`}>{module.label}</h3>
-                  <span className="admin-module-status">Not connected</span>
+            </header>
+            <div className="settings-tiles">
+              <div className="settings-tile">
+                <span>Total products</span>
+                <strong>{products.total}</strong>
+              </div>
+              {products.byStatus.map((row) => (
+                <div className="settings-tile" key={row.status}>
+                  <span>{PRODUCT_STATUS_LABELS[row.status] ?? row.status}</span>
+                  <strong>{row.count}</strong>
                 </div>
-                <AdminEmptyState message={moduleDescriptions[module.id]} />
-              </section>
-            ))}
-          </div>
-        </section>
+              ))}
+            </div>
+          </section>
+        )}
+
+        {stock && (
+          <section className="settings-card" aria-labelledby="dash-stock-title">
+            <header className="settings-card-header">
+              <h2 id="dash-stock-title">Stock</h2>
+              <p>
+                Live products only. Low stock means {stock.threshold} or fewer
+                units available.
+              </p>
+            </header>
+            <div className="settings-tiles">
+              <div className="settings-tile">
+                <span>Low stock</span>
+                <strong>{stock.lowCount}</strong>
+              </div>
+              <div className="settings-tile">
+                <span>Zero stock</span>
+                <strong>{stock.zeroCount}</strong>
+              </div>
+            </div>
+            <h3 className="dashboard-subheading">Low stock products</h3>
+            <StockList
+              empty="No live products are running low."
+              items={stock.low}
+              total={stock.lowCount}
+            />
+            <h3 className="dashboard-subheading">Zero stock products</h3>
+            <StockList
+              empty="No live products are out of stock."
+              items={stock.zero}
+              total={stock.zeroCount}
+            />
+          </section>
+        )}
+
+        {orders && (
+          <section className="settings-card" aria-labelledby="dash-orders-title">
+            <header className="settings-card-header">
+              <h2 id="dash-orders-title">Orders by status</h2>
+              <p>
+                <Link href="/admin/orders">View orders</Link>
+              </p>
+            </header>
+            {orders.total === 0 ? (
+              <p className="settings-note">No orders have been placed yet.</p>
+            ) : (
+              <div className="settings-tiles">
+                {orders.byStatus.map((row) => (
+                  <div className="settings-tile" key={row.status}>
+                    <span>{row.label}</span>
+                    <strong>{row.count}</strong>
+                  </div>
+                ))}
+              </div>
+            )}
+          </section>
+        )}
+
+        {enquiries && (
+          <section className="settings-card" aria-labelledby="dash-enquiries-title">
+            <header className="settings-card-header">
+              <h2 id="dash-enquiries-title">Bulk enquiries</h2>
+              <p>
+                <Link href="/admin/enquiries">View enquiries</Link>
+              </p>
+            </header>
+            <div className="settings-tiles">
+              <div className="settings-tile">
+                <span>New enquiries</span>
+                <strong>{enquiries.newCount}</strong>
+              </div>
+              <div className="settings-tile">
+                <span>All enquiries</span>
+                <strong>{enquiries.total}</strong>
+              </div>
+            </div>
+          </section>
+        )}
       </div>
     </AdminShell>
   );

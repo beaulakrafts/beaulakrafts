@@ -38,7 +38,9 @@ export function OrderStatusForm({
     if (busy) return;
     if (
       status === "cancelled" &&
-      !window.confirm("Cancel this order? This cannot be undone.")
+      !window.confirm(
+        "Cancel this order? Reserved stock is released and deducted stock is returned. This cannot be undone.",
+      )
     ) {
       return;
     }

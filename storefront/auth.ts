@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { findActiveAdminUserId } from "./src/lib/admin-auth";
+import { findActiveAdminUserId, recordAdminLogin } from "./src/lib/admin-auth";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google],
@@ -23,6 +23,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         token.adminUserId = adminUserId;
+        await recordAdminLogin(adminUserId);
       }
 
       return token;

@@ -1,8 +1,22 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
+import { AdminAuthorizationError, getAdminAccess } from "@/lib/admin-auth";
 import { AdminNavigation } from "./admin-navigation";
 
-export function AdminShell({ children }: { children: ReactNode }) {
+async function loadAccess() {
+  try {
+    return await getAdminAccess();
+  } catch (error) {
+    if (error instanceof AdminAuthorizationError) {
+      return { displayName: "Admin", permissions: [] as string[] };
+    }
+    throw error;
+  }
+}
+
+export async function AdminShell({ children }: { children: ReactNode }) {
+  const { displayName, permissions } = await loadAccess();
+
   return (
     <div className="admin-shell">
       <aside className="admin-sidebar">
@@ -10,10 +24,10 @@ export function AdminShell({ children }: { children: ReactNode }) {
           <span className="admin-brand-name">BeaulaKrafts</span>
           <span className="admin-brand-label">Store administration</span>
         </Link>
-        <AdminNavigation />
+        <AdminNavigation permissions={permissions} />
         <div className="admin-sidebar-footer">
           <span className="admin-status-dot" />
-          <span>UI foundation · No store data connected</span>
+          <span>Signed in as {displayName}</span>
         </div>
       </aside>
       <div className="admin-main-column">

@@ -103,6 +103,58 @@ export async function requireAdmin(): Promise<{ adminUserId: string }> {
   return { adminUserId };
 }
 
+export async function hasPermission(permissionKey: string): Promise<boolean> {
+  try {
+    await requirePermission(permissionKey);
+    return true;
+  } catch (error) {
+    if (error instanceof AdminAuthorizationError) return false;
+    throw error;
+  }
+}
+
+export async function getAdminAccess(): Promise<{
+  displayName: string;
+  permissions: string[];
+}> {
+  const adminUserId = await getTokenAdminUserId();
+  const [permissions, user] = await Promise.all([
+    db.query<{ permission_key: string }>(
+      `SELECT DISTINCT ap.permission_key
+       FROM admin_users AS au
+       JOIN admin_user_roles AS aur ON aur.admin_user_id = au.id
+       JOIN admin_role_permissions AS arp ON arp.role_id = aur.role_id
+       JOIN admin_permissions AS ap ON ap.id = arp.permission_id
+       WHERE au.id = $1 AND au.status = 'active'`,
+      [adminUserId],
+    ),
+    db.query<{ display_name: string | null; email: string }>(
+      `SELECT display_name, email FROM admin_users WHERE id = $1`,
+      [adminUserId],
+    ),
+  ]);
+  const row = user.rows[0];
+  return {
+    displayName: row?.display_name || row?.email || "Admin",
+    permissions: permissions.rows.map((entry) => entry.permission_key),
+  };
+}
+
+// Best effort: a missing database grant must never block a valid sign-in.
+export async function recordAdminLogin(adminUserId: string): Promise<void> {
+  try {
+    await db.query(
+      `UPDATE admin_users SET last_login_at = now() WHERE id = $1`,
+      [adminUserId],
+    );
+  } catch (error) {
+    console.warn(
+      "Admin last login time could not be recorded.",
+      (error as { code?: string } | null)?.code ?? "unknown",
+    );
+  }
+}
+
 export async function requirePermission(
   permissionKey: string,
 ): Promise<{ adminUserId: string }> {

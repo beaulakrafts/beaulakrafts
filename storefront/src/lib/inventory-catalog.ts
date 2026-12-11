@@ -3,15 +3,20 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import {
   AdminAuthorizationError,
+  hasPermission,
   requireAdmin,
   requirePermission,
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
 import {
   InventoryValidationError,
-  computeNewQuantity,
+  applyStockMovement,
   isUuid,
   parseStockAdjustment,
+  parseStockReceipt,
+  type StockAdjustmentInput,
+  type StockMovementType,
+  type StockQueryClient,
 } from "@/lib/inventory-validation";
 
 export type InventoryRecord = {
@@ -120,106 +125,27 @@ export async function getStockMovements(
   }));
 }
 
-export async function adjustStock(body: unknown) {
-  await requireAdmin();
-  const { adminUserId } = await requirePermission("inventory.adjust");
-  const input = parseStockAdjustment(body);
-
+async function recordStockMovement(
+  input: StockAdjustmentInput,
+  movementType: StockMovementType,
+  adminUserId: string,
+) {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-
-    const location = await client.query<{ id: string }>(
-      `SELECT id FROM inventory_locations WHERE code = $1 AND is_active`,
-      [input.locationCode],
-    );
-    if (location.rowCount !== 1) {
-      throw new InventoryValidationError("The stock location was not found.", 404);
-    }
-    const locationId = location.rows[0].id;
-
-    const product = await client.query(
-      `SELECT 1 FROM products WHERE id = $1`,
-      [input.productId],
-    );
-    if (product.rowCount !== 1) {
-      throw new InventoryValidationError("The product was not found.", 404);
-    }
-
-    // Creates a zero balance only when the product has none at this location.
-    await client.query(
-      `INSERT INTO inventory_balances (location_id, product_id)
-       VALUES ($1, $2)
-       ON CONFLICT (location_id, product_id) DO NOTHING`,
-      [locationId, input.productId],
-    );
-    const balance = await client.query<{ on_hand: number; reserved: number }>(
-      `SELECT quantity_on_hand AS on_hand, quantity_reserved AS reserved
-       FROM inventory_balances
-       WHERE location_id = $1 AND product_id = $2
-       FOR UPDATE`,
-      [locationId, input.productId],
-    );
-
-    const existing = await client.query<{
-      product_id: string;
-      quantity_delta: number;
-      quantity_after: number;
-    }>(
-      `SELECT product_id, quantity_delta, quantity_after
-       FROM inventory_movements WHERE idempotency_key = $1`,
-      [input.idempotencyKey],
-    );
-    if (existing.rowCount === 1) {
-      const prior = existing.rows[0];
-      if (
-        prior.product_id !== input.productId ||
-        prior.quantity_delta !== input.quantityDelta
-      ) {
-        throw new InventoryValidationError(
-          "This adjustment request was already used.",
-          409,
-        );
-      }
-      await client.query("COMMIT");
-      return {
-        productId: input.productId,
-        quantityOnHand: prior.quantity_after,
-        quantityDelta: prior.quantity_delta,
-      };
-    }
-
-    const { on_hand: onHand, reserved } = balance.rows[0];
-    const next = computeNewQuantity(onHand, reserved, input.quantityDelta);
-
-    await client.query(
-      `INSERT INTO inventory_movements
-         (location_id, product_id, movement_type, quantity_delta,
-          quantity_after, idempotency_key, reason, created_by)
-       VALUES ($1, $2, 'adjustment', $3, $4, $5, $6, $7)`,
-      [
-        locationId,
-        input.productId,
-        input.quantityDelta,
-        next,
-        input.idempotencyKey,
-        input.reason,
-        adminUserId,
-      ],
-    );
-    await client.query(
-      `UPDATE inventory_balances
-       SET quantity_on_hand = $3, updated_at = now()
-       WHERE location_id = $1 AND product_id = $2`,
-      [locationId, input.productId, next],
+    const result = await applyStockMovement(
+      client as unknown as StockQueryClient,
+      input,
+      movementType,
+      adminUserId,
     );
     await client.query("COMMIT");
 
-    revalidatePath("/", "layout");
+    if (!result.replayed) revalidatePath("/", "layout");
     return {
-      productId: input.productId,
-      quantityOnHand: next,
-      quantityDelta: input.quantityDelta,
+      productId: result.productId,
+      quantityOnHand: result.quantityOnHand,
+      quantityDelta: result.quantityDelta,
     };
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -227,6 +153,26 @@ export async function adjustStock(body: unknown) {
   } finally {
     client.release();
   }
+}
+
+export async function adjustStock(body: unknown) {
+  await requireAdmin();
+  const { adminUserId } = await requirePermission("inventory.adjust");
+  return recordStockMovement(parseStockAdjustment(body), "adjustment", adminUserId);
+}
+
+export async function receiveStock(body: unknown) {
+  await requireAdmin();
+  const { adminUserId } = await requirePermission("inventory.receive");
+  return recordStockMovement(parseStockReceipt(body), "receipt", adminUserId);
+}
+
+export async function getInventoryCapabilities() {
+  const [canAdjust, canReceive] = await Promise.all([
+    hasPermission("inventory.adjust"),
+    hasPermission("inventory.receive"),
+  ]);
+  return { canAdjust, canReceive };
 }
 
 export function getInventoryApiError(error: unknown) {

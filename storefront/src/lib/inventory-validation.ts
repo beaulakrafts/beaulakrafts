@@ -81,6 +81,129 @@ export function parseStockAdjustment(body: unknown): StockAdjustmentInput {
   };
 }
 
+export type StockMovementType = "adjustment" | "receipt";
+
+export function parseStockReceipt(body: unknown): StockAdjustmentInput {
+  const input = parseStockAdjustment(body);
+  if (input.quantityDelta < 0) {
+    throw new InventoryValidationError(
+      "Received stock must be a positive whole number.",
+    );
+  }
+  return input;
+}
+
+export type StockQueryClient = {
+  query: (
+    sql: string,
+    params?: unknown[],
+  ) => Promise<{ rows: Record<string, unknown>[] }>;
+};
+
+export type StockMovementResult = {
+  productId: string;
+  quantityOnHand: number;
+  quantityDelta: number;
+  replayed: boolean;
+};
+
+// Runs inside the caller's transaction so a failure rolls back every write.
+export async function applyStockMovement(
+  client: StockQueryClient,
+  input: StockAdjustmentInput,
+  movementType: StockMovementType,
+  adminUserId: string,
+): Promise<StockMovementResult> {
+  const location = await client.query(
+    `SELECT id FROM inventory_locations WHERE code = $1 AND is_active`,
+    [input.locationCode],
+  );
+  if (location.rows.length !== 1) {
+    throw new InventoryValidationError("The stock location was not found.", 404);
+  }
+  const locationId = location.rows[0].id as string;
+
+  const product = await client.query(`SELECT 1 FROM products WHERE id = $1`, [
+    input.productId,
+  ]);
+  if (product.rows.length !== 1) {
+    throw new InventoryValidationError("The product was not found.", 404);
+  }
+
+  // Creates a zero balance only when the product has none at this location.
+  await client.query(
+    `INSERT INTO inventory_balances (location_id, product_id)
+     VALUES ($1, $2)
+     ON CONFLICT (location_id, product_id) DO NOTHING`,
+    [locationId, input.productId],
+  );
+  const balance = await client.query(
+    `SELECT quantity_on_hand AS on_hand, quantity_reserved AS reserved
+     FROM inventory_balances
+     WHERE location_id = $1 AND product_id = $2
+     FOR UPDATE`,
+    [locationId, input.productId],
+  );
+
+  const existing = await client.query(
+    `SELECT product_id, movement_type, quantity_delta, quantity_after
+     FROM inventory_movements WHERE idempotency_key = $1`,
+    [input.idempotencyKey],
+  );
+  if (existing.rows.length === 1) {
+    const prior = existing.rows[0];
+    if (
+      prior.product_id !== input.productId ||
+      prior.movement_type !== movementType ||
+      prior.quantity_delta !== input.quantityDelta
+    ) {
+      throw new InventoryValidationError(
+        "This adjustment request was already used.",
+        409,
+      );
+    }
+    return {
+      productId: input.productId,
+      quantityOnHand: prior.quantity_after as number,
+      quantityDelta: prior.quantity_delta as number,
+      replayed: true,
+    };
+  }
+
+  const onHand = balance.rows[0].on_hand as number;
+  const reserved = balance.rows[0].reserved as number;
+  const next = computeNewQuantity(onHand, reserved, input.quantityDelta);
+
+  await client.query(
+    `INSERT INTO inventory_movements
+       (location_id, product_id, movement_type, quantity_delta,
+        quantity_after, idempotency_key, reason, created_by)
+     VALUES ($1, $2, $3, $4, $5, $6, $7, $8)`,
+    [
+      locationId,
+      input.productId,
+      movementType,
+      input.quantityDelta,
+      next,
+      input.idempotencyKey,
+      input.reason,
+      adminUserId,
+    ],
+  );
+  await client.query(
+    `UPDATE inventory_balances
+     SET quantity_on_hand = $3, updated_at = now()
+     WHERE location_id = $1 AND product_id = $2`,
+    [locationId, input.productId, next],
+  );
+  return {
+    productId: input.productId,
+    quantityOnHand: next,
+    quantityDelta: input.quantityDelta,
+    replayed: false,
+  };
+}
+
 export function computeNewQuantity(
   onHand: number,
   reserved: number,

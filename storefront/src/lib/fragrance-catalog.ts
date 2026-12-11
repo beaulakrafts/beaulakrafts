@@ -6,6 +6,13 @@ import {
   requirePermission,
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
+import {
+  FragranceCatalogError,
+  validateFragranceId as validateId,
+  validateFragranceName as validateName,
+} from "@/lib/fragrance-validation";
+
+export { FragranceCatalogError };
 
 export type FragranceRecord = {
   id: string;
@@ -14,40 +21,6 @@ export type FragranceRecord = {
   productCount: number;
   createdAt: string;
 };
-
-export class FragranceCatalogError extends Error {
-  constructor(
-    readonly status: number,
-    message: string,
-  ) {
-    super(message);
-    this.name = "FragranceCatalogError";
-  }
-}
-
-function validateName(rawName: unknown) {
-  if (typeof rawName !== "string") {
-    throw new FragranceCatalogError(400, "Enter a fragrance name.");
-  }
-  const name = rawName.trim();
-  if (!name) {
-    throw new FragranceCatalogError(400, "Enter a fragrance name.");
-  }
-  if (name.length > 100) {
-    throw new FragranceCatalogError(400, "Fragrance names must be 100 characters or fewer.");
-  }
-  return name;
-}
-
-function validateId(id: string) {
-  if (
-    !/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(
-      id,
-    )
-  ) {
-    throw new FragranceCatalogError(404, "The fragrance was not found.");
-  }
-}
 
 export async function getFragranceManagementData() {
   await requireAdmin();

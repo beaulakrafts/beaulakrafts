@@ -1,0 +1,631 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, before, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import {
+  addTrackingEvent,
+  changeOrderStatus,
+  createShipment,
+  decidePaymentReview,
+  recordRefundOutcome,
+  releaseOrderStock,
+  requestRefund,
+  reserveOrderStock,
+  updateShipment,
+} from "../src/lib/order-fulfilment-core.ts";
+import {
+  allowedShipmentTransitions,
+  formatCents,
+  parseFulfilmentAction,
+  permissionForAction,
+  refundAttemptStatus,
+  toCents,
+} from "../src/lib/order-fulfilment-validation.ts";
+import { OrderValidationError } from "../src/lib/order-validation.ts";
+
+const require = createRequire(import.meta.url);
+const db = new PGlite({ extensions: { btree_gist } });
+const migrations = [
+  "20261205225000_enable_btree_gist",
+  "20261205225100_admin_catalog_foundation",
+  "20261205225200_products_images_main_image",
+  "20261205225300_pricing_fragrances_customisation",
+  "20261205225400_inventory_foundation",
+  "20261205225500_orders_payment_core",
+  "20261205225600_reservations_stock_movements",
+  "20261205225700_webhooks_history_refunds",
+  "20261205225800_shipments_tracking",
+  "20261205230100_history_protection",
+  "20261212010000_grant_app_inventory_management",
+  "20261212020000_grant_app_order_management",
+];
+const grant = "20261212060000_grant_app_order_fulfilment";
+
+async function applyMigration(name, direction = "up") {
+  const statements = [];
+  require(`../migrations/${name}.js`)[direction]({
+    sql: (statement) => statements.push(statement),
+  });
+  for (const statement of statements) await db.exec(statement);
+}
+
+const client = {
+  query: async (sql, params) => ({ rows: (await db.query(sql, params)).rows }),
+};
+
+// Runs work as the restricted application role inside one transaction, so the
+// grants in the migration are exercised exactly as in production.
+async function tx(work) {
+  await db.exec("SET ROLE beaulakrafts_app");
+  await db.exec("BEGIN");
+  try {
+    const result = await work(client);
+    await db.exec("COMMIT");
+    return result;
+  } catch (error) {
+    await db.exec("ROLLBACK");
+    throw error;
+  } finally {
+    await db.exec("RESET ROLE");
+  }
+}
+
+const status = (error, code) =>
+  error instanceof OrderValidationError && error.status === code;
+
+let adminId;
+let locationId;
+let categoryId;
+let counter = 0;
+
+async function product(stock) {
+  counter += 1;
+  const id = (
+    await db.query(
+      `INSERT INTO products (category_id, name, sku, unit, product_price)
+       VALUES ($1, $2, $2, 'Piece', 100) RETURNING id`,
+      [categoryId, `P${counter}`],
+    )
+  ).rows[0].id;
+  await db.query(
+    `INSERT INTO inventory_balances (location_id, product_id, quantity_on_hand)
+     VALUES ($1, $2, $3)`,
+    [locationId, id, stock],
+  );
+  return id;
+}
+
+async function order({ orderStatus = "paid", lines, attemptStatus = "captured" }) {
+  counter += 1;
+  const total = lines.reduce((sum, line) => sum + line.qty * 100, 0);
+  const id = (
+    await db.query(
+      `INSERT INTO orders (order_number, status, contact_name, contact_email,
+         contact_phone_e164, items_subtotal, total_amount)
+       VALUES ($1, $2, 'Test Buyer', 'buyer@example.test', '+910000000000', $3, $3)
+       RETURNING id`,
+      [`T-${counter}`, orderStatus, total],
+    )
+  ).rows[0].id;
+  for (const line of lines) {
+    await db.query(
+      `INSERT INTO order_items (order_id, product_id, product_name_snapshot,
+         sku_snapshot, unit_snapshot, quantity, pricing_source,
+         unit_price_snapshot, line_total_snapshot, product_snapshot)
+       VALUES ($1, $2, 'Item', 'SKU', 'Piece', $3, 'product_price', 100, $4, '{}')`,
+      [id, line.product, line.qty, line.qty * 100],
+    );
+  }
+  const attempt = (
+    await db.query(
+      `INSERT INTO payment_attempts (order_id, idempotency_key, status, amount,
+         captured_at)
+       VALUES ($1, $2, $3, $4, CASE WHEN $3 = 'created' THEN NULL ELSE now() END)
+       RETURNING id`,
+      [id, randomUUID(), attemptStatus, total],
+    )
+  ).rows[0].id;
+  return { id, attempt, total };
+}
+
+async function balance(productId) {
+  const row = (
+    await db.query(
+      `SELECT quantity_on_hand::int AS on_hand, quantity_reserved::int AS reserved
+       FROM inventory_balances WHERE product_id = $1`,
+      [productId],
+    )
+  ).rows[0];
+  return [row.on_hand, row.reserved];
+}
+
+async function count(sql, params = []) {
+  return (await db.query(`SELECT count(*)::int AS n FROM (${sql}) AS q`, params))
+    .rows[0].n;
+}
+
+const change = (orderId, next, expected) =>
+  tx((c) =>
+    changeOrderStatus(c, {
+      orderId,
+      status: next,
+      expectedStatus: expected,
+      reason: "Test change",
+      adminUserId: adminId,
+    }),
+  );
+
+before(async () => {
+  await db.exec("CREATE ROLE beaulakrafts_app");
+  for (const name of migrations) await applyMigration(name);
+  await applyMigration(grant);
+  adminId = (
+    await db.query(
+      "INSERT INTO admin_users (email, display_name) VALUES ('o@example.test', 'Owner') RETURNING id",
+    )
+  ).rows[0].id;
+  categoryId = (
+    await db.query("INSERT INTO categories (name, slug) VALUES ('Jar', 'jar') RETURNING id")
+  ).rows[0].id;
+  locationId = (
+    await db.query(
+      "INSERT INTO inventory_locations (code, name, is_default) VALUES ('MAIN', 'Main', true) RETURNING id",
+    )
+  ).rows[0].id;
+});
+
+after(async () => {
+  await db.close();
+});
+
+test("action parsing validates input and maps permissions", () => {
+  const key = randomUUID();
+  const shipment = parseFulfilmentAction({
+    action: "shipment.create",
+    carrierName: " Delhivery ",
+    trackingNumber: "DL 12345",
+    trackingUrl: "https://track.example.test/1",
+  });
+  assert.equal(shipment.carrierName, "Delhivery");
+  assert.equal(shipment.status, "label_created");
+  for (const patch of [
+    { trackingNumber: "" },
+    { trackingNumber: "bad;number" },
+    { trackingUrl: "javascript:alert(1)" },
+    { status: "delivered" },
+    { carrierName: "x" },
+  ]) {
+    assert.throws(
+      () =>
+        parseFulfilmentAction({
+          action: "shipment.create",
+          carrierName: "Delhivery",
+          trackingNumber: "DL12345",
+          ...patch,
+        }),
+      OrderValidationError,
+    );
+  }
+  assert.throws(
+    () =>
+      parseFulfilmentAction({
+        action: "shipment.event",
+        shipmentId: randomUUID(),
+        idempotencyKey: key,
+        description: "Out for delivery",
+        occurredAt: new Date(Date.now() + 3_600_000).toISOString(),
+      }),
+    /future/,
+  );
+  for (const amount of ["0", "-5", "10.555", "abc", ""]) {
+    assert.throws(
+      () =>
+        parseFulfilmentAction({
+          action: "refund.request",
+          paymentAttemptId: randomUUID(),
+          amount,
+          reason: "Damaged",
+          idempotencyKey: key,
+        }),
+      OrderValidationError,
+    );
+  }
+  assert.throws(
+    () =>
+      parseFulfilmentAction({
+        action: "refund.outcome",
+        refundId: randomUUID(),
+        outcome: "processed",
+        note: "Issued",
+      }),
+    OrderValidationError,
+  );
+  assert.throws(() => parseFulfilmentAction({ action: "nope" }), OrderValidationError);
+  assert.equal(permissionForAction("shipment.event"), "shipments.manage");
+  assert.equal(permissionForAction("payment.review"), "payments.review");
+  assert.equal(permissionForAction("refund.request"), "refunds.request");
+});
+
+test("shipment transitions only move forward and money maths is exact", () => {
+  assert.deepEqual(allowedShipmentTransitions("delivered"), []);
+  assert.deepEqual(allowedShipmentTransitions("cancelled"), []);
+  assert.ok(!allowedShipmentTransitions("shipped").includes("label_created"));
+  assert.equal(toCents("499.5"), 49950);
+  assert.equal(formatCents(49905), "499.05");
+  assert.equal(refundAttemptStatus(1000, 1000, 0), "refunded");
+  assert.equal(refundAttemptStatus(1000, 400, 200), "refund_pending");
+  assert.equal(refundAttemptStatus(1000, 400, 0), "partially_refunded");
+  assert.equal(refundAttemptStatus(1000, 0, 0), null);
+});
+
+test("fulfilment grant migration is column-limited and rolls back", async () => {
+  const table = async (name, kind) =>
+    (
+      await db.query(
+        "SELECT has_table_privilege('beaulakrafts_app', $1, $2) AS ok",
+        [name, kind],
+      )
+    ).rows[0].ok;
+  const column = async (name, col, kind = "UPDATE") =>
+    (
+      await db.query(
+        "SELECT has_column_privilege('beaulakrafts_app', $1, $2, $3) AS ok",
+        [name, col, kind],
+      )
+    ).rows[0].ok;
+
+  assert.equal(await column("public.shipments", "status"), true);
+  assert.equal(await column("public.shipments", "order_id"), false);
+  assert.equal(await table("public.shipment_tracking_events", "UPDATE"), false);
+  assert.equal(await column("public.refunds", "amount"), false);
+  assert.equal(await column("public.refunds", "status"), true);
+  assert.equal(await column("public.payment_attempts", "amount"), false);
+  assert.equal(await column("public.inventory_balances", "quantity_reserved"), true);
+  for (const name of [
+    "shipments",
+    "shipment_tracking_events",
+    "refunds",
+    "manual_payment_reviews",
+    "inventory_reservations",
+    "inventory_reservation_items",
+    "payment_attempts",
+    "orders",
+  ]) {
+    assert.equal(await table(`public.${name}`, "DELETE"), false, name);
+    assert.equal(await table(`public.${name}`, "UPDATE"), false, name);
+  }
+
+  await applyMigration(grant, "down");
+  assert.equal(await column("public.shipments", "status"), false);
+  assert.equal(await table("public.refunds", "SELECT"), false);
+  assert.equal(await table("public.shipments", "SELECT"), true);
+  assert.equal(await column("public.orders", "status"), true);
+  await applyMigration(grant);
+});
+
+test("moving to processing reserves and deducts stock exactly once", async () => {
+  const a = await product(10);
+  const b = await product(5);
+  const o = await order({ lines: [{ product: a, qty: 3 }, { product: b, qty: 2 }] });
+
+  await change(o.id, "processing", "paid");
+  assert.deepEqual(await balance(a), [7, 0]);
+  assert.deepEqual(await balance(b), [3, 0]);
+  assert.equal(
+    await count("SELECT 1 FROM inventory_movements WHERE order_id = $1 AND movement_type = 'order_deduction'", [o.id]),
+    2,
+  );
+  const reservation = await db.query(
+    "SELECT status FROM inventory_reservations WHERE order_id = $1",
+    [o.id],
+  );
+  assert.deepEqual(reservation.rows, [{ status: "confirmed" }]);
+
+  await assert.rejects(change(o.id, "processing", "paid"), (e) => status(e, 409));
+  assert.deepEqual(await balance(a), [7, 0]);
+  assert.equal(await count("SELECT 1 FROM inventory_movements WHERE order_id = $1", [o.id]), 2);
+  const history = await db.query(
+    "SELECT admin_user_id FROM order_status_history WHERE order_id = $1",
+    [o.id],
+  );
+  assert.equal(history.rows[0].admin_user_id, adminId);
+});
+
+test("insufficient stock blocks processing and changes nothing", async () => {
+  const scarce = await product(1);
+  const plenty = await product(9);
+  const o = await order({ lines: [{ product: plenty, qty: 2 }, { product: scarce, qty: 2 }] });
+  await assert.rejects(change(o.id, "processing", "paid"), (e) => status(e, 409));
+  assert.deepEqual(await balance(plenty), [9, 0]);
+  assert.deepEqual(await balance(scarce), [1, 0]);
+  assert.equal(await count("SELECT 1 FROM inventory_reservations WHERE order_id = $1", [o.id]), 0);
+  assert.equal((await db.query("SELECT status FROM orders WHERE id = $1", [o.id])).rows[0].status, "paid");
+});
+
+test("reservations cannot take stock that is already reserved", async () => {
+  const p = await product(4);
+  const first = await order({ lines: [{ product: p, qty: 3 }] });
+  const second = await order({ lines: [{ product: p, qty: 2 }] });
+  await tx((c) => reserveOrderStock(c, first.id));
+  assert.deepEqual(await balance(p), [4, 3]);
+  await assert.rejects(tx((c) => reserveOrderStock(c, second.id)), (e) => status(e, 409));
+  const again = await tx((c) => reserveOrderStock(c, first.id));
+  assert.equal(again.created, false);
+  assert.deepEqual(await balance(p), [4, 3]);
+});
+
+test("cancelling releases a reservation without restocking anything", async () => {
+  const p = await product(6);
+  const o = await order({ lines: [{ product: p, qty: 4 }] });
+  await tx((c) => reserveOrderStock(c, o.id));
+  assert.deepEqual(await balance(p), [6, 4]);
+
+  await change(o.id, "cancelled", "paid");
+  assert.deepEqual(await balance(p), [6, 0]);
+  assert.equal(
+    await count("SELECT 1 FROM inventory_movements WHERE order_id = $1", [o.id]),
+    0,
+  );
+  const reservation = await db.query(
+    "SELECT status FROM inventory_reservations WHERE order_id = $1",
+    [o.id],
+  );
+  assert.deepEqual(reservation.rows, [{ status: "released" }]);
+});
+
+test("cancelling an order that never reserved stock touches no stock", async () => {
+  const p = await product(6);
+  const o = await order({ orderStatus: "payment_failed", lines: [{ product: p, qty: 4 }], attemptStatus: "failed" });
+  await change(o.id, "cancelled", "payment_failed");
+  assert.deepEqual(await balance(p), [6, 0]);
+  assert.equal(await count("SELECT 1 FROM inventory_movements WHERE order_id = $1", [o.id]), 0);
+});
+
+test("cancelling after deduction returns stock once", async () => {
+  const p = await product(8);
+  const o = await order({ lines: [{ product: p, qty: 5 }] });
+  await change(o.id, "processing", "paid");
+  assert.deepEqual(await balance(p), [3, 0]);
+
+  await change(o.id, "cancelled", "processing");
+  assert.deepEqual(await balance(p), [8, 0]);
+  assert.equal(
+    await count("SELECT 1 FROM inventory_movements WHERE order_id = $1 AND movement_type = 'return'", [o.id]),
+    1,
+  );
+
+  // A repeated release must not restock again.
+  const repeat = await tx((c) => releaseOrderStock(c, o.id, adminId, "Repeat"));
+  assert.equal(repeat.returned, 0);
+  assert.deepEqual(await balance(p), [8, 0]);
+  await assert.rejects(change(o.id, "cancelled", "processing"), (e) => status(e, 409));
+});
+
+test("shipments require a processing order and unique tracking", async () => {
+  const p = await product(10);
+  const o = await order({ lines: [{ product: p, qty: 1 }] });
+  const input = parseFulfilmentAction({
+    action: "shipment.create",
+    carrierName: "Delhivery",
+    trackingNumber: `TRK${counter}`,
+  });
+  await assert.rejects(tx((c) => createShipment(c, o.id, input, adminId)), (e) => status(e, 409));
+  await assert.rejects(change(o.id, "shipped", "processing"), (e) => status(e, 409));
+
+  await change(o.id, "processing", "paid");
+  await assert.rejects(change(o.id, "shipped", "processing"), (e) => status(e, 409));
+  await tx((c) => createShipment(c, o.id, input, adminId));
+  await assert.rejects(tx((c) => createShipment(c, o.id, input, adminId)), (e) => status(e, 409));
+  assert.equal(await count("SELECT 1 FROM shipments WHERE order_id = $1", [o.id]), 1);
+
+  await change(o.id, "shipped", "processing");
+  await assert.rejects(change(o.id, "cancelled", "shipped"), (e) => status(e, 409));
+});
+
+test("shipment updates follow transitions and tracking events are idempotent", async () => {
+  const p = await product(10);
+  const o = await order({ lines: [{ product: p, qty: 1 }] });
+  await change(o.id, "processing", "paid");
+  const created = await tx((c) =>
+    createShipment(
+      c,
+      o.id,
+      parseFulfilmentAction({
+        action: "shipment.create",
+        carrierName: "BlueDart",
+        trackingNumber: `BD${counter}`,
+      }),
+      adminId,
+    ),
+  );
+  const shipmentId = created.shipmentId;
+  const update = (patch, expected) =>
+    tx((c) =>
+      updateShipment(
+        c,
+        o.id,
+        { action: "shipment.update", shipmentId, expectedStatus: expected, status: null, carrierName: null, trackingNumber: null, trackingUrl: null, ...patch },
+        adminId,
+      ),
+    );
+
+  await update({ status: "shipped" }, "label_created");
+  const shipped = (await db.query("SELECT shipped_at FROM shipments WHERE id = $1", [shipmentId])).rows[0];
+  assert.ok(shipped.shipped_at);
+
+  await assert.rejects(update({ status: "label_created" }, "shipped"), (e) => status(e, 409));
+  await assert.rejects(update({ status: "in_transit" }, "label_created"), (e) => status(e, 409));
+
+  const event = parseFulfilmentAction({
+    action: "shipment.event",
+    shipmentId,
+    idempotencyKey: randomUUID(),
+    description: "Arrived at hub",
+    location: "Mumbai",
+    occurredAt: new Date().toISOString(),
+  });
+  const first = await tx((c) => addTrackingEvent(c, o.id, event, adminId));
+  const replay = await tx((c) => addTrackingEvent(c, o.id, event, adminId));
+  assert.equal(first.replayed, false);
+  assert.equal(replay.replayed, true);
+  assert.equal(await count("SELECT 1 FROM shipment_tracking_events WHERE shipment_id = $1", [shipmentId]), 1);
+  await assert.rejects(
+    tx((c) => addTrackingEvent(c, o.id, { ...event, description: "Different text" }, adminId)),
+    (e) => status(e, 409),
+  );
+
+  await update({ status: "delivered" }, "shipped");
+  const delivered = (await db.query("SELECT delivered_at FROM shipments WHERE id = $1", [shipmentId])).rows[0];
+  assert.ok(delivered.delivered_at);
+  await assert.rejects(update({ trackingNumber: "NEW123" }, "delivered"), (e) => status(e, 409));
+  await assert.rejects(
+    tx((c) => updateShipment(c, randomUUID(), { action: "shipment.update", shipmentId, expectedStatus: "delivered", status: null, carrierName: "X1", trackingNumber: null, trackingUrl: null }, adminId)),
+    (e) => status(e, 404),
+  );
+});
+
+test("a cancelled shipment unblocks order cancellation", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 2 }] });
+  await change(o.id, "processing", "paid");
+  const { shipmentId } = await tx((c) =>
+    createShipment(c, o.id, parseFulfilmentAction({ action: "shipment.create", carrierName: "DTDC", trackingNumber: `DT${counter}` }), adminId),
+  );
+  await assert.rejects(change(o.id, "cancelled", "processing"), (e) => status(e, 409));
+  await tx((c) =>
+    updateShipment(c, o.id, { action: "shipment.update", shipmentId, expectedStatus: "label_created", status: "cancelled", carrierName: null, trackingNumber: null, trackingUrl: null }, adminId),
+  );
+  await change(o.id, "cancelled", "processing");
+  assert.deepEqual(await balance(p), [5, 0]);
+});
+
+async function reviewOrder(p) {
+  const o = await order({ orderStatus: "manual_payment_review", lines: [{ product: p, qty: 1 }], attemptStatus: "manual_review" });
+  const review = (
+    await db.query(
+      `INSERT INTO manual_payment_reviews (order_id, payment_attempt_id, reason)
+       VALUES ($1, $2, 'Amount mismatch') RETURNING id`,
+      [o.id, o.attempt],
+    )
+  ).rows[0].id;
+  return { ...o, review };
+}
+
+test("payment review decisions are single-use and update every record", async () => {
+  const p = await product(5);
+  const fulfil = await reviewOrder(p);
+  const decision = (o, d) =>
+    tx((c) => decidePaymentReview(c, o.id, { action: "payment.review", reviewId: o.review, decision: d, note: "Checked" }, adminId));
+
+  await decision(fulfil, "fulfil");
+  const state = await db.query(
+    `SELECT o.status AS order_status, o.paid_at, pa.status AS attempt, r.status AS review, r.resolved_at
+     FROM orders o JOIN payment_attempts pa ON pa.order_id = o.id
+     JOIN manual_payment_reviews r ON r.order_id = o.id WHERE o.id = $1`,
+    [fulfil.id],
+  );
+  assert.equal(state.rows[0].order_status, "paid");
+  assert.ok(state.rows[0].paid_at);
+  assert.equal(state.rows[0].attempt, "captured");
+  assert.equal(state.rows[0].review, "resolved_fulfilled");
+  assert.ok(state.rows[0].resolved_at);
+  await assert.rejects(decision(fulfil, "fulfil"), (e) => status(e, 409));
+
+  const refund = await reviewOrder(p);
+  await decision(refund, "refund");
+  const refunded = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt, r.status AS review
+     FROM orders o JOIN payment_attempts pa ON pa.order_id = o.id
+     JOIN manual_payment_reviews r ON r.order_id = o.id WHERE o.id = $1`,
+    [refund.id],
+  );
+  assert.deepEqual(refunded.rows[0], { order_status: "refund_pending", attempt: "refund_pending", review: "refund_pending" });
+  await assert.rejects(decision(refund, "refund"), (e) => status(e, 409));
+});
+
+const refundInput = (o, amount, key = randomUUID()) =>
+  parseFulfilmentAction({ action: "refund.request", paymentAttemptId: o.attempt, amount, reason: "Customer request", idempotencyKey: key });
+const outcomeInput = (refundId, outcome, providerRefundId) =>
+  parseFulfilmentAction({ action: "refund.outcome", refundId, outcome, providerRefundId, note: "From dashboard" });
+
+test("refund requests are bounded, idempotent and never claim money moved", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 5 }] }); // total 500.00
+  const key = randomUUID();
+  const first = await tx((c) => requestRefund(c, o.id, refundInput(o, "200.00", key), adminId));
+  const replay = await tx((c) => requestRefund(c, o.id, refundInput(o, "200.00", key), adminId));
+  assert.equal(first.replayed, false);
+  assert.equal(replay.replayed, true);
+  assert.equal(replay.refundId, first.refundId);
+  assert.equal(await count("SELECT 1 FROM refunds WHERE payment_attempt_id = $1", [o.attempt]), 1);
+  await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "250.00", key), adminId)), (e) => status(e, 409));
+
+  await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "300.01"), adminId)), (e) => status(e, 409));
+  const pending = (await db.query("SELECT status, provider_refund_id FROM refunds WHERE id = $1", [first.refundId])).rows[0];
+  assert.deepEqual(pending, { status: "pending", provider_refund_id: null });
+  const attempt = (await db.query("SELECT status FROM payment_attempts WHERE id = $1", [o.attempt])).rows[0];
+  assert.equal(attempt.status, "refund_pending");
+});
+
+test("recorded refund outcomes progress partial to full and cannot repeat", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 5 }] });
+  const a = await tx((c) => requestRefund(c, o.id, refundInput(o, "200.00"), adminId));
+  const b = await tx((c) => requestRefund(c, o.id, refundInput(o, "300.00"), adminId));
+
+  await assert.rejects(
+    tx((c) => recordRefundOutcome(c, o.id, outcomeInput(randomUUID(), "processed", "rfnd_x1"), adminId)),
+    (e) => status(e, 404),
+  );
+  const partial = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(a.refundId, "processed", "rfnd_a1"), adminId));
+  assert.equal(partial.paymentStatus, "refund_pending");
+  await assert.rejects(
+    tx((c) => recordRefundOutcome(c, o.id, outcomeInput(a.refundId, "processed", "rfnd_a1"), adminId)),
+    (e) => status(e, 409),
+  );
+  await assert.rejects(
+    tx((c) => recordRefundOutcome(c, o.id, outcomeInput(b.refundId, "processed", "rfnd_a1"), adminId)),
+    (e) => status(e, 409),
+  );
+
+  const full = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(b.refundId, "processed", "rfnd_b1"), adminId));
+  assert.equal(full.paymentStatus, "refunded");
+  const finalState = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt FROM orders o
+     JOIN payment_attempts pa ON pa.order_id = o.id WHERE o.id = $1`,
+    [o.id],
+  );
+  assert.deepEqual(finalState.rows[0], { order_status: "refunded", attempt: "refunded" });
+  await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "1.00"), adminId)), (e) => status(e, 409));
+});
+
+test("a failed refund keeps the payment refundable and a review is resolved on full refund", async () => {
+  const p = await product(5);
+  const o = await reviewOrder(p);
+  await tx((c) => decidePaymentReview(c, o.id, { action: "payment.review", reviewId: o.review, decision: "refund", note: "Wrong amount" }, adminId));
+  const request = await tx((c) => requestRefund(c, o.id, refundInput(o, "100.00"), adminId));
+  const failed = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(request.refundId, "failed", null), adminId));
+  assert.equal(failed.paymentStatus, null);
+  const retry = await tx((c) => requestRefund(c, o.id, refundInput(o, "100.00"), adminId));
+  await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(retry.refundId, "processed", "rfnd_r1"), adminId));
+  const review = (await db.query("SELECT status, resolved_at FROM manual_payment_reviews WHERE id = $1", [o.review])).rows[0];
+  assert.equal(review.status, "resolved_refunded");
+  assert.ok(review.resolved_at);
+});
+
+test("refunds on a shipped order keep its fulfilment status", async () => {
+  const p = await product(5);
+  const o = await order({ orderStatus: "shipped", lines: [{ product: p, qty: 1 }] });
+  const r = await tx((c) => requestRefund(c, o.id, refundInput(o, "40.00"), adminId));
+  await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(r.refundId, "processed", "rfnd_s1"), adminId));
+  const state = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt FROM orders o
+     JOIN payment_attempts pa ON pa.order_id = o.id WHERE o.id = $1`,
+    [o.id],
+  );
+  assert.deepEqual(state.rows[0], { order_status: "shipped", attempt: "partially_refunded" });
+  const history = await count("SELECT 1 FROM order_status_history WHERE order_id = $1 AND admin_user_id = $2", [o.id, adminId]);
+  assert.equal(history, 2);
+});

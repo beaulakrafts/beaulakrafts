@@ -45,8 +45,8 @@ after(async () => {
   await db.close();
 });
 
-test("only safe forward transitions and unpaid cancellations are allowed", () => {
-  assert.deepEqual(allowedTransitions("paid"), ["processing"]);
+test("only safe forward transitions and pre-shipment cancellations are allowed", () => {
+  assert.deepEqual(allowedTransitions("paid"), ["processing", "cancelled"]);
   assert.deepEqual(allowedTransitions("shipped"), ["delivered"]);
   assert.deepEqual(allowedTransitions("payment_failed"), ["cancelled"]);
   for (const status of [

@@ -3,10 +3,27 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import {
   AdminAuthorizationError,
+  hasPermission,
   requireAdmin,
   requirePermission,
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
+import {
+  addTrackingEvent,
+  changeOrderStatus,
+  createShipment,
+  decidePaymentReview,
+  getOrderReservation,
+  recordRefundOutcome,
+  requestRefund,
+  updateShipment,
+} from "@/lib/order-fulfilment-core";
+import {
+  allowedShipmentTransitions,
+  parseFulfilmentAction,
+  permissionForAction,
+  type FulfilmentAction,
+} from "@/lib/order-fulfilment-validation";
 import { isUuid } from "@/lib/inventory-validation";
 import {
   ORDERS_PAGE_SIZE,
@@ -73,8 +90,41 @@ export type OrderDetail = {
     id: string;
     carrier: string;
     trackingNumber: string | null;
+    trackingUrl: string | null;
     status: string;
+    allowedStatuses: string[];
+    shippedAt: string | null;
+    deliveredAt: string | null;
+    events: {
+      id: string;
+      description: string;
+      location: string | null;
+      eventCode: string | null;
+      occurredAt: string;
+    }[];
   }[];
+  reviews: {
+    id: string;
+    status: string;
+    reason: string;
+    paymentAttemptId: string;
+  }[];
+  refunds: {
+    id: string;
+    paymentAttemptId: string;
+    amount: string;
+    status: string;
+    reason: string | null;
+    providerRefundId: string | null;
+    createdAt: string;
+    processedAt: string | null;
+  }[];
+  stock: { reservationStatus: string; deducted: boolean };
+  capabilities: {
+    canManageShipments: boolean;
+    canReviewPayments: boolean;
+    canRequestRefunds: boolean;
+  };
   history: {
     id: string;
     previousStatus: string | null;
@@ -253,9 +303,13 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       id: string;
       carrier_name: string;
       tracking_number: string | null;
+      tracking_url: string | null;
       status: string;
+      shipped_at: Date | null;
+      delivered_at: Date | null;
     }>(
-      `SELECT id, carrier_name, tracking_number, status
+      `SELECT id, carrier_name, tracking_number, tracking_url, status,
+              shipped_at, delivered_at
        FROM shipments WHERE order_id = $1 ORDER BY created_at, id`,
       [id],
     ),
@@ -277,6 +331,61 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       [id],
     ),
   ]);
+
+  const [events, reviews, refunds, reservation, deductions, canManageShipments, canReviewPayments, canRequestRefunds] =
+    await Promise.all([
+      db.query<{
+        id: string;
+        shipment_id: string;
+        description: string;
+        location: string | null;
+        event_code: string | null;
+        occurred_at: Date;
+      }>(
+        `SELECT e.id, e.shipment_id, e.description, e.location, e.event_code, e.occurred_at
+         FROM shipment_tracking_events AS e
+         JOIN shipments AS s ON s.id = e.shipment_id
+         WHERE s.order_id = $1
+         ORDER BY e.occurred_at DESC, e.id`,
+        [id],
+      ),
+      db.query<{
+        id: string;
+        status: string;
+        reason: string;
+        payment_attempt_id: string;
+      }>(
+        `SELECT id, status, reason, payment_attempt_id
+         FROM manual_payment_reviews WHERE order_id = $1 ORDER BY created_at, id`,
+        [id],
+      ),
+      db.query<{
+        id: string;
+        payment_attempt_id: string;
+        amount: string;
+        status: string;
+        reason: string | null;
+        provider_refund_id: string | null;
+        created_at: Date;
+        processed_at: Date | null;
+      }>(
+        `SELECT rf.id, rf.payment_attempt_id, rf.amount::text, rf.status, rf.reason,
+                rf.provider_refund_id, rf.created_at, rf.processed_at
+         FROM refunds AS rf
+         JOIN payment_attempts AS pa ON pa.id = rf.payment_attempt_id
+         WHERE pa.order_id = $1 ORDER BY rf.created_at DESC, rf.id`,
+        [id],
+      ),
+      getOrderReservation(db, id),
+      db.query<{ n: string }>(
+        `SELECT COUNT(*)::text AS n FROM inventory_movements
+         WHERE order_id = $1 AND movement_type = 'order_deduction'`,
+        [id],
+      ),
+      hasPermission("shipments.manage"),
+      hasPermission("payments.review"),
+      hasPermission("refunds.request"),
+    ]);
 
   return {
     id: row.id,
@@ -325,8 +434,42 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       id: s.id,
       carrier: s.carrier_name,
       trackingNumber: s.tracking_number,
+      trackingUrl: s.tracking_url,
       status: s.status,
+      allowedStatuses: [...allowedShipmentTransitions(s.status)],
+      shippedAt: s.shipped_at?.toISOString() ?? null,
+      deliveredAt: s.delivered_at?.toISOString() ?? null,
+      events: events.rows
+        .filter((e) => e.shipment_id === s.id)
+        .map((e) => ({
+          id: e.id,
+          description: e.description,
+          location: e.location,
+          eventCode: e.event_code,
+          occurredAt: e.occurred_at.toISOString(),
+        })),
     })),
+    reviews: reviews.rows.map((r) => ({
+      id: r.id,
+      status: r.status,
+      reason: r.reason,
+      paymentAttemptId: r.payment_attempt_id,
+    })),
+    refunds: refunds.rows.map((r) => ({
+      id: r.id,
+      paymentAttemptId: r.payment_attempt_id,
+      amount: r.amount,
+      status: r.status,
+      reason: r.reason,
+      providerRefundId: r.provider_refund_id,
+      createdAt: r.created_at.toISOString(),
+      processedAt: r.processed_at?.toISOString() ?? null,
+    })),
+    stock: {
+      reservationStatus: reservation?.status ?? "none",
+      deducted: Number(deductions.rows[0].n) > 0,
+    },
+    capabilities: { canManageShipments, canReviewPayments, canRequestRefunds },
     history: history.rows.map((h) => ({
       id: h.id,
       previousStatus: h.previous_status,
@@ -353,41 +496,61 @@ export async function updateOrderStatus(id: string, body: unknown) {
   const client = await db.connect();
   try {
     await client.query("BEGIN");
-    const current = await client.query<{ status: string }>(
-      `SELECT status FROM orders WHERE id = $1 FOR UPDATE`,
-      [id],
-    );
-    if (current.rowCount !== 1) {
-      throw new OrderValidationError("The order was not found.", 404);
-    }
-    const previous = current.rows[0].status;
-    if (
-      previous !== input.expectedStatus ||
-      !allowedTransitions(previous).includes(input.status)
-    ) {
-      throw new OrderValidationError(
-        "The order status has changed. Refresh the page and try again.",
-        409,
-      );
-    }
-
-    await client.query(
-      `UPDATE orders
-       SET status = $2, updated_at = now(),
-           cancelled_at = CASE WHEN $2 = 'cancelled' THEN now() ELSE cancelled_at END
-       WHERE id = $1`,
-      [id, input.status],
-    );
-    await client.query(
-      `INSERT INTO order_status_history
-         (order_id, previous_status, new_status, transition_source,
-          admin_user_id, reason)
-       VALUES ($1, $2, $3, 'admin', $4, $5)`,
-      [id, previous, input.status, adminUserId, input.reason],
-    );
+    const result = await changeOrderStatus(client, {
+      orderId: id,
+      status: input.status,
+      expectedStatus: input.expectedStatus,
+      reason: input.reason,
+      adminUserId,
+    });
     await client.query("COMMIT");
     revalidatePath("/admin/orders");
-    return { id, previousStatus: previous, status: input.status };
+    return result;
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function performOrderAction(id: string, body: unknown) {
+  if (!isUuid(id)) {
+    throw new OrderValidationError("The order was not found.", 404);
+  }
+  await requireAdmin();
+  await requirePermission("orders.view");
+  const input: FulfilmentAction = parseFulfilmentAction(body);
+  const { adminUserId } = await requirePermission(permissionForAction(input.action));
+
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    let result: unknown;
+    switch (input.action) {
+      case "shipment.create":
+        result = await createShipment(client, id, input, adminUserId);
+        break;
+      case "shipment.update":
+        result = await updateShipment(client, id, input, adminUserId);
+        break;
+      case "shipment.event":
+        result = await addTrackingEvent(client, id, input, adminUserId);
+        break;
+      case "payment.review":
+        result = await decidePaymentReview(client, id, input, adminUserId);
+        break;
+      case "refund.request":
+        result = await requestRefund(client, id, input, adminUserId);
+        break;
+      case "refund.outcome":
+        result = await recordRefundOutcome(client, id, input, adminUserId);
+        break;
+    }
+    await client.query("COMMIT");
+    revalidatePath("/admin/orders");
+    revalidatePath(`/admin/orders/${id}`);
+    return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
     throw error;
