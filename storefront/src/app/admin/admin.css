@@ -1965,3 +1965,44 @@
     min-height: 180px;
   }
 }
+
+.category-management .category-form {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.category-form-field {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+}
+
+.category-form-field label {
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.category-form-field input,
+.category-form-field select,
+.category-form-field textarea {
+  width: 100%;
+  font: inherit;
+}
+
+.category-form-wide {
+  grid-column: 1 / -1;
+}
+
+.category-form-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+@media (max-width: 720px) {
+  .category-management .category-form {
+    grid-template-columns: 1fr;
+  }
+}

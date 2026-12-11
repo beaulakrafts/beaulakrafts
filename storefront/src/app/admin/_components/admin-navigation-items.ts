@@ -31,7 +31,12 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     icon: "fragrances",
     href: "/admin/fragrances",
   },
-  { id: "categories", label: "Categories", icon: "categories" },
+  {
+    id: "categories",
+    label: "Categories",
+    icon: "categories",
+    href: "/admin/categories",
+  },
   { id: "inventory", label: "Inventory", icon: "inventory" },
   { id: "orders", label: "Orders", icon: "orders" },
   { id: "customers", label: "Customers", icon: "customers" },
