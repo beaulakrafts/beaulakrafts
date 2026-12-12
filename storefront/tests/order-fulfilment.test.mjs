@@ -130,6 +130,17 @@ async function order({ orderStatus = "paid", lines, attemptStatus = "captured" }
   return { id, attempt, total };
 }
 
+async function addCapturedAttempt(orderId, amount) {
+  return (
+    await db.query(
+      `INSERT INTO payment_attempts
+         (order_id, idempotency_key, status, amount, captured_at)
+       VALUES ($1, $2, 'captured', $3, now()) RETURNING id`,
+      [orderId, randomUUID(), amount],
+    )
+  ).rows[0].id;
+}
+
 async function balance(productId) {
   const row = (
     await db.query(
@@ -257,7 +268,7 @@ test("shipment transitions only move forward and money maths is exact", () => {
   assert.equal(refundAttemptStatus(1000, 1000, 0), "refunded");
   assert.equal(refundAttemptStatus(1000, 400, 200), "refund_pending");
   assert.equal(refundAttemptStatus(1000, 400, 0), "partially_refunded");
-  assert.equal(refundAttemptStatus(1000, 0, 0), null);
+  assert.equal(refundAttemptStatus(1000, 0, 0), "captured");
 });
 
 test("fulfilment grant migration is column-limited and rolls back", async () => {
@@ -464,6 +475,7 @@ test("shipment updates follow transitions and tracking events are idempotent", a
     idempotencyKey: randomUUID(),
     description: "Arrived at hub",
     location: "Mumbai",
+    eventCode: "ARRIVED",
     occurredAt: new Date().toISOString(),
   });
   const first = await tx((c) => addTrackingEvent(c, o.id, event, adminId));
@@ -471,10 +483,17 @@ test("shipment updates follow transitions and tracking events are idempotent", a
   assert.equal(first.replayed, false);
   assert.equal(replay.replayed, true);
   assert.equal(await count("SELECT 1 FROM shipment_tracking_events WHERE shipment_id = $1", [shipmentId]), 1);
-  await assert.rejects(
-    tx((c) => addTrackingEvent(c, o.id, { ...event, description: "Different text" }, adminId)),
-    (e) => status(e, 409),
-  );
+  for (const changed of [
+    { eventCode: "DELIVERED" },
+    { description: "Different text" },
+    { location: "Delhi" },
+    { occurredAt: new Date(event.occurredAt.getTime() + 1000) },
+  ]) {
+    await assert.rejects(
+      tx((c) => addTrackingEvent(c, o.id, { ...event, ...changed }, adminId)),
+      (e) => status(e, 409),
+    );
+  }
 
   await update({ status: "delivered" }, "shipped");
   const delivered = (await db.query("SELECT delivered_at FROM shipments WHERE id = $1", [shipmentId])).rows[0];
@@ -545,8 +564,8 @@ test("payment review decisions are single-use and update every record", async ()
   await assert.rejects(decision(refund, "refund"), (e) => status(e, 409));
 });
 
-const refundInput = (o, amount, key = randomUUID()) =>
-  parseFulfilmentAction({ action: "refund.request", paymentAttemptId: o.attempt, amount, reason: "Customer request", idempotencyKey: key });
+const refundInput = (o, amount, key = randomUUID(), reason = "Customer request") =>
+  parseFulfilmentAction({ action: "refund.request", paymentAttemptId: o.attempt, amount, reason, idempotencyKey: key });
 const outcomeInput = (refundId, outcome, providerRefundId) =>
   parseFulfilmentAction({ action: "refund.outcome", refundId, outcome, providerRefundId, note: "From dashboard" });
 
@@ -561,12 +580,222 @@ test("refund requests are bounded, idempotent and never claim money moved", asyn
   assert.equal(replay.refundId, first.refundId);
   assert.equal(await count("SELECT 1 FROM refunds WHERE payment_attempt_id = $1", [o.attempt]), 1);
   await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "250.00", key), adminId)), (e) => status(e, 409));
+  await assert.rejects(
+    tx((c) => requestRefund(c, o.id, refundInput(o, "200.00", key, "Different reason"), adminId)),
+    (e) => status(e, 409),
+  );
+  const otherOrder = await order({ lines: [{ product: p, qty: 5 }] });
+  await assert.rejects(
+    tx((c) => requestRefund(c, otherOrder.id, refundInput(otherOrder, "200.00", key), adminId)),
+    (e) => status(e, 409),
+  );
 
   await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "300.01"), adminId)), (e) => status(e, 409));
   const pending = (await db.query("SELECT status, provider_refund_id FROM refunds WHERE id = $1", [first.refundId])).rows[0];
   assert.deepEqual(pending, { status: "pending", provider_refund_id: null });
   const attempt = (await db.query("SELECT status FROM payment_attempts WHERE id = $1", [o.attempt])).rows[0];
   assert.equal(attempt.status, "refund_pending");
+});
+
+test("concurrent cross-order refund key reuse returns one success and one conflict", async () => {
+  const firstOrderId = randomUUID();
+  const firstAttemptId = randomUUID();
+  const secondOrderId = randomUUID();
+  const secondAttemptId = randomUUID();
+  const key = randomUUID();
+  let insertedRefund = null;
+  let firstLookups = 0;
+  let releaseFirstLookups;
+  const firstLookupsBarrier = new Promise((resolve) => {
+    releaseFirstLookups = resolve;
+  });
+
+  const concurrentClient = (orderId) => {
+    let firstLookup = true;
+    return {
+      query: async (sql, params = []) => {
+        if (sql.includes("FROM orders WHERE id = $1 FOR UPDATE")) {
+          return {
+            rows: [{ id: orderId, status: "paid", order_number: "O-1" }],
+          };
+        }
+        if (sql.includes("FROM payment_attempts") && sql.includes("FOR UPDATE")) {
+          return { rows: [{ status: "captured", amount: "200.00" }] };
+        }
+        if (sql.includes("FROM refunds WHERE idempotency_key = $1")) {
+          if (firstLookup) {
+            firstLookup = false;
+            firstLookups += 1;
+            if (firstLookups === 2) releaseFirstLookups();
+            await firstLookupsBarrier;
+            return { rows: [] };
+          }
+          return { rows: insertedRefund ? [insertedRefund] : [] };
+        }
+        if (sql.includes("SUM(amount)") && sql.includes("payment_attempt_id = $1")) {
+          return { rows: [{ processed: "0", pending: "0" }] };
+        }
+        if (
+          sql.includes("INSERT INTO refunds") &&
+          sql.includes("ON CONFLICT (idempotency_key) DO NOTHING")
+        ) {
+          if (insertedRefund) return { rows: [] };
+          insertedRefund = {
+            id: randomUUID(),
+            payment_attempt_id: params[0],
+            amount: params[2],
+            reason: params[3],
+          };
+          return { rows: [{ id: insertedRefund.id }] };
+        }
+        if (sql.includes("FROM payment_attempts AS pa")) {
+          return {
+            rows: [{
+              amount: "200.00",
+              status: "refund_pending",
+              was_captured: true,
+              processed: "0.00",
+              pending: "100.00",
+            }],
+          };
+        }
+        if (sql.includes("FROM manual_payment_reviews")) {
+          return { rows: [{ refund_pending: false, pending: false }] };
+        }
+        if (sql.startsWith("UPDATE payment_attempts") ||
+            sql.startsWith("UPDATE orders") ||
+            sql.startsWith("INSERT INTO order_status_history")) {
+          return { rows: [] };
+        }
+        throw new Error(`Unexpected query: ${sql}`);
+      },
+    };
+  };
+
+  const results = await Promise.allSettled([
+    requestRefund(
+      concurrentClient(firstOrderId),
+      firstOrderId,
+      refundInput({ attempt: firstAttemptId }, "100.00", key),
+      adminId,
+    ),
+    requestRefund(
+      concurrentClient(secondOrderId),
+      secondOrderId,
+      refundInput({ attempt: secondAttemptId }, "100.00", key),
+      adminId,
+    ),
+  ]);
+  const successes = results.filter((result) => result.status === "fulfilled");
+  const conflicts = results.filter((result) => result.status === "rejected");
+  assert.equal(successes.length, 1);
+  assert.equal(successes[0].value.replayed, false);
+  assert.equal(conflicts.length, 1);
+  assert.equal(status(conflicts[0].reason, 409), true);
+});
+
+test("a failed refund on one attempt cannot clear another attempt's pending refund", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 2 }] });
+  const secondAttempt = await addCapturedAttempt(o.id, o.total);
+  const firstRefund = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "100.00"), adminId),
+  );
+  const secondRefund = await tx((c) =>
+    requestRefund(
+      c,
+      o.id,
+      refundInput({ ...o, attempt: secondAttempt }, "200.00"),
+      adminId,
+    ),
+  );
+
+  await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(secondRefund.refundId, "failed", null),
+      adminId,
+    ),
+  );
+  const state = await db.query(
+    `SELECT o.status AS order_status,
+            (SELECT status FROM payment_attempts WHERE id = $2) AS first_attempt,
+            (SELECT status FROM payment_attempts WHERE id = $3) AS second_attempt,
+            (SELECT status FROM refunds WHERE id = $4) AS first_refund,
+            (SELECT status FROM refunds WHERE id = $5) AS second_refund
+     FROM orders o WHERE o.id = $1`,
+    [o.id, o.attempt, secondAttempt, firstRefund.refundId, secondRefund.refundId],
+  );
+  assert.deepEqual(state.rows[0], {
+    order_status: "refund_pending",
+    first_attempt: "refund_pending",
+    second_attempt: "captured",
+    first_refund: "pending",
+    second_refund: "failed",
+  });
+});
+
+test("one attempt's successful refund does not hide another pending or unpaid attempt", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 2 }] });
+  const secondAttempt = await addCapturedAttempt(o.id, o.total);
+  const firstRefund = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "100.00"), adminId),
+  );
+  const secondRefund = await tx((c) =>
+    requestRefund(
+      c,
+      o.id,
+      refundInput({ ...o, attempt: secondAttempt }, "200.00"),
+      adminId,
+    ),
+  );
+  await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(secondRefund.refundId, "processed", "rfnd_second"),
+      adminId,
+    ),
+  );
+
+  let state = await db.query(
+    `SELECT status FROM orders WHERE id = $1`,
+    [o.id],
+  );
+  assert.equal(state.rows[0].status, "refund_pending");
+
+  await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(firstRefund.refundId, "failed", null),
+      adminId,
+    ),
+  );
+  state = await db.query(
+    `SELECT status FROM orders WHERE id = $1`,
+    [o.id],
+  );
+  assert.equal(state.rows[0].status, "partially_refunded");
+
+  const retry = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "200.00"), adminId),
+  );
+  await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(retry.refundId, "processed", "rfnd_first"),
+      adminId,
+    ),
+  );
+  state = await db.query(
+    `SELECT status FROM orders WHERE id = $1`,
+    [o.id],
+  );
+  assert.equal(state.rows[0].status, "refunded");
 });
 
 test("recorded refund outcomes progress partial to full and cannot repeat", async () => {
@@ -590,7 +819,20 @@ test("recorded refund outcomes progress partial to full and cannot repeat", asyn
     (e) => status(e, 409),
   );
 
-  const full = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(b.refundId, "processed", "rfnd_b1"), adminId));
+  const failed = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(b.refundId, "failed", null), adminId));
+  assert.equal(failed.paymentStatus, "partially_refunded");
+  const afterFailure = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt_status
+     FROM orders o JOIN payment_attempts pa ON pa.order_id = o.id
+     WHERE o.id = $1`,
+    [o.id],
+  );
+  assert.deepEqual(afterFailure.rows[0], {
+    order_status: "partially_refunded",
+    attempt_status: "partially_refunded",
+  });
+  const retry = await tx((c) => requestRefund(c, o.id, refundInput(o, "300.00"), adminId));
+  const full = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(retry.refundId, "processed", "rfnd_b1"), adminId));
   assert.equal(full.paymentStatus, "refunded");
   const finalState = await db.query(
     `SELECT o.status AS order_status, pa.status AS attempt FROM orders o
@@ -607,12 +849,135 @@ test("a failed refund keeps the payment refundable and a review is resolved on f
   await tx((c) => decidePaymentReview(c, o.id, { action: "payment.review", reviewId: o.review, decision: "refund", note: "Wrong amount" }, adminId));
   const request = await tx((c) => requestRefund(c, o.id, refundInput(o, "100.00"), adminId));
   const failed = await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(request.refundId, "failed", null), adminId));
-  assert.equal(failed.paymentStatus, null);
+  assert.equal(failed.paymentStatus, "captured");
+  const afterFailure = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt_status,
+            rf.status AS refund_status, mr.status AS review_status
+     FROM orders o
+     JOIN payment_attempts pa ON pa.order_id = o.id
+     JOIN refunds rf ON rf.payment_attempt_id = pa.id
+     JOIN manual_payment_reviews mr ON mr.payment_attempt_id = pa.id
+     WHERE o.id = $1 AND rf.id = $2`,
+    [o.id, request.refundId],
+  );
+  assert.deepEqual(afterFailure.rows[0], {
+    order_status: "refund_pending",
+    attempt_status: "captured",
+    refund_status: "failed",
+    review_status: "refund_pending",
+  });
+  assert.equal(
+    (await db.query("SELECT resolved_at FROM manual_payment_reviews WHERE id = $1", [o.review])).rows[0].resolved_at,
+    null,
+  );
   const retry = await tx((c) => requestRefund(c, o.id, refundInput(o, "100.00"), adminId));
   await tx((c) => recordRefundOutcome(c, o.id, outcomeInput(retry.refundId, "processed", "rfnd_r1"), adminId));
   const review = (await db.query("SELECT status, resolved_at FROM manual_payment_reviews WHERE id = $1", [o.review])).rows[0];
   assert.equal(review.status, "resolved_refunded");
   assert.ok(review.resolved_at);
+});
+
+test("a failed refund remains retryable without restoring history-derived order status", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 2 }] });
+  const failedRequest = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "200.00"), adminId),
+  );
+
+  await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(failedRequest.refundId, "failed", null),
+      adminId,
+    ),
+  );
+  const afterFailure = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt_status,
+            rf.status AS refund_status
+     FROM orders o
+     JOIN payment_attempts pa ON pa.order_id = o.id
+     JOIN refunds rf ON rf.payment_attempt_id = pa.id
+     WHERE o.id = $1 AND rf.id = $2`,
+    [o.id, failedRequest.refundId],
+  );
+  assert.deepEqual(afterFailure.rows[0], {
+    order_status: "refund_pending",
+    attempt_status: "captured",
+    refund_status: "failed",
+  });
+
+  const retry = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "200.00"), adminId),
+  );
+  const completed = await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(retry.refundId, "processed", "rfnd_retry1"),
+      adminId,
+    ),
+  );
+  assert.equal(completed.paymentStatus, "refunded");
+  const finalState = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt_status,
+            rf.status AS refund_status
+     FROM orders o
+     JOIN payment_attempts pa ON pa.order_id = o.id
+     JOIN refunds rf ON rf.payment_attempt_id = pa.id
+     WHERE o.id = $1 AND rf.id = $2`,
+    [o.id, retry.refundId],
+  );
+  assert.deepEqual(finalState.rows[0], {
+    order_status: "refunded",
+    attempt_status: "refunded",
+    refund_status: "processed",
+  });
+});
+
+test("a failed refund does not overwrite a newer order status", async () => {
+  const p = await product(5);
+  const o = await order({ orderStatus: "processing", lines: [{ product: p, qty: 1 }] });
+  const firstRefund = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "25.00"), adminId),
+  );
+  await tx((c) =>
+    recordRefundOutcome(
+      c,
+      o.id,
+      outcomeInput(firstRefund.refundId, "processed", "rfnd_partial1"),
+      adminId,
+    ),
+  );
+  const failedRefund = await tx((c) =>
+    requestRefund(c, o.id, refundInput(o, "25.00"), adminId),
+  );
+
+  await db.query(
+    `UPDATE orders SET status = 'cancelled', cancelled_at = now(), updated_at = now()
+     WHERE id = $1`,
+    [o.id],
+  );
+  await db.query(
+    `INSERT INTO order_status_history
+       (order_id, previous_status, new_status, transition_source, admin_user_id)
+     VALUES ($1, 'refund_pending', 'cancelled', 'admin', $2)`,
+    [o.id, adminId],
+  );
+  await tx((c) =>
+    recordRefundOutcome(c, o.id, outcomeInput(failedRefund.refundId, "failed", null), adminId),
+  );
+
+  const state = await db.query(
+    `SELECT o.status AS order_status, pa.status AS attempt_status
+     FROM orders o JOIN payment_attempts pa ON pa.order_id = o.id
+     WHERE o.id = $1`,
+    [o.id],
+  );
+  assert.deepEqual(state.rows[0], {
+    order_status: "cancelled",
+    attempt_status: "partially_refunded",
+  });
 });
 
 test("refunds on a shipped order keep its fulfilment status", async () => {

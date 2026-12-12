@@ -53,11 +53,16 @@ export const REFUNDABLE_ATTEMPT_STATUSES = [
 // Order statuses that a refund may overwrite. Shipped and delivered orders keep
 // their fulfilment status; the refund is tracked on the payment instead.
 export const REFUND_TRACKED_ORDER_STATUSES = [
+  "pending_payment",
+  "payment_failed",
+  "expired_payment",
+  "manual_payment_review",
   "paid",
   "processing",
   "cancelled",
   "refund_pending",
   "partially_refunded",
+  "refunded",
 ] as const;
 
 export const SHIPMENT_ORDER_STATUSES = [
@@ -332,5 +337,5 @@ export function refundAttemptStatus(
   if (processedCents >= amountCents) return "refunded";
   if (pendingCents > 0) return "refund_pending";
   if (processedCents > 0) return "partially_refunded";
-  return null;
+  return "captured";
 }

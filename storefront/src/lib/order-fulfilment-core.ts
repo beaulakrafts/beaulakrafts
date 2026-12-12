@@ -549,11 +549,19 @@ export async function addTrackingEvent(
   if (inserted.length === 0) {
     const prior = await rows(
       client,
-      `SELECT description FROM shipment_tracking_events
+      `SELECT event_code, description, location, occurred_at
+       FROM shipment_tracking_events
        WHERE shipment_id = $1 AND provider_event_id = $2`,
       [shipment.id, key],
     );
-    if (prior.length === 1 && prior[0].description === input.description) {
+    if (
+      prior.length === 1 &&
+      prior[0].event_code === input.eventCode &&
+      prior[0].description === input.description &&
+      prior[0].location === input.location &&
+      new Date(prior[0].occurred_at as Date | string).getTime() ===
+        input.occurredAt.getTime()
+    ) {
       return { eventId: null, replayed: true };
     }
     conflict("This tracking event request was already used.");
@@ -578,7 +586,7 @@ export async function decidePaymentReview(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
-  if (order.status !== "manual_payment_review") {
+  if (!["manual_payment_review", "refund_pending"].includes(order.status)) {
     conflict("This order is not waiting for a payment review.");
   }
   const found = await rows(
@@ -614,19 +622,80 @@ export async function decidePaymentReview(
     [attemptId, fulfil ? "captured" : "refund_pending"],
   );
   const next = fulfil ? "paid" : "refund_pending";
-  await setOrderStatus(client, orderId, next, fulfil);
+  const orderStatus = (await getOrderRefundStatus(client, orderId)) ?? next;
+  await setOrderStatus(client, orderId, orderStatus, fulfil);
   await recordHistory(
     client,
     orderId,
     order.status,
-    next,
+    orderStatus,
     adminUserId,
     `Payment review: ${fulfil ? "accept payment and fulfil" : "refund"}. ${input.note}`,
   );
-  return { status: next };
+  return { status: orderStatus };
 }
 
 // ------------------------------------------------------------------- refunds
+
+async function getOrderRefundStatus(
+  client: Client,
+  orderId: string,
+): Promise<OrderStatus | null> {
+  const attempts = await rows(
+    client,
+    `SELECT pa.amount::text AS amount, pa.status,
+            (pa.captured_at IS NOT NULL) AS was_captured,
+            COALESCE(SUM(r.amount) FILTER (WHERE r.status = 'processed'), 0)::text
+              AS processed,
+            COALESCE(SUM(r.amount) FILTER (WHERE r.status = 'pending'), 0)::text
+              AS pending
+     FROM payment_attempts AS pa
+     LEFT JOIN refunds AS r ON r.payment_attempt_id = pa.id
+     WHERE pa.order_id = $1
+     GROUP BY pa.id, pa.amount, pa.status, pa.captured_at`,
+    [orderId],
+  );
+  const reviews = await rows(
+    client,
+    `SELECT
+       EXISTS (
+         SELECT 1 FROM manual_payment_reviews
+         WHERE order_id = $1 AND status = 'refund_pending'
+       ) AS refund_pending,
+       EXISTS (
+         SELECT 1 FROM manual_payment_reviews
+         WHERE order_id = $1 AND status = 'pending'
+       ) AS pending`,
+    [orderId],
+  );
+
+  let hasPendingRefund = reviews[0]?.refund_pending === true;
+  let hasPendingReview = reviews[0]?.pending === true;
+  let processedTotal = 0;
+  let capturedAttempts = 0;
+  let allCapturedAttemptsRefunded = true;
+
+  for (const attempt of attempts) {
+    const processed = toCents(attempt.processed as string);
+    const pending = toCents(attempt.pending as string);
+    processedTotal += processed;
+    hasPendingRefund ||= pending > 0 || attempt.status === "refund_pending";
+    hasPendingReview ||= attempt.status === "manual_review";
+
+    if (attempt.was_captured === true) {
+      capturedAttempts += 1;
+      if (processed < toCents(attempt.amount as string)) {
+        allCapturedAttemptsRefunded = false;
+      }
+    }
+  }
+
+  if (hasPendingRefund) return "refund_pending";
+  if (hasPendingReview) return "manual_payment_review";
+  if (capturedAttempts > 0 && allCapturedAttemptsRefunded) return "refunded";
+  if (processedTotal > 0) return "partially_refunded";
+  return null;
+}
 
 async function refundTotals(client: Client, attemptId: string) {
   const found = await rows(
@@ -664,13 +733,15 @@ export async function requestRefund(
 
   const prior = await rows(
     client,
-    `SELECT id, payment_attempt_id, amount::text FROM refunds WHERE idempotency_key = $1`,
+    `SELECT id, payment_attempt_id, amount::text, reason
+     FROM refunds WHERE idempotency_key = $1`,
     [input.idempotencyKey],
   );
   if (prior.length === 1) {
     if (
       prior[0].payment_attempt_id !== input.paymentAttemptId ||
-      toCents(prior[0].amount as string) !== input.amountCents
+      toCents(prior[0].amount as string) !== input.amountCents ||
+      prior[0].reason !== input.reason
     ) {
       conflict("This refund request was already used.");
     }
@@ -695,7 +766,9 @@ export async function requestRefund(
     client,
     `INSERT INTO refunds
        (payment_attempt_id, idempotency_key, amount, reason, requested_by)
-     VALUES ($1, $2, $3::numeric, $4, $5) RETURNING id`,
+     VALUES ($1, $2, $3::numeric, $4, $5)
+     ON CONFLICT (idempotency_key) DO NOTHING
+     RETURNING id`,
     [
       input.paymentAttemptId,
       input.idempotencyKey,
@@ -704,6 +777,24 @@ export async function requestRefund(
       adminUserId,
     ],
   );
+  if (created.length === 0) {
+    const concurrentPrior = await rows(
+      client,
+      `SELECT id, payment_attempt_id, amount::text, reason
+       FROM refunds WHERE idempotency_key = $1`,
+      [input.idempotencyKey],
+    );
+    if (
+      concurrentPrior.length !== 1 ||
+      concurrentPrior[0].payment_attempt_id !== input.paymentAttemptId ||
+      toCents(concurrentPrior[0].amount as string) !== input.amountCents ||
+      concurrentPrior[0].reason !== input.reason
+    ) {
+      conflict("This refund request was already used.");
+    }
+    return { refundId: concurrentPrior[0].id as string, replayed: true };
+  }
+
   await client.query(
     `UPDATE payment_attempts SET status = 'refund_pending', updated_at = now()
      WHERE id = $1`,
@@ -712,14 +803,18 @@ export async function requestRefund(
   const tracked = (REFUND_TRACKED_ORDER_STATUSES as readonly string[]).includes(
     order.status,
   );
-  if (tracked && order.status !== "refund_pending") {
-    await setOrderStatus(client, orderId, "refund_pending");
+  const orderRefundStatus = tracked
+    ? await getOrderRefundStatus(client, orderId)
+    : null;
+  const nextOrderStatus = orderRefundStatus ?? order.status;
+  if (nextOrderStatus !== order.status) {
+    await setOrderStatus(client, orderId, nextOrderStatus);
   }
   await recordHistory(
     client,
     orderId,
     order.status,
-    tracked ? "refund_pending" : order.status,
+    nextOrderStatus,
     adminUserId,
     `Refund of ₹${formatCents(input.amountCents)} requested (not yet issued): ${input.reason}`,
   );
@@ -780,10 +875,6 @@ export async function recordRefundOutcome(
       `UPDATE payment_attempts SET status = $2, updated_at = now() WHERE id = $1`,
       [attemptId, attemptStatus],
     );
-    if ((REFUND_TRACKED_ORDER_STATUSES as readonly string[]).includes(order.status)) {
-      orderStatus = attemptStatus;
-      if (orderStatus !== order.status) await setOrderStatus(client, orderId, orderStatus);
-    }
   }
   if (attemptStatus === "refunded") {
     await client.query(
@@ -792,6 +883,19 @@ export async function recordRefundOutcome(
        WHERE payment_attempt_id = $1 AND status = 'refund_pending'`,
       [attemptId],
     );
+  }
+  const tracked = (REFUND_TRACKED_ORDER_STATUSES as readonly string[]).includes(
+    order.status,
+  );
+  const orderRefundStatus = tracked
+    ? await getOrderRefundStatus(client, orderId)
+    : null;
+  if (
+    orderRefundStatus &&
+    (input.outcome !== "failed" || order.status === "refund_pending")
+  ) {
+    orderStatus = orderRefundStatus;
+    if (orderStatus !== order.status) await setOrderStatus(client, orderId, orderStatus);
   }
   await recordHistory(
     client,
