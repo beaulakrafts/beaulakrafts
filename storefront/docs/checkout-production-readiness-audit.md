@@ -1,5 +1,7 @@
 # Checkout production-readiness and security audit
 
+> **Status update (2026-12-14):** this audit describes commit `8e2210f`. Since then the preview database has all migrations applied, the hard-coded refund lock is lifted, the expiry worker is gated by `CHECKOUT_EXPIRY_ENABLED`, and online checkout is switched on per Netlify context by `CHECKOUT_ORDER_CREATION_ENABLED`, `CHECKOUT_PAYMENT_ENABLED` and `RAZORPAY_WEBHOOK_ENABLED` (deploy previews only). Production remains on WhatsApp ordering until a tested order passes on the preview.
+
 ## Scope and evidence
 
 This report assesses the working tree at commit `8e2210fc766ce93f032e8ec45482a41b0f031b63`, including the existing modified and untracked checkout work. The working tree is not the same as the committed or deployed application. In particular, the current `/checkout` route is an unavailable placeholder; the untracked checkout form is not rendered by that route.
