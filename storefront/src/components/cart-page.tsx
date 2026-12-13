@@ -331,6 +331,7 @@ export function CartPage() {
             <span>
               Shipping and taxes are not calculated until checkout.
             </span>
+            <p><Link className="button button-dark" href="/checkout">Proceed to checkout</Link></p>
           </aside>
         </div>
       )}
