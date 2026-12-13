@@ -360,7 +360,8 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
           <h2>{attempt.status === "pending_shipping" ? "Order received" : "Order status"}</h2>
           <p>Order reference: <strong>{attempt.orderNumber}</strong></p>
           {attempt.accessToken && (
-            <p><a href={`/checkout/order#${attempt.accessToken}`} rel="noreferrer">View your private order link</a>. Save this link to revisit your shipping quote; anyone with it can access the order.</p>
+            <p><a className="button button-dark" href={`/checkout/order#${attempt.accessToken}`} rel="noreferrer">View your order and shipping quote</a></p>
+            <p>Bookmark that page to come back to your shipping quote and payment; anyone with the link can access the order.</p>
           )}
           {attempt.status === "pending_shipping" && attempt.paymentStatus === "awaiting_shipping" ? (
             <>
@@ -372,8 +373,8 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
           )}
           {!attempt.cartCleared && <p>Your cart remains unchanged. Review it before starting another order.</p>}
           {message && <p role="status">{message}</p>}
-          <Link className="button button-dark" href="/shop">Continue shopping</Link>
-          <button type="button" onClick={async () => {
+          <Link className="button checkout-secondary" href="/shop">Continue shopping</Link>
+          <button className="button checkout-secondary" type="button" onClick={async () => {
             try {
               await withCheckoutLock(async () => {
                 const current = readCheckoutAttempt();
