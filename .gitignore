@@ -5,3 +5,6 @@ storefront/node_modules/
 storefront/.env*
 !storefront/.env.example
 storefront/tsconfig.tsbuildinfo
+
+# Local Netlify folder
+.netlify
