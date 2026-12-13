@@ -1,6 +1,7 @@
 import { OrderValidationError, allowedTransitions } from "./order-validation.ts";
 import type { OrderStatus } from "./order-validation.ts";
-import type { StockQueryClient } from "./inventory-validation.ts";
+import { isUuid, type StockQueryClient } from "./inventory-validation.ts";
+import { checkoutTransaction, type CheckoutPool } from "./checkout-transaction.ts";
 import {
   REFUNDABLE_ATTEMPT_STATUSES,
   REFUND_TRACKED_ORDER_STATUSES,
@@ -18,8 +19,6 @@ import {
 type Client = StockQueryClient;
 type Row = Record<string, unknown>;
 
-const DEFAULT_LOCATION = "MAIN";
-
 async function rows(client: Client, sql: string, params: unknown[] = []) {
   return (await client.query(sql, params)).rows;
 }
@@ -31,7 +30,7 @@ function conflict(message: string): never {
 async function lockOrder(client: Client, orderId: string) {
   const found = await rows(
     client,
-    `SELECT id, status, order_number FROM orders WHERE id = $1 FOR UPDATE`,
+    `SELECT id, status, order_number, paid_at FROM orders WHERE id = $1 FOR UPDATE`,
     [orderId],
   );
   if (found.length !== 1) {
@@ -41,7 +40,15 @@ async function lockOrder(client: Client, orderId: string) {
     id: found[0].id as string,
     status: found[0].status as string,
     orderNumber: found[0].order_number as string,
+    paidAt: found[0].paid_at,
   };
+}
+
+async function assertNoProviderRefundEvents(client: Client, orderId: string) {
+  const found = await rows(client,
+    `SELECT 1 FROM provider_refund_events r
+     JOIN payment_attempts p ON p.id = r.payment_attempt_id WHERE p.order_id = $1 LIMIT 1`, [orderId]);
+  if (found.length) conflict("Provider refund activity requires manual reconciliation.");
 }
 
 // Appends an audit row. previous = new records an action that left the
@@ -95,7 +102,7 @@ async function reservationItems(client: Client, reservationId: string) {
     `SELECT order_item_id, location_id, product_id, quantity
      FROM inventory_reservation_items
      WHERE reservation_id = $1
-     ORDER BY product_id, order_item_id`,
+     ORDER BY product_id, location_id, order_item_id`,
     [reservationId],
   );
   return found.map(
@@ -107,6 +114,44 @@ async function reservationItems(client: Client, reservationId: string) {
       quantity: Number(row.quantity),
     }),
   );
+}
+
+export async function validateReservationItems(client: Client, orderId: string, reservationId: string) {
+  const [items, lines] = await Promise.all([
+    rows(client, `SELECT id, product_id, quantity FROM order_items WHERE order_id = $1`, [orderId]),
+    reservationItems(client, reservationId),
+  ]);
+  if (items.length === 0 || lines.length === 0) {
+    conflict("The reservation does not cover the order items.");
+  }
+  const expected = new Map<string, { productId: string; quantity: number; allocated: number }>();
+  for (const item of items) {
+    const quantity = Number(item.quantity);
+    if (typeof item.id !== "string" || typeof item.product_id !== "string" ||
+        !Number.isSafeInteger(quantity) || quantity < 1 || expected.has(item.id)) {
+      conflict("The order contains invalid reservation items.");
+    }
+    expected.set(item.id, { productId: item.product_id, quantity, allocated: 0 });
+  }
+  const allocations = new Set<string>();
+  for (const line of lines) {
+    const item = expected.get(line.orderItemId);
+    const key = `${line.orderItemId}:${line.locationId}`;
+    if (!item || item.productId !== line.productId || typeof line.locationId !== "string" ||
+        !line.locationId || !Number.isSafeInteger(line.quantity) || line.quantity < 1 ||
+        allocations.has(key)) {
+      conflict("The reservation contains invalid allocations.");
+    }
+    allocations.add(key);
+    item.allocated += line.quantity;
+    if (!Number.isSafeInteger(item.allocated) || item.allocated > item.quantity) {
+      conflict("The reservation does not match the ordered quantities.");
+    }
+  }
+  if ([...expected.values()].some((item) => item.allocated !== item.quantity)) {
+    conflict("The reservation does not match the ordered quantities.");
+  }
+  return lines;
 }
 
 async function lockBalance(client: Client, locationId: string, productId: string) {
@@ -128,7 +173,7 @@ export type ReservationState = "none" | "active" | "confirmed" | "released" | "e
 export async function getOrderReservation(client: Client, orderId: string) {
   const found = await rows(
     client,
-    `SELECT id, status FROM inventory_reservations
+    `SELECT id, status, payment_attempt_id, expires_at <= clock_timestamp() AS is_expired FROM inventory_reservations
      WHERE order_id = $1
      ORDER BY (status = 'active') DESC, (status = 'confirmed') DESC,
               created_at DESC, id
@@ -136,16 +181,71 @@ export async function getOrderReservation(client: Client, orderId: string) {
     [orderId],
   );
   if (found.length === 0) return null;
-  return { id: found[0].id as string, status: found[0].status as ReservationState };
+  return {
+    id: found[0].id as string,
+    status: found[0].status as ReservationState,
+    paymentAttemptId: found[0].payment_attempt_id as string | null,
+    isExpired: found[0].is_expired === true,
+  };
 }
 
-// Reserves available stock for every line, or fails without side effects.
-export async function reserveOrderStock(client: Client, orderId: string) {
+// The caller must use a transaction; this function also locks the order.
+export async function reserveOrderStock(
+  client: Client,
+  orderId: string,
+  options?: { paymentAttemptId: string },
+) {
+  await lockOrder(client, orderId);
   const existing = await getOrderReservation(client, orderId);
-  if (existing && (existing.status === "active" || existing.status === "confirmed")) {
+  if (existing && (existing.status === "active" || existing.status === "confirmed") &&
+      options && existing.paymentAttemptId !== options.paymentAttemptId) {
+    conflict("The existing reservation belongs to a different payment attempt.");
+  }
+  if (existing?.status === "active") {
+    if (existing.isExpired) conflict("The stock reservation has expired.");
+    await validateReservationItems(client, orderId, existing.id);
+    const active = await rows(
+      client,
+      `SELECT 1 FROM inventory_reservations
+       WHERE id = $1 AND status = 'active' AND expires_at > clock_timestamp()`,
+      [existing.id],
+    );
+    if (!active.length) conflict("The stock reservation has expired.");
+    return { reservationId: existing.id, created: false };
+  }
+  if (existing?.status === "confirmed") {
     return { reservationId: existing.id, created: false };
   }
 
+  const lines = await availableStockAllocation(client, orderId);
+  const created = await rows(
+    client,
+    options
+      ? `INSERT INTO inventory_reservations (order_id, payment_attempt_id, status, expires_at)
+         VALUES ($1, $2, 'active', now() + interval '15 minutes') RETURNING id`
+      : `INSERT INTO inventory_reservations (order_id, status, expires_at)
+         VALUES ($1, 'active', now() + interval '15 minutes') RETURNING id`,
+    options ? [orderId, options.paymentAttemptId] : [orderId],
+  );
+  const reservationId = created[0].id as string;
+  for (const line of lines) {
+    await client.query(
+      `INSERT INTO inventory_reservation_items
+         (reservation_id, order_id, order_item_id, location_id, product_id, quantity)
+       VALUES ($1, $2, $3, $4, $5, $6)`,
+      [reservationId, orderId, line.orderItemId, line.locationId, line.productId, line.quantity],
+    );
+    await client.query(
+      `UPDATE inventory_balances
+       SET quantity_reserved = quantity_reserved + $3, updated_at = now()
+       WHERE location_id = $1 AND product_id = $2`,
+      [line.locationId, line.productId, line.quantity],
+    );
+  }
+  return { reservationId, created: true };
+}
+
+async function availableStockAllocation(client: Client, orderId: string): Promise<ReservationItem[]> {
   const items = await rows(
     client,
     `SELECT id, product_id, quantity FROM order_items
@@ -155,63 +255,81 @@ export async function reserveOrderStock(client: Client, orderId: string) {
   if (items.length === 0) conflict("The order has no items to reserve.");
   const products = new Set<string>();
   for (const item of items) {
-    const productId = item.product_id as string | null;
-    if (!productId) conflict("An item on this order no longer has a product.");
-    if (products.has(productId!)) {
+    const productId = item.product_id;
+    if (typeof item.id !== "string" || typeof productId !== "string" || !productId ||
+        !Number.isSafeInteger(Number(item.quantity)) || Number(item.quantity) < 1) {
+      conflict("The order contains invalid reservation items.");
+    }
+    if (products.has(productId)) {
       conflict("This order lists the same product twice and cannot be reserved automatically.");
     }
-    products.add(productId!);
+    products.add(productId);
   }
 
-  const location = await rows(
+  const candidates = await rows(
     client,
-    `SELECT id FROM inventory_locations WHERE code = $1 AND is_active`,
-    [DEFAULT_LOCATION],
+    `SELECT b.product_id, b.location_id
+     FROM inventory_balances AS b
+     JOIN inventory_locations AS l ON l.id = b.location_id
+     WHERE b.product_id = ANY($1::uuid[]) AND l.is_active
+     ORDER BY b.product_id, b.location_id`,
+    [[...products]],
   );
-  if (location.length !== 1) conflict("The default stock location is not available.");
-  const locationId = location[0].id as string;
+  const candidateLocationIds = [...new Set(candidates.map((candidate) => candidate.location_id as string))];
+  const lockedLocations = await rows(
+    client,
+    `SELECT public.lock_active_inventory_locations($1::uuid[]) AS id`,
+    [candidateLocationIds],
+  );
+  const activeLocations = new Set(lockedLocations.map((location) => location.id));
+  const availableByProduct = new Map<string, { locationId: string; available: number }[]>();
+  for (const candidate of candidates) {
+    const productId = candidate.product_id as string;
+    const locationId = candidate.location_id as string;
+    if (!activeLocations.has(locationId)) continue;
+    const balances = await rows(
+      client,
+      `SELECT b.quantity_on_hand, b.quantity_reserved
+       FROM inventory_balances AS b
+       JOIN inventory_locations AS l ON l.id = b.location_id
+       WHERE b.product_id = $1 AND b.location_id = $2 AND l.is_active
+       FOR UPDATE OF b`,
+      [productId, locationId],
+    );
+    if (!balances.length) continue;
+    const available = Number(balances[0].quantity_on_hand) - Number(balances[0].quantity_reserved);
+    if (!Number.isSafeInteger(available) || available < 0) {
+      conflict("Stock balances are inconsistent. Review inventory first.");
+    }
+    const locations = availableByProduct.get(productId) ?? [];
+    locations.push({ locationId, available });
+    availableByProduct.set(productId, locations);
+  }
 
   const lines: ReservationItem[] = [];
   for (const item of items) {
-    const quantity = Number(item.quantity);
-    const balance = await lockBalance(client, locationId, item.product_id as string);
-    const available = balance ? balance.onHand - balance.reserved : 0;
-    if (!balance || available < quantity) {
-      conflict(
-        `Not enough stock to reserve: ${available} available, ${quantity} needed.`,
-      );
+    const requested = Number(item.quantity);
+    let remaining = requested;
+    for (const location of availableByProduct.get(item.product_id as string) ?? []) {
+      const quantity = Math.min(remaining, location.available);
+      if (quantity > 0) {
+        lines.push({
+          reservationId: "",
+          orderItemId: item.id as string,
+          locationId: location.locationId,
+          productId: item.product_id as string,
+          quantity,
+        });
+        remaining -= quantity;
+      }
+      if (remaining === 0) break;
     }
-    lines.push({
-      reservationId: "",
-      orderItemId: item.id as string,
-      locationId,
-      productId: item.product_id as string,
-      quantity,
-    });
+    if (remaining !== 0) {
+      conflict(`Not enough stock to reserve: ${requested - remaining} available, ${requested} needed.`);
+    }
   }
 
-  const created = await rows(
-    client,
-    `INSERT INTO inventory_reservations (order_id, status, expires_at)
-     VALUES ($1, 'active', now() + interval '15 minutes') RETURNING id`,
-    [orderId],
-  );
-  const reservationId = created[0].id as string;
-  for (const line of lines) {
-    await client.query(
-      `INSERT INTO inventory_reservation_items
-         (reservation_id, order_id, order_item_id, location_id, product_id, quantity)
-       VALUES ($1, $2, $3, $4, $5, $6)`,
-      [reservationId, orderId, line.orderItemId, locationId, line.productId, line.quantity],
-    );
-    await client.query(
-      `UPDATE inventory_balances
-       SET quantity_reserved = quantity_reserved + $3, updated_at = now()
-       WHERE location_id = $1 AND product_id = $2`,
-      [locationId, line.productId, line.quantity],
-    );
-  }
-  return { reservationId, created: true };
+  return lines;
 }
 
 // Turns an active reservation into a stock deduction. Safe to call again:
@@ -219,14 +337,45 @@ export async function reserveOrderStock(client: Client, orderId: string) {
 export async function deductReservedStock(
   client: Client,
   orderId: string,
-  adminUserId: string,
+  adminUserId: string | null,
+  lateCapture?: { paymentAttemptId: string },
 ) {
   const reservation = await getOrderReservation(client, orderId);
   if (!reservation || reservation.status !== "active") {
     if (reservation?.status === "confirmed") return { deducted: false };
     conflict("There is no active stock reservation for this order.");
   }
-  for (const item of await reservationItems(client, reservation!.id)) {
+  if (lateCapture) {
+    const order = await lockOrder(client, orderId);
+    const verified = await rows(
+      client,
+      `SELECT 1 FROM payment_attempts p JOIN manual_payment_reviews r ON r.payment_attempt_id = p.id
+       WHERE p.id = $1 AND p.order_id = $2 AND p.status = 'manual_review'
+         AND p.captured_at IS NOT NULL AND p.provider_order_id IS NOT NULL
+         AND p.provider_payment_id IS NOT NULL AND r.status = 'pending' FOR UPDATE OF p, r`,
+      [lateCapture.paymentAttemptId, orderId],
+    );
+    if (!adminUserId || order.status !== "manual_payment_review" ||
+        reservation!.paymentAttemptId !== lateCapture.paymentAttemptId || verified.length !== 1) {
+      conflict("The captured payment must be reviewed before reconciling stock.");
+    }
+  } else if (reservation!.isExpired) {
+    conflict("The stock reservation has expired.");
+  }
+  const lines = await validateReservationItems(client, orderId, reservation!.id);
+  if (lateCapture) {
+    const locationIds = [...new Set(lines.map((line) => line.locationId))].sort();
+    const locked = await rows(client, "SELECT public.lock_active_inventory_locations($1::uuid[]) AS id", [locationIds]);
+    if (locked.length !== locationIds.length) conflict("A reserved location is no longer active.");
+  }
+  const priorDeductions = await rows(
+    client,
+    `SELECT 1 FROM inventory_movements
+     WHERE order_id = $1 AND movement_type = 'order_deduction' LIMIT 1`,
+    [orderId],
+  );
+  if (priorDeductions.length) conflict("This order already has stock deductions.");
+  for (const item of lines) {
     const balance = await lockBalance(client, item.locationId, item.productId);
     if (!balance || balance.onHand < item.quantity || balance.reserved < item.quantity) {
       conflict("Reserved stock is no longer available. Review inventory first.");
@@ -245,8 +394,8 @@ export async function deductReservedStock(
         orderId,
         item.orderItemId,
         reservation!.id,
-        `order:${orderId}:deduct:${item.orderItemId}`,
-        "Order moved to processing",
+        `order:${orderId}:deduct:${item.orderItemId}:${item.locationId}`,
+        adminUserId ? "Order moved to processing" : "Verified payment captured",
         adminUserId,
       ],
     );
@@ -258,12 +407,178 @@ export async function deductReservedStock(
       [item.locationId, item.productId, after, item.quantity],
     );
   }
-  await client.query(
+  const confirmed = await rows(
+    client,
     `UPDATE inventory_reservations
-     SET status = 'confirmed', resolved_at = now() WHERE id = $1`,
-    [reservation!.id],
+     SET status = 'confirmed', resolved_at = now()
+     WHERE id = $1 AND status = 'active' AND (expires_at > clock_timestamp() OR $2::boolean)
+     RETURNING id`,
+    [reservation!.id, Boolean(lateCapture)],
   );
+  if (confirmed.length !== 1) conflict("The stock reservation has expired.");
   return { deducted: true };
+}
+
+async function releaseReservationLines(client: Client, reservationId: string) {
+  const lines = await reservationItems(client, reservationId);
+  if (!lines.length) conflict("The reservation has no stock allocations.");
+  for (const item of lines) {
+    const balance = await lockBalance(client, item.locationId, item.productId);
+    if (!balance || balance.reserved < item.quantity) {
+      conflict("Reserved stock is inconsistent. Review inventory first.");
+    }
+    await client.query(
+      `UPDATE inventory_balances
+       SET quantity_reserved = quantity_reserved - $3, updated_at = now()
+       WHERE location_id = $1 AND product_id = $2`,
+      [item.locationId, item.productId, item.quantity],
+    );
+  }
+}
+
+async function validateCompleteDeductions(client: Client, orderId: string) {
+  const found = await rows(
+    client,
+    `SELECT i.id, i.quantity,
+       COALESCE(SUM(-m.quantity_delta) FILTER (WHERE m.movement_type = 'order_deduction'), 0)::bigint AS deducted,
+       COUNT(*) FILTER (WHERE m.movement_type = 'order_deduction' AND m.quantity_delta >= 0)::bigint AS invalid,
+       COUNT(*) FILTER (WHERE m.movement_type = 'return')::bigint AS returns
+     FROM order_items i LEFT JOIN inventory_movements m
+       ON m.order_id = i.order_id AND m.order_item_id = i.id
+     WHERE i.order_id = $1 GROUP BY i.id, i.quantity`,
+    [orderId],
+  );
+  const unlinked = await rows(client,
+    `SELECT 1 FROM inventory_movements WHERE order_id = $1
+     AND movement_type IN ('order_deduction', 'return') AND order_item_id IS NULL LIMIT 1`, [orderId]);
+  if (!found.length || unlinked.length || found.some((row) =>
+    Number(row.deducted) !== Number(row.quantity) || Number(row.invalid) !== 0 || Number(row.returns) !== 0)) {
+    conflict("Stock deductions do not completely match this order.");
+  }
+}
+
+export async function reconcilePaidOrderStock(
+  pool: CheckoutPool, orderId: string, adminUserId: string, consolidated: boolean, parcelVerified: boolean,
+) {
+  if (!isUuid(orderId) || !isUuid(adminUserId)) throw new OrderValidationError("Order not found.", 404);
+  if (!consolidated || !parcelVerified) {
+    throw new OrderValidationError("Confirm physical consolidation and the measured parcel before reconciling stock.", 400);
+  }
+  return checkoutTransaction(pool, async (client) => {
+    const order = await lockOrder(client, orderId);
+    const allAttempts = await rows(client, "SELECT id FROM payment_attempts WHERE order_id = $1 ORDER BY id FOR UPDATE", [orderId]);
+    if (allAttempts.length !== 1) conflict("A unique captured payment attempt is required.");
+    const attempts = await rows(
+      client,
+      `SELECT p.id, p.status, p.captured_at, p.provider_order_id, p.provider_payment_id,
+              r.id AS review_id, r.status AS review_status
+       FROM payment_attempts p JOIN manual_payment_reviews r ON r.payment_attempt_id = p.id
+       WHERE p.order_id = $1 ORDER BY p.id FOR UPDATE OF p, r`, [orderId],
+    );
+    if (attempts.length !== 1) conflict("A unique captured payment review is required.");
+    const attempt = attempts[0];
+    const prior = await rows(client, "SELECT payment_attempt_id FROM paid_stock_reconciliations WHERE order_id = $1", [orderId]);
+    if (prior.length) {
+      if (prior[0].payment_attempt_id !== attempt.id ||
+          !["paid", "processing", "partially_shipped", "shipped", "delivered"].includes(order.status)) {
+        conflict("The reconciled order has changed.");
+      }
+      await validateCompleteDeductions(client, orderId);
+      return { outcome: "reconciled", replayed: true };
+    }
+    if (order.status !== "manual_payment_review" || order.paidAt != null ||
+        attempt.status !== "manual_review" || attempt.captured_at == null ||
+        typeof attempt.provider_order_id !== "string" || typeof attempt.provider_payment_id !== "string" ||
+        attempt.review_status !== "pending") {
+      conflict("The order is not awaiting captured-payment stock reconciliation.");
+    }
+    const refunds = await rows(client,
+      "SELECT 1 FROM refunds WHERE payment_attempt_id = $1 AND status IN ('pending', 'processed') LIMIT 1",
+      [attempt.id]);
+    if (refunds.length) conflict("Refund activity must be reconciled before allocating stock.");
+    const providerRefunds = await rows(client,
+      "SELECT 1 FROM provider_refund_events WHERE payment_attempt_id = $1 LIMIT 1", [attempt.id]);
+    if (providerRefunds.length) conflict("Provider refund activity requires manual reconciliation before allocating stock.");
+    await client.query("SAVEPOINT paid_stock_reconciliation");
+    try {
+      const packing = await rows(client,
+        `SELECT p.status FROM order_packing p
+         JOIN delhivery_pickup_settings s ON s.singleton AND s.is_active
+           AND s.pickup_name = p.pickup_name AND s.pickup_pincode = p.pickup_pincode
+         WHERE p.order_id = $1 AND p.status IN ('ready', 'revalidation_required')
+         FOR UPDATE OF p FOR SHARE OF s`, [orderId]);
+      const parcels = await rows(client,
+        "SELECT id FROM order_parcels WHERE order_id = $1 AND voided_at IS NULL", [orderId]);
+      if (packing.length !== 1 || parcels.length !== 1) {
+        conflict("The pickup or measured parcel requires manual review.");
+      }
+      const reservation = await getOrderReservation(client, orderId);
+      if (reservation?.status === "active") {
+        await deductReservedStock(client, orderId, adminUserId, { paymentAttemptId: attempt.id as string });
+      } else if (reservation?.status === "confirmed") {
+        await validateCompleteDeductions(client, orderId);
+      } else {
+        const previous = await rows(client,
+          `SELECT 1 FROM inventory_movements WHERE order_id = $1
+           AND movement_type IN ('order_deduction', 'return') LIMIT 1`, [orderId]);
+        if (previous.length) conflict("Existing stock movements require manual inventory review.");
+        const allocations = await availableStockAllocation(client, orderId);
+        for (const line of allocations) {
+          const balance = await lockBalance(client, line.locationId, line.productId);
+          if (!balance || balance.onHand - balance.reserved < line.quantity) {
+            conflict("Stock changed during reconciliation.");
+          }
+          const after = balance.onHand - line.quantity;
+          await client.query(
+            `INSERT INTO inventory_movements
+               (location_id, product_id, movement_type, quantity_delta, quantity_after,
+                order_id, order_item_id, idempotency_key, reason, created_by)
+             VALUES ($1, $2, 'order_deduction', $3, $4, $5, $6, $7, $8, $9)`,
+            [line.locationId, line.productId, -line.quantity, after, orderId, line.orderItemId,
+              `order:${orderId}:deduct:${line.orderItemId}:${line.locationId}`,
+              "Captured payment stock reconciliation", adminUserId],
+          );
+          await client.query(
+            `UPDATE inventory_balances SET quantity_on_hand = $3, updated_at = now()
+             WHERE location_id = $1 AND product_id = $2`, [line.locationId, line.productId, after],
+          );
+        }
+      }
+      await validateCompleteDeductions(client, orderId);
+      await client.query(
+        `INSERT INTO paid_stock_reconciliations (order_id, payment_attempt_id, admin_user_id)
+         VALUES ($1, $2, $3)`, [orderId, attempt.id, adminUserId],
+      );
+      if (packing[0].status === "revalidation_required") {
+        await client.query("UPDATE order_packing SET status = 'ready' WHERE order_id = $1", [orderId]);
+      }
+    } catch (error) {
+      await client.query("ROLLBACK TO SAVEPOINT paid_stock_reconciliation");
+      if (!(error instanceof OrderValidationError)) throw error;
+      if (error.message.startsWith("Not enough stock to reserve:")) {
+        await client.query(
+          "UPDATE payment_attempts SET manual_review_reason = $2, updated_at = now() WHERE id = $1",
+          [attempt.id, "Stock unavailable; manual resolution required."],
+        );
+      }
+      await recordHistory(client, orderId, order.status, order.status, adminUserId,
+        `Captured payment stock reconciliation requires manual resolution: ${error.message}`);
+      return { outcome: "manual_resolution", reason: error.message, replayed: false };
+    }
+    await client.query(
+      `UPDATE manual_payment_reviews SET status = 'resolved_fulfilled', reviewed_by = $2,
+       reviewed_at = now(), resolved_at = now(), updated_at = now() WHERE id = $1`,
+      [attempt.review_id, adminUserId],
+    );
+    await client.query(
+      "UPDATE payment_attempts SET status = 'captured', manual_review_reason = NULL, updated_at = now() WHERE id = $1",
+      [attempt.id],
+    );
+    await setOrderStatus(client, orderId, "paid", true);
+    await recordHistory(client, orderId, order.status, "paid", adminUserId,
+      "Verified capture stock reconciled; central pickup and measured parcel confirmed.");
+    return { outcome: "reconciled", replayed: false };
+  });
 }
 
 // Releases a reservation that was never deducted, or returns stock that was
@@ -276,18 +591,66 @@ export async function releaseOrderStock(
 ) {
   const result = { released: false, returned: 0 };
   const reservation = await getOrderReservation(client, orderId);
+  if (reservation?.status === "active" && reservation.paymentAttemptId) {
+    const pending = await rows(
+      client,
+      "SELECT 1 FROM razorpay_order_initiations WHERE payment_attempt_id = $1",
+      [reservation.paymentAttemptId],
+    );
+    if (pending.length) conflict("The payment must be reconciled before releasing its reservation.");
+  }
+  const activeLines = reservation?.status === "active"
+    ? await reservationItems(client, reservation.id) : [];
+  if (reservation?.status === "active" && !activeLines.length) {
+    conflict("The reservation has no stock allocations.");
+  }
+  const deducted = await rows(
+    client,
+    `SELECT d.location_id, d.product_id, d.order_item_id,
+            SUM(-d.quantity_delta)::bigint AS deducted,
+            bool_or(d.quantity_delta >= 0) AS invalid_deduction,
+            (SELECT COALESCE(SUM(r.quantity_delta), 0)::bigint
+             FROM inventory_movements AS r
+             WHERE r.order_id = $1 AND r.order_item_id = d.order_item_id
+               AND r.location_id = d.location_id AND r.product_id = d.product_id
+               AND r.movement_type = 'return') AS returned,
+            (SELECT count(*)::bigint FROM inventory_movements AS r
+             WHERE r.order_id = $1 AND r.order_item_id = d.order_item_id
+               AND r.location_id = d.location_id AND r.product_id = d.product_id
+               AND r.movement_type = 'return' AND r.quantity_delta <= 0) AS invalid_returns
+     FROM inventory_movements AS d
+     WHERE d.order_id = $1 AND d.movement_type = 'order_deduction'
+     GROUP BY d.location_id, d.product_id, d.order_item_id
+     ORDER BY d.product_id, d.location_id, d.order_item_id`,
+    [orderId],
+  );
+  const balances = new Map<string, { productId: string; locationId: string; onHand: number; reserved: number }>();
+  for (const line of activeLines) {
+    const key = `${line.productId}:${line.locationId}`;
+    balances.set(key, { productId: line.productId, locationId: line.locationId, onHand: 0, reserved: 0 });
+  }
+  for (const item of deducted) {
+    const productId = item.product_id as string;
+    const locationId = item.location_id as string;
+    const key = `${productId}:${locationId}`;
+    balances.set(key, { productId, locationId, onHand: 0, reserved: 0 });
+  }
+  for (const [key, entry] of [...balances.entries()].sort(([a], [b]) => a < b ? -1 : a > b ? 1 : 0)) {
+    const balance = await lockBalance(client, entry.locationId, entry.productId);
+    if (!balance) conflict("A stock balance for this order is missing.");
+    balances.set(key, { ...entry, ...balance! });
+  }
   if (reservation?.status === "active") {
-    for (const item of await reservationItems(client, reservation.id)) {
-      const balance = await lockBalance(client, item.locationId, item.productId);
-      if (!balance || balance.reserved < item.quantity) {
-        conflict("Reserved stock is inconsistent. Review inventory first.");
-      }
+    for (const line of activeLines) {
+      const balance = balances.get(`${line.productId}:${line.locationId}`)!;
+      if (balance.reserved < line.quantity) conflict("Reserved stock is inconsistent. Review inventory first.");
       await client.query(
         `UPDATE inventory_balances
          SET quantity_reserved = quantity_reserved - $3, updated_at = now()
          WHERE location_id = $1 AND product_id = $2`,
-        [item.locationId, item.productId, item.quantity],
+        [line.locationId, line.productId, line.quantity],
       );
+      balance.reserved -= line.quantity;
     }
     await client.query(
       `UPDATE inventory_reservations
@@ -296,26 +659,21 @@ export async function releaseOrderStock(
     );
     result.released = true;
   }
-
-  const deducted = await rows(
-    client,
-    `SELECT d.location_id, d.product_id, d.order_item_id, -d.quantity_delta AS quantity
-     FROM inventory_movements AS d
-     WHERE d.order_id = $1 AND d.movement_type = 'order_deduction'
-       AND NOT EXISTS (
-         SELECT 1 FROM inventory_movements AS r
-         WHERE r.order_id = d.order_id AND r.order_item_id = d.order_item_id
-           AND r.movement_type = 'return')
-     ORDER BY d.product_id, d.order_item_id`,
-    [orderId],
-  );
   for (const item of deducted) {
     const locationId = item.location_id as string;
     const productId = item.product_id as string;
-    const quantity = Number(item.quantity);
-    const balance = await lockBalance(client, locationId, productId);
-    if (!balance) conflict("The stock balance for a returned item is missing.");
-    const after = balance!.onHand + quantity;
+    const deductedQuantity = Number(item.deducted);
+    const returnedQuantity = Number(item.returned);
+    if (item.invalid_deduction === true || Number(item.invalid_returns) !== 0 ||
+        !Number.isSafeInteger(deductedQuantity) || deductedQuantity < 1 ||
+        !Number.isSafeInteger(returnedQuantity) || returnedQuantity < 0 ||
+        returnedQuantity > deductedQuantity) {
+      conflict("Stock return movements are inconsistent. Review inventory first.");
+    }
+    const quantity = deductedQuantity - returnedQuantity;
+    if (quantity === 0) continue;
+    const balance = balances.get(`${productId}:${locationId}`)!;
+    const after = balance.onHand + quantity;
     await client.query(
       `INSERT INTO inventory_movements
          (location_id, product_id, movement_type, quantity_delta, quantity_after,
@@ -328,11 +686,12 @@ export async function releaseOrderStock(
         after,
         orderId,
         item.order_item_id,
-        `order:${orderId}:return:${item.order_item_id as string}`,
+        `order:${orderId}:return:${item.order_item_id as string}:${locationId}:${returnedQuantity}`,
         reason.slice(0, 500),
         adminUserId,
       ],
     );
+    balance.onHand = after;
     await client.query(
       `UPDATE inventory_balances SET quantity_on_hand = $3, updated_at = now()
        WHERE location_id = $1 AND product_id = $2`,
@@ -341,6 +700,76 @@ export async function releaseOrderStock(
     result.returned += quantity;
   }
   return result;
+}
+
+// The order lock serializes expiry with all paths using the same lock order.
+export async function expireOrderReservationInTransaction(client: Client, orderId: string, reservationId: string) {
+  const order = await lockOrder(client, orderId);
+  const reservations = await rows(
+    client,
+    `SELECT status, payment_attempt_id, expires_at <= clock_timestamp() AS is_expired
+     FROM inventory_reservations WHERE id = $1 AND order_id = $2 FOR UPDATE`,
+    [reservationId, orderId],
+  );
+  if (reservations.length !== 1) throw new OrderValidationError("The reservation was not found.", 404);
+  const reservation = reservations[0];
+  if (reservation.status !== "active") return { released: false };
+  if (order.paidAt != null || !["pending_shipping", "pending_payment", "payment_failed", "expired_payment"].includes(order.status)) {
+    return { released: false };
+  }
+  if (typeof reservation.payment_attempt_id !== "string") {
+    conflict("The reservation has no payment attempt. Review it before releasing stock.");
+  }
+  const attempts = await rows(
+    client,
+    `SELECT id, status, provider_order_id, provider_payment_id, checkout_signature_verified_at, captured_at
+     FROM payment_attempts WHERE order_id = $1 ORDER BY id FOR UPDATE`,
+    [orderId],
+  );
+  const attempt = attempts.find((row) => row.id === reservation.payment_attempt_id);
+  if (!attempt) conflict("The reservation payment attempt was not found.");
+  const initiation = await rows(
+    client,
+    `SELECT 1 FROM razorpay_order_initiations WHERE payment_attempt_id = $1`,
+    [reservation.payment_attempt_id],
+  );
+  if (initiation.length) conflict("The payment must be reconciled before releasing its reservation.");
+  if (attempts.some((row) =>
+    !["awaiting_shipping", "created", "failed", "expired"].includes(row.status as string) ||
+    (row.id !== reservation.payment_attempt_id &&
+      !["failed", "expired"].includes(row.status as string)) ||
+    row.provider_order_id != null || row.provider_payment_id != null ||
+    row.checkout_signature_verified_at != null || row.captured_at != null)) {
+    conflict("The payment must be reconciled before releasing its reservation.");
+  }
+  const failed = attempt.status === "failed";
+  if (!failed && reservation.is_expired !== true) return { released: false };
+  await releaseReservationLines(client, reservationId);
+  await client.query(
+    `UPDATE inventory_reservations SET status = $2, resolved_at = now() WHERE id = $1`,
+    [reservationId, failed ? "released" : "expired"],
+  );
+  if (attempt.status === "awaiting_shipping" || attempt.status === "created") {
+    await client.query(
+      `UPDATE payment_attempts SET status = 'expired', updated_at = now() WHERE id = $1`,
+      [reservation.payment_attempt_id],
+    );
+  }
+  const nextStatus = failed ? "payment_failed" : "expired_payment";
+  if (order.status === "pending_shipping" || order.status === "pending_payment") {
+    await setOrderStatus(client, orderId, nextStatus);
+    await client.query(
+      `INSERT INTO order_status_history
+         (order_id, previous_status, new_status, transition_source, reason)
+       VALUES ($1, $2, $3, 'reservation_expiry', $4)`,
+      [orderId, order.status, nextStatus, failed ? "Payment failed; reservation released." : "Reservation expired."],
+    );
+  }
+  return { released: true };
+}
+
+export async function expireOrderReservation(pool: CheckoutPool, orderId: string, reservationId: string) {
+  return checkoutTransaction(pool, (client) => expireOrderReservationInTransaction(client, orderId, reservationId));
 }
 
 // ------------------------------------------------------------ order status
@@ -356,6 +785,7 @@ export async function changeOrderStatus(
   },
 ) {
   const order = await lockOrder(client, input.orderId);
+  await assertNoProviderRefundEvents(client, input.orderId);
   if (
     order.status !== input.expectedStatus ||
     !allowedTransitions(order.status).includes(input.status)
@@ -370,11 +800,40 @@ export async function changeOrderStatus(
   );
   const liveShipments = shipments.filter((row) => row.status !== "cancelled");
   if (input.status === "processing") {
-    await reserveOrderStock(client, input.orderId);
-    await deductReservedStock(client, input.orderId, input.adminUserId);
+    const reservation = await getOrderReservation(client, input.orderId);
+    const existing = reservation?.status === "confirmed" ? [] : await rows(client,
+      `SELECT 1 FROM inventory_movements WHERE order_id = $1 AND movement_type = 'order_deduction' LIMIT 1`,
+      [input.orderId]);
+    const reconciled = existing.length ? await rows(client,
+      "SELECT 1 FROM paid_stock_reconciliations WHERE order_id = $1", [input.orderId]) : [];
+    if (reconciled.length) {
+      await validateCompleteDeductions(client, input.orderId);
+    } else {
+      await reserveOrderStock(client, input.orderId);
+      await deductReservedStock(client, input.orderId, input.adminUserId);
+    }
   } else if (input.status === "cancelled") {
     if (liveShipments.length > 0) {
       conflict("Cancel this order's shipments before cancelling the order.");
+    }
+    if (order.status === "pending_shipping") {
+      const attempts = await rows(
+        client,
+        `SELECT status, provider_order_id, provider_payment_id, checkout_signature_verified_at, captured_at
+         FROM payment_attempts WHERE order_id = $1 FOR UPDATE`,
+        [input.orderId],
+      );
+      if (attempts.some((attempt) =>
+        !["awaiting_shipping", "failed", "expired"].includes(attempt.status as string) ||
+        attempt.provider_order_id != null || attempt.provider_payment_id != null ||
+        attempt.checkout_signature_verified_at != null || attempt.captured_at != null)) {
+        conflict("The payment must be reconciled before cancelling this order.");
+      }
+      await client.query(
+        `UPDATE payment_attempts SET status = 'expired', updated_at = now()
+         WHERE order_id = $1 AND status = 'awaiting_shipping'`,
+        [input.orderId],
+      );
     }
     await releaseOrderStock(
       client,
@@ -433,6 +892,7 @@ export async function createShipment(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
+  await assertNoProviderRefundEvents(client, orderId);
   if (!(SHIPMENT_ORDER_STATUSES as readonly string[]).includes(order.status)) {
     conflict("Shipments can only be created once the order is processing.");
   }
@@ -470,6 +930,7 @@ export async function updateShipment(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
+  await assertNoProviderRefundEvents(client, orderId);
   const shipment = await lockShipment(client, orderId, input.shipmentId);
   if (shipment.status !== input.expectedStatus) {
     conflict("The shipment has changed. Refresh the page and try again.");
@@ -591,7 +1052,7 @@ export async function decidePaymentReview(
   }
   const found = await rows(
     client,
-    `SELECT r.status, r.payment_attempt_id, pa.status AS attempt_status
+    `SELECT r.status, r.payment_attempt_id, pa.status AS attempt_status, pa.captured_at, pa.provider_order_id
      FROM manual_payment_reviews AS r
      JOIN payment_attempts AS pa ON pa.id = r.payment_attempt_id
      WHERE r.id = $1 AND r.order_id = $2 FOR UPDATE OF r, pa`,
@@ -607,7 +1068,30 @@ export async function decidePaymentReview(
     conflict("The payment is no longer waiting for review.");
   }
   const attemptId = found[0].payment_attempt_id as string;
+  const providerRefunds = await rows(client,
+    "SELECT 1 FROM provider_refund_events WHERE payment_attempt_id = $1 LIMIT 1", [attemptId]);
+  if (providerRefunds.length) conflict("Provider refund activity requires manual reconciliation.");
   const fulfil = input.decision === "fulfil";
+  if (fulfil) {
+    const reservation = await getOrderReservation(client, orderId);
+    if (found[0].provider_order_id != null) {
+      const guest = await rows(client, "SELECT 1 FROM guest_order_access WHERE order_id = $1", [orderId]);
+      if (guest.length) conflict("The guest reservation must be reconciled using the stock review action.");
+    }
+    if (reservation?.paymentAttemptId === attemptId) {
+      const initiation = await rows(
+        client, "SELECT 1 FROM razorpay_order_initiations WHERE payment_attempt_id = $1", [attemptId],
+      );
+      if (initiation.length && found[0].captured_at == null) {
+        conflict("Verify the provider capture before accepting fulfilment.");
+      }
+      if (reservation.status !== "confirmed" &&
+          (reservation.status !== "active" || reservation.isExpired)) {
+        conflict("The guest reservation must be reconciled before accepting fulfilment.");
+      }
+      await deductReservedStock(client, orderId, adminUserId);
+    }
+  }
 
   await client.query(
     `UPDATE manual_payment_reviews
@@ -721,6 +1205,7 @@ export async function requestRefund(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
+  await assertNoProviderRefundEvents(client, orderId);
   const attempt = await rows(
     client,
     `SELECT status, amount::text FROM payment_attempts
@@ -830,6 +1315,7 @@ export async function recordRefundOutcome(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
+  await assertNoProviderRefundEvents(client, orderId);
   const found = await rows(
     client,
     `SELECT rf.status, rf.amount::text, rf.payment_attempt_id,

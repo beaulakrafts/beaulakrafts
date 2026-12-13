@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminAuthorizationError } from "@/lib/admin-auth";
+import { formatAdminMoney } from "@/lib/admin-money";
 import { getOrderList } from "@/lib/order-catalog";
 import {
   ORDERS_PAGE_SIZE,
@@ -22,23 +23,17 @@ export const metadata: Metadata = {
   },
 };
 
-function formatMoney(amount: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(amount));
-}
-
 export default async function OrdersPage({
   searchParams,
 }: {
   searchParams: Promise<Record<string, string | string[] | undefined>>;
 }) {
-  const filters = parseOrderFilters(await searchParams);
+  const search = await searchParams;
+  const filters = parseOrderFilters(search);
+  const reconciliationOnly = search.reconciliation === "1";
   let data;
   try {
-    data = await getOrderList(filters);
+    data = await getOrderList(filters, reconciliationOnly);
   } catch (error) {
     if (error instanceof AdminAuthorizationError) {
       notFound();
@@ -54,6 +49,7 @@ export default async function OrdersPage({
     if (filters.to) params.set("to", filters.to);
     if (filters.payment) params.set("payment", filters.payment);
     if (filters.fulfilment) params.set("fulfilment", filters.fulfilment);
+    if (reconciliationOnly) params.set("reconciliation", "1");
     params.set("page", String(page));
     return `/admin/orders?${params.toString()}`;
   };
@@ -66,6 +62,7 @@ export default async function OrdersPage({
             <p className="admin-eyebrow">Sales</p>
             <h1>Orders</h1>
             <p>Review orders, payments and fulfilment progress.</p>
+            <Link href="/admin/orders?reconciliation=1">Payment reconciliation queue</Link>
           </div>
         </header>
 
@@ -111,6 +108,10 @@ export default async function OrdersPage({
               </select>
             </div>
             <div className="category-form-actions category-form-wide">
+              <label>
+                <input type="checkbox" name="reconciliation" value="1" defaultChecked={reconciliationOnly} />
+                {" "}Payment reconciliation needed
+              </label>
               <button className="product-button product-button-primary" type="submit">
                 Apply filters
               </button>
@@ -122,6 +123,7 @@ export default async function OrdersPage({
         </section>
 
         <section className="fragrance-list-panel" aria-label="Order list">
+          {reconciliationOnly && <h2>Payment reconciliation queue</h2>}
           {data.orders.length === 0 ? (
             <div className="fragrance-empty">
               <h2>No orders found</h2>
@@ -167,8 +169,10 @@ export default async function OrdersPage({
                         })}
                       </td>
                       <td>{order.itemCount}</td>
-                      <td>{formatMoney(order.totalAmount)}</td>
-                      <td>{PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus}</td>
+                      <td>{formatAdminMoney(order.totalAmount)}</td>
+                      <td>{PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus}
+                        {order.paymentNeedsReconciliation && <><br /><small>{order.reconciliationReason ?? "Reconciliation needed"}</small></>}
+                      </td>
                       <td>
                         <span className="fragrance-status fragrance-status-active">
                           {ORDER_STATUS_LABELS[order.fulfilmentStatus] ?? order.fulfilmentStatus}

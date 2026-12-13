@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHmac, randomUUID } from "node:crypto";
 import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
@@ -24,6 +24,7 @@ import {
   toCents,
 } from "../src/lib/order-fulfilment-validation.ts";
 import { OrderValidationError } from "../src/lib/order-validation.ts";
+import { handleRazorpayWebhook } from "../src/lib/razorpay-request.ts";
 
 const require = createRequire(import.meta.url);
 const db = new PGlite({ extensions: { btree_gist } });
@@ -172,6 +173,9 @@ before(async () => {
   await db.exec("CREATE ROLE beaulakrafts_app");
   for (const name of migrations) await applyMigration(name);
   await applyMigration(grant);
+  await applyMigration("20261212080000_guard_inventory_location_deactivation");
+  await applyMigration("20261212130000_prepare_razorpay_checkout");
+  await applyMigration("20261212200000_record_provider_refund_events");
   adminId = (
     await db.query(
       "INSERT INTO admin_users (email, display_name) VALUES ('o@example.test', 'Owner') RETURNING id",
@@ -569,6 +573,58 @@ const refundInput = (o, amount, key = randomUUID(), reason = "Customer request")
 const outcomeInput = (refundId, outcome, providerRefundId) =>
   parseFulfilmentAction({ action: "refund.outcome", refundId, outcome, providerRefundId, note: "From dashboard" });
 
+test("signed provider refunds are deduplicated and conflicting outcomes remain under review", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 1 }] });
+  const suffix = randomUUID().replaceAll("-", "");
+  const payment = { id: `pay_${suffix}`, order_id: `order_${suffix}`, amount: 10000, currency: "INR", captured: true };
+  const refund = { id: `rfnd_${suffix}`, payment_id: payment.id, amount: 1000, currency: "INR", status: "processed" };
+  await db.query("UPDATE payment_attempts SET provider_order_id = $2, provider_payment_id = $3 WHERE id = $1",
+    [o.attempt, payment.order_id, payment.id]);
+  const send = async (id, type, value) => {
+    const body = JSON.stringify({ event: type, payload: { refund: { entity: value }, payment: { entity: payment } } });
+    const request = new Request("https://store.example.test/webhook", { method: "POST",
+      headers: { "x-razorpay-event-id": id, "x-razorpay-signature": createHmac("sha256", "test-secret").update(body).digest("hex") }, body });
+    await db.exec("SET ROLE beaulakrafts_app");
+    try { return await handleRazorpayWebhook(request, { connect: async () => ({ ...client, release() {} }) }, "test-secret"); }
+    finally { await db.exec("RESET ROLE"); }
+  };
+  const id = `evt_${suffix}`;
+  assert.equal((await send(id, "refund.processed", refund)).status, 200);
+  assert.equal((await send(id, "refund.processed", refund)).status, 200);
+  assert.equal((await send(id, "refund.failed", { ...refund, status: "failed" })).status, 409);
+  assert.equal((await send(`evt_a${suffix}`, "refund.created", { ...refund, status: "pending" })).status, 200);
+  assert.equal((await send(`evt_b${suffix}`, "refund.failed", { ...refund, status: "failed" })).status, 200);
+  const events = (await db.query(
+    `SELECT provider_status, contradicts_history, request_matched, requires_review
+     FROM provider_refund_events WHERE payment_attempt_id = $1`, [o.attempt])).rows;
+  assert.equal(events.length, 3);
+  assert.ok(events.every((event) => !event.request_matched && event.requires_review));
+  assert.equal(events.find((event) => event.provider_status === "failed").contradicts_history, true);
+  assert.equal((await db.query("SELECT status FROM orders WHERE id = $1", [o.id])).rows[0].status, "manual_payment_review");
+  assert.deepEqual(await balance(p), [5, 0]);
+});
+
+test("provider refund history blocks fulfilment and refund decisions pending reconciliation", async () => {
+  const p = await product(5);
+  const o = await reviewOrder(p);
+  const event = (await db.query(
+    `INSERT INTO payment_webhook_events (provider_event_id, event_type, payment_attempt_id)
+     VALUES ($1, 'refund.processed', $2) RETURNING id`, [randomUUID(), o.attempt],
+  )).rows[0].id;
+  await db.query(
+    `INSERT INTO provider_refund_events (webhook_event_id, payment_attempt_id, provider_refund_id,
+       provider_payment_id, amount_paise, currency, provider_status, payment_captured,
+       request_matched, details_match, contradicts_history, requires_review)
+     VALUES ($1, $2, $3, $4, 100, 'INR', 'processed', true, false, true, false, true)`,
+    [event, o.attempt, `rfnd_${randomUUID().replaceAll("-", "")}`, `pay_${randomUUID().replaceAll("-", "")}`],
+  );
+  await assert.rejects(tx((c) => decidePaymentReview(c, o.id,
+    { action: "payment.review", reviewId: o.review, decision: "fulfil", note: "Checked" }, adminId)), (e) => status(e, 409));
+  await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "1.00"), adminId)), (e) => status(e, 409));
+  assert.deepEqual(await balance(p), [5, 0]);
+});
+
 test("refund requests are bounded, idempotent and never claim money moved", async () => {
   const p = await product(5);
   const o = await order({ lines: [{ product: p, qty: 5 }] }); // total 500.00
@@ -619,6 +675,7 @@ test("concurrent cross-order refund key reuse returns one success and one confli
             rows: [{ id: orderId, status: "paid", order_number: "O-1" }],
           };
         }
+        if (sql.includes("FROM provider_refund_events")) return { rows: [] };
         if (sql.includes("FROM payment_attempts") && sql.includes("FOR UPDATE")) {
           return { rows: [{ status: "captured", amount: "200.00" }] };
         }

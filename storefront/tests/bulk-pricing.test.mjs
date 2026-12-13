@@ -8,6 +8,8 @@ import {
   BulkPricingConflictError,
   syncBulkPricingTiers,
 } from "../src/lib/bulk-pricing.ts";
+import { getCheckoutCatalog, lockCheckoutCatalog } from "../src/lib/checkout-catalog.ts";
+import { checkoutUnitPricing } from "../src/lib/checkout-validation.ts";
 
 const require = createRequire(import.meta.url);
 const db = new PGlite({ extensions: { btree_gist } });
@@ -22,6 +24,7 @@ const migrations = [
   "20261205225700_webhooks_history_refunds",
   "20261205225800_shipments_tracking",
   "20261205230100_history_protection",
+  "20261207020000_add_fragrance_active_status",
   "20261210021000_version_bulk_pricing_tiers",
 ];
 let categoryId;
@@ -107,6 +110,31 @@ test("migration can roll back and reapply before any tiers are retired", async (
     [migratedTierId],
   );
   assert.equal(result.rows[0].is_active, true);
+});
+
+test("restricted checkout catalog locks and reads current tier boundaries", async () => {
+  await applyMigration("20261212090000_checkout_catalog_access");
+  await applyMigration("20261212180000_checkout_bulk_pricing");
+  await applyMigration("20261212190000_lock_checkout_catalog");
+  const productId = await createProduct();
+  await db.query("UPDATE products SET publication_status = 'published' WHERE id = $1", [productId]);
+  const tierId = await addTier(productId, 10, 19, "80.00");
+  await db.exec("SET ROLE beaulakrafts_app");
+  await db.exec("BEGIN");
+  try {
+    await lockCheckoutCatalog(db, [productId]);
+    const [product] = await getCheckoutCatalog(db, [productId]);
+    assert.equal(checkoutUnitPricing(product, 9).unitPrice, "100.00");
+    assert.equal(checkoutUnitPricing(product, 10).tier.id, tierId);
+    assert.equal(checkoutUnitPricing(product, 19).unitPrice, "80.00");
+    assert.equal(checkoutUnitPricing(product, 20).unitPrice, "100.00");
+    await db.exec("COMMIT");
+  } catch (error) {
+    await db.exec("ROLLBACK");
+    throw error;
+  } finally {
+    await db.exec("RESET ROLE");
+  }
 });
 
 after(async () => {

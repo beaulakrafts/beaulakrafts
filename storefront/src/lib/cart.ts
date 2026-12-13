@@ -1,3 +1,11 @@
+export type CartCustomisation = {
+  fragrance?: string;
+  colour?: string;
+  personalisedLabels?: string;
+  packaging?: string;
+  customQuantities?: string;
+};
+
 export type CartItem = {
   productId: string;
   quantity: number;
@@ -5,20 +13,29 @@ export type CartItem = {
   slug: string;
   price: string;
   imageUrl: string | null;
+  customisation?: CartCustomisation;
 };
 
 export const CART_STORAGE_KEY = "beaulakrafts-cart";
 const STOCK_VALIDATION_TIMEOUT_MS = 10_000;
 const pendingProducts = new Set<string>();
+const uuidPattern =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+
+export type CartState = {
+  items: CartItem[];
+  integrity: "invalid-entries" | "unreadable" | "unavailable" | null;
+};
 
 function isCartItem(value: unknown): value is CartItem {
   if (!value || typeof value !== "object") return false;
   const item = value as Record<string, unknown>;
   return (
     typeof item.productId === "string" &&
+    uuidPattern.test(item.productId) &&
     typeof item.quantity === "number" &&
     Number.isSafeInteger(item.quantity) &&
-    item.quantity > 0 &&
+    item.quantity > 0 && item.quantity <= 2_147_483_647 &&
     typeof item.name === "string" &&
     typeof item.slug === "string" &&
     typeof item.price === "string" &&
@@ -26,21 +43,48 @@ function isCartItem(value: unknown): value is CartItem {
   );
 }
 
-export function readCart(): CartItem[] {
-  if (typeof window === "undefined") return [];
+export function readCartState(): CartState {
+  if (typeof window === "undefined") return { items: [], integrity: null };
+  let stored: string | null;
   try {
-    const parsed = JSON.parse(window.localStorage.getItem(CART_STORAGE_KEY) ?? "[]");
-    if (!Array.isArray(parsed)) return [];
-    return parsed.filter(isCartItem).slice(0, 100);
+    stored = window.localStorage.getItem(CART_STORAGE_KEY);
   } catch {
-    return [];
+    return { items: [], integrity: "unavailable" };
   }
+  if (stored === null) return { items: [], integrity: null };
+  try {
+    const parsed: unknown = JSON.parse(stored);
+    if (!Array.isArray(parsed)) return { items: [], integrity: "unreadable" };
+    const items = parsed.filter(isCartItem);
+    return { items, integrity: items.length === parsed.length ? null : "invalid-entries" };
+  } catch {
+    return { items: [], integrity: "unreadable" };
+  }
+}
+
+export function readCart(): CartItem[] {
+  return readCartState().items;
 }
 
 export function writeCart(items: CartItem[]) {
   if (typeof window === "undefined") return;
+  if (readCartState().integrity) {
+    throw new Error("Your cart contains invalid data. Review it in your cart before making changes.");
+  }
   window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(items));
   window.dispatchEvent(new Event("beaulakrafts-cart-change"));
+}
+
+export function repairCart(): CartState {
+  const state = readCartState();
+  if (state.integrity === "unavailable") {
+    throw new Error("Cart storage is unavailable. Enable browser storage and try again.");
+  }
+  if (state.integrity) {
+    window.localStorage.setItem(CART_STORAGE_KEY, JSON.stringify(state.items));
+    window.dispatchEvent(new Event("beaulakrafts-cart-change"));
+  }
+  return readCartState();
 }
 
 async function validateQuantity(productId: string, quantity: number) {
@@ -162,11 +206,42 @@ export async function setCartItemQuantity(
     if (!existing || existing.quantity !== previous.quantity) {
       throw new Error("Your cart changed. Please try again.");
     }
+
     const next = current.map((item) =>
       item.productId === productId ? { ...item, quantity } : item,
     );
     writeCart(next);
     return next;
   });
+}
+
+export function setCartItemCustomisation(
+  productId: string,
+  key: keyof CartCustomisation,
+  value: string,
+): CartItem[] {
+  const items = readCart();
+  const item = findCartItem(items, productId);
+  if (!item) throw new Error("This product is no longer in your cart.");
+  const customisation = { ...item.customisation };
+  if (value) customisation[key] = value;
+  else delete customisation[key];
+  const next = items.map((entry) =>
+    entry.productId === productId ? { ...entry, customisation } : entry,
+  );
+  writeCart(next);
+  return next;
+}
+
+export function clearCartItemCustomisation(productId: string): CartItem[] {
+  const items = readCart();
+  if (!findCartItem(items, productId)) {
+    throw new Error("This product is no longer in your cart.");
+  }
+  const next = items.map((item) =>
+    item.productId === productId ? { ...item, customisation: {} } : item,
+  );
+  writeCart(next);
+  return next;
 }
 

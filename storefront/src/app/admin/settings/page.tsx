@@ -5,6 +5,7 @@ import { getSettingsData } from "@/lib/settings-catalog";
 import { STORE_CURRENCY } from "@/lib/settings-validation";
 import { AdminShell } from "../_components/admin-shell";
 import { SettingsForms } from "./settings-forms";
+import { ShippingPickup } from "./shipping-pickup";
 
 export const metadata: Metadata = {
   title: "Settings | BeaulaKrafts Admin",
@@ -54,6 +55,8 @@ export default async function SettingsPage() {
           canManage={data.canManage && !data.tableMissing}
           initial={data.settings}
         />
+
+        <ShippingPickup canManage={data.canManage} />
 
         <section className="settings-card" aria-labelledby="settings-operations-title">
           <header className="settings-card-header">

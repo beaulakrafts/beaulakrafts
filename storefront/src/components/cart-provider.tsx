@@ -11,19 +11,29 @@ import {
 } from "react";
 import {
   addCartItem,
+  clearCartItemCustomisation,
   readCart,
+  readCartState,
+  repairCart,
+  setCartItemCustomisation,
   setCartItemQuantity,
   writeCart,
+  type CartCustomisation,
   type CartItem,
+  type CartState,
 } from "@/lib/cart";
 
 type CartContextValue = {
   items: CartItem[];
   itemCount: number;
   hydrated: boolean;
+  integrity: CartState["integrity"];
+  repair: () => void;
   addItem: (item: Omit<CartItem, "quantity">, quantity: number) => Promise<void>;
   updateQuantity: (productId: string, quantity: number) => Promise<void>;
-  reconcileStock: (products: { id: string; availableQuantity: number }[]) => void;
+  updateCustomisation: (productId: string, key: keyof CartCustomisation, value: string) => void;
+  clearCustomisation: (productId: string) => void;
+  reconcileStock: (products: { id: string; availableQuantity: number; minimumOrderQuantity: number }[]) => void;
   removeItem: (productId: string) => void;
   clearCart: () => void;
 };
@@ -31,13 +41,14 @@ type CartContextValue = {
 const CartContext = createContext<CartContextValue | null>(null);
 
 export function CartProvider({ children }: { children: ReactNode }) {
-  const [items, setItems] = useState<CartItem[]>([]);
+  const [cart, setCart] = useState<CartState>({ items: [], integrity: null });
+  const { items, integrity } = cart;
   const [hydrated, setHydrated] = useState(false);
 
   useEffect(() => {
-    const sync = () => setItems(readCart());
+    const sync = () => setCart(readCartState());
     const hydrate = window.setTimeout(() => {
-      setItems(readCart());
+      sync();
       setHydrated(true);
     }, 0);
     window.addEventListener("storage", sync);
@@ -50,14 +61,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const commit = useCallback((nextItems: CartItem[]) => {
-    setItems(nextItems);
     writeCart(nextItems);
+    setCart(readCartState());
   }, []);
 
   const addItem = useCallback(
     async (item: Omit<CartItem, "quantity">, quantity: number) => {
       await addCartItem(item, quantity);
-      setItems(readCart());
+      setCart(readCartState());
     },
     [],
   );
@@ -65,20 +76,39 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const updateQuantity = useCallback(
     async (productId: string, quantity: number) => {
       await setCartItemQuantity(productId, quantity);
-      setItems(readCart());
+      setCart(readCartState());
     },
     [],
   );
 
+  const updateCustomisation = useCallback(
+    (productId: string, key: keyof CartCustomisation, value: string) => {
+      setCartItemCustomisation(productId, key, value);
+      setCart(readCartState());
+    },
+    [],
+  );
+
+  const clearCustomisation = useCallback((productId: string) => {
+    clearCartItemCustomisation(productId);
+    setCart(readCartState());
+  }, []);
+
+  const repair = useCallback(() => {
+    setCart(repairCart());
+  }, []);
+
   const reconcileStock = useCallback(
-    (products: { id: string; availableQuantity: number }[]) => {
+    (products: { id: string; availableQuantity: number; minimumOrderQuantity: number }[]) => {
+      if (readCartState().integrity) return;
       const availableById = new Map(
-        products.map((product) => [product.id, product.availableQuantity]),
+        products.map((product) => [product.id, product]),
       );
       let changed = false;
       const next = readCart().map((item) => {
-        const available = availableById.get(item.productId);
-        if (available !== undefined && available > 0 && item.quantity > available) {
+        const product = availableById.get(item.productId);
+        const available = product?.availableQuantity;
+        if (product && available !== undefined && available >= product.minimumOrderQuantity && item.quantity > available) {
           changed = true;
           return { ...item, quantity: available };
         }
@@ -105,8 +135,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
       items,
       itemCount: items.reduce((total, item) => total + item.quantity, 0),
       hydrated,
+      integrity,
+      repair,
       addItem,
       updateQuantity,
+      updateCustomisation,
+      clearCustomisation,
       reconcileStock,
       removeItem,
       clearCart,
@@ -114,8 +148,12 @@ export function CartProvider({ children }: { children: ReactNode }) {
     [
       items,
       hydrated,
+      integrity,
+      repair,
       addItem,
       updateQuantity,
+      updateCustomisation,
+      clearCustomisation,
       reconcileStock,
       removeItem,
       clearCart,

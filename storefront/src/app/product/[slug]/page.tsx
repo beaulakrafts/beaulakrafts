@@ -35,6 +35,9 @@ export async function generateMetadata({
   };
 }
 
+// Reads the live catalogue and stock, so render on request rather than at build time.
+export const dynamic = "force-dynamic";
+
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
   const [product, categories] = await Promise.all([
@@ -141,6 +144,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
             <ProductCartControls
               availableQuantity={product.availableQuantity}
+              minimumOrderQuantity={product.minimumOrderQuantity}
               imageUrl={mainImage?.url ?? null}
               name={product.name}
               price={product.price}

@@ -10,6 +10,7 @@ type ProductCartControlsProps = {
   price: string;
   imageUrl: string | null;
   availableQuantity: number;
+  minimumOrderQuantity: number;
 };
 
 export function ProductCartControls({
@@ -19,15 +20,16 @@ export function ProductCartControls({
   price,
   imageUrl,
   availableQuantity,
+  minimumOrderQuantity,
 }: ProductCartControlsProps) {
   const { addItem } = useCart();
-  const [quantity, setQuantity] = useState("1");
+  const [quantity, setQuantity] = useState(String(minimumOrderQuantity));
   const [addedQuantity, setAddedQuantity] = useState<number | null>(null);
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
-  const minimum = 1;
+  const minimum = minimumOrderQuantity;
   const maximum = Math.max(0, availableQuantity);
-  const canAdd = maximum > 0;
+  const canAdd = maximum >= minimum;
   const parsedQuantity = Number(quantity);
   const normalizedQuantity = Number.isFinite(parsedQuantity)
     ? Math.min(maximum, Math.max(minimum, Math.floor(parsedQuantity)))
@@ -107,11 +109,11 @@ export function ProductCartControls({
         </div>
         {canAdd ? (
           <span className="product-cart-limit">
-            {maximum} available
+            Minimum order: {minimum}. {maximum} available.
           </span>
         ) : (
           <span className="product-cart-limit">
-            This product cannot be added at the moment.
+            Minimum order: {minimum}. Only {maximum} available.
           </span>
         )}
       </div>

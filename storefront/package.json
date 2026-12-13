@@ -4,6 +4,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "dev:preview": "node --env-file=.env.preview.local scripts/dev-preview.mjs",
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
@@ -15,11 +16,13 @@
     "test:enquiries": "node --experimental-strip-types --test tests/enquiry-management.test.mjs",
     "test:catalog-stock": "node --experimental-strip-types --test tests/catalog-and-stock.test.mjs",
     "test:order-fulfilment": "node --experimental-strip-types --test tests/order-fulfilment.test.mjs",
+    "test:postgres-checkout": "node --experimental-strip-types --test tests/postgres-checkout-integration.test.mjs",
     "test:remaining-modules": "node --experimental-strip-types --test tests/content-customers-settings.test.mjs",
     "db:migrate:create": "node-pg-migrate create --migrations-dir migrations --template-file-name migrations/templates/migration.js",
     "db:migrate:up": "node --env-file=.env.local node_modules/node-pg-migrate/bin/node-pg-migrate.js up --migrations-dir migrations --database-url-var DATABASE_MIGRATOR_URL --no-verbose"
   },
   "dependencies": {
+    "@netlify/functions": "^7.0.0",
     "next": "16.5.0",
     "next-auth": "^5.0.0-beta.32",
     "pg": "^8.23.1",
@@ -35,9 +38,11 @@
     "@types/pg": "^8.23.1",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "esbuild": "^0.25.0",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
     "node-pg-migrate": "^9.0.1",
+    "playwright-core": "^1.56.0",
     "tailwindcss": "4.3.3",
     "typescript": "^5"
   }

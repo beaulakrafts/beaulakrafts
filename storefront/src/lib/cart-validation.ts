@@ -2,6 +2,7 @@ type AvailableProduct = {
   id: string;
   inStock: boolean;
   availableQuantity: number;
+  minimumOrderQuantity: number;
 };
 
 const uuidPattern =
@@ -46,6 +47,12 @@ export async function validateCartProductRequest(
     if (quantity > product.availableQuantity) {
       return Response.json(
         { error: `Only ${product.availableQuantity} available.` },
+        { status: 409 },
+      );
+    }
+    if (quantity < product.minimumOrderQuantity) {
+      return Response.json(
+        { error: `Minimum order quantity is ${product.minimumOrderQuantity}.` },
         { status: 409 },
       );
     }

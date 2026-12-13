@@ -5,19 +5,13 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart-provider";
 import type { PublicProduct } from "@/lib/public-catalog";
-
-function formatPrice(price: string | number) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(typeof price === "string" ? Number(price) : price);
-}
+import { checkoutLineTotal, checkoutUnitPricing, formatCheckoutMoney } from "@/lib/checkout-validation";
 
 function CartQuantityControl({
   productId,
   name,
   quantity,
+  minimum,
   maximum,
   updateQuantity,
   refreshStock,
@@ -25,6 +19,7 @@ function CartQuantityControl({
   productId: string;
   name: string;
   quantity: number;
+  minimum: number;
   maximum: number;
   updateQuantity: (productId: string, quantity: number) => Promise<void>;
   refreshStock: () => void;
@@ -39,8 +34,8 @@ function CartQuantityControl({
   function normalize(value: string) {
     const parsed = Number(value);
     return Number.isFinite(parsed)
-      ? Math.min(maximum, Math.max(1, Math.floor(parsed)))
-      : 1;
+      ? Math.min(maximum, Math.max(minimum, Math.floor(parsed)))
+      : minimum;
   }
 
   function submit(value: string) {
@@ -97,7 +92,7 @@ function CartQuantityControl({
       <div className="cart-stepper">
         <button
           aria-label={`Decrease ${name} quantity`}
-          disabled={normalize(draft ?? String(quantity)) <= 1}
+          disabled={normalize(draft ?? String(quantity)) <= minimum}
           onClick={() => submit(String(normalize(draft ?? String(quantity)) - 1))}
           type="button"
         >
@@ -106,7 +101,7 @@ function CartQuantityControl({
         <input
           id={`cart-quantity-${productId}`}
           max={maximum}
-          min={1}
+          min={minimum}
           onBlur={(event) => {
             if (draft !== null) submit(event.currentTarget.value);
           }}
@@ -125,14 +120,17 @@ function CartQuantityControl({
         <button
           aria-label={`Increase ${name} quantity`}
           disabled={normalize(draft ?? String(quantity)) >= maximum}
-          onClick={() => submit(String(normalize(draft ?? String(quantity)) + 1))}
+          onClick={() => {
+            const current = Number(draft ?? quantity);
+            submit(String(current < minimum ? minimum : normalize(String(current)) + 1));
+          }}
           type="button"
         >
           +
         </button>
       </div>
       <span className="cart-item-limit">
-        {maximum} available. Press Enter or leave the field to update.
+        Minimum order: {minimum}. {maximum} available. Press Enter or leave the field to update.
       </span>
       {pending ? <span role="status">Checking availability…</span> : null}
       {error ? <p role="alert">{error}</p> : null}
@@ -144,6 +142,8 @@ export function CartPage() {
   const {
     items,
     hydrated,
+    integrity,
+    repair,
     updateQuantity,
     reconcileStock,
     removeItem,
@@ -153,9 +153,10 @@ export function CartPage() {
   const [hasLoadedProducts, setHasLoadedProducts] = useState(false);
   const [loadError, setLoadError] = useState("");
   const [refreshKey, setRefreshKey] = useState(0);
+  const [repairError, setRepairError] = useState("");
 
   useEffect(() => {
-    if (!hydrated) return;
+    if (!hydrated || integrity || items.length > 100) return;
     if (items.length === 0) {
       return;
     }
@@ -180,6 +181,10 @@ export function CartPage() {
         }
         if (!cancelled) {
           const products = result as PublicProduct[];
+          for (const product of products) {
+            const item = items.find((entry) => entry.productId.toLowerCase() === product.id.toLowerCase());
+            if (item) checkoutUnitPricing(product, item.quantity);
+          }
           setCurrentProducts(products);
           setHasLoadedProducts(true);
           setLoadError("");
@@ -202,7 +207,7 @@ export function CartPage() {
     return () => {
       cancelled = true;
     };
-  }, [hydrated, items, reconcileStock, refreshKey]);
+  }, [hydrated, integrity, items, reconcileStock, refreshKey]);
 
   const productsById = useMemo(
     () =>
@@ -223,8 +228,9 @@ export function CartPage() {
         ) {
           return total;
         }
-        return total + Number(product.price) * item.quantity;
-      }, 0),
+        const line = checkoutLineTotal(checkoutUnitPricing(product, item.quantity).unitPrice, item.quantity);
+        return total + BigInt(line.replace(".", ""));
+      }, BigInt(0)),
     [items, productsById],
   );
 
@@ -235,7 +241,39 @@ export function CartPage() {
         <h1 className="serif">Shopping cart</h1>
       </header>
 
-      {!hydrated ||
+      {!hydrated ? (
+        <p className="cart-status" role="status">Loading your cart…</p>
+      ) : integrity ? (
+        <div className="cart-empty" role="alert">
+          <h2>Your cart needs attention</h2>
+          <p>
+            {integrity === "invalid-entries"
+              ? "Some saved cart entries are invalid. Remove those entries to continue; valid products will be kept."
+              : integrity === "unreadable"
+                ? "The saved cart cannot be read. Reset it to continue; its contents cannot be recovered."
+                : "Cart storage is unavailable. Enable browser storage and reload this page."}
+          </p>
+          {integrity !== "unavailable" && (
+            <button type="button" className="button button-dark" onClick={() => {
+              try { repair(); setRepairError(""); }
+              catch { setRepairError("Your cart could not be repaired. Please try again."); }
+            }}>
+              {integrity === "unreadable" ? "Reset unreadable cart" : "Remove invalid entries"}
+            </button>
+          )}
+          {repairError && <p role="alert">{repairError}</p>}
+        </div>
+      ) : items.length > 100 ? (
+        <div className="cart-empty">
+          <h2>Your cart contains more than 100 products</h2>
+          <p>Remove products until 100 or fewer remain.</p>
+          {items.map((item, index) => (
+            <p key={`${item.productId}-${index}`}>{item.name}{" "}
+              <button type="button" onClick={() => removeItem(item.productId)}>Remove</button>
+            </p>
+          ))}
+        </div>
+      ) : (
       (items.length > 0 && !loaded && !loadError) ? (
         <p className="cart-status" role="status">
           Loading your cart…
@@ -261,7 +299,8 @@ export function CartPage() {
             {loadError ? <p role="alert">{loadError} Please try again.</p> : null}
             {items.map((item) => {
               const product = productsById.get(item.productId);
-              const unavailable = !product || !product.inStock;
+              const unavailable = !product || !product.inStock ||
+                product.availableQuantity < product.minimumOrderQuantity;
               const maximum = product
                 ? Math.max(0, product.availableQuantity)
                 : 0;
@@ -295,16 +334,19 @@ export function CartPage() {
                     )}
                     {cannotPurchase ? (
                       <p className="cart-item-unavailable" role="status">
-                        Unavailable — this product is no longer available to purchase.
+                        {product && product.inStock
+                          ? `Only ${product.availableQuantity} available; minimum order is ${product.minimumOrderQuantity}.`
+                          : "Unavailable — this product is no longer available to purchase."}
                       </p>
                     ) : (
                       <p className="cart-item-price">
-                        {formatPrice(product!.price)}
+                        {formatCheckoutMoney(checkoutUnitPricing(product!, item.quantity).unitPrice)}
                       </p>
                     )}
                     {!cannotPurchase ? (
                       <CartQuantityControl
                         maximum={maximum}
+                        minimum={product!.minimumOrderQuantity}
                         name={item.name}
                         productId={item.productId}
                         quantity={item.quantity}
@@ -327,14 +369,14 @@ export function CartPage() {
 
           <aside className="cart-summary">
             <h2>Subtotal</h2>
-            <p>{formatPrice(subtotal)}</p>
+            <p>{formatCheckoutMoney(`${subtotal / BigInt(100)}.${String(subtotal % BigInt(100)).padStart(2, "0")}`)}</p>
             <span>
-              Shipping and taxes are not calculated until checkout.
+              Shipping is calculated after address verification.
             </span>
             <p><Link className="button button-dark" href="/checkout">Proceed to checkout</Link></p>
           </aside>
         </div>
-      )}
+      ))}
     </main>
   );
 }

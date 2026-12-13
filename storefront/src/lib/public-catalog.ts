@@ -1,6 +1,7 @@
 import "server-only";
 
 import { db } from "@/lib/db";
+import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
 
 export type PublicProductImage = {
@@ -15,6 +16,13 @@ export type PublicCategory = {
   slug: string;
 };
 
+export type CheckoutPriceTier = {
+  id: string;
+  minimumQuantity: number;
+  maximumQuantity: number | null;
+  unitPrice: string;
+};
+
 export type PublicProduct = {
   id: string;
   name: string;
@@ -22,9 +30,11 @@ export type PublicProduct = {
   description: string;
   category: PublicCategory;
   price: string;
+  bulkPricingTiers?: CheckoutPriceTier[];
   unit: string;
   weight: string;
   weightUnit: "" | "g" | "kg";
+  minimumOrderQuantity: number;
   availableQuantity: number;
   inStock: boolean;
   fragrances: string[];
@@ -50,6 +60,7 @@ type ProductRow = {
   unit: string;
   product_weight: string | null;
   product_weight_unit: "" | "g" | "kg" | null;
+  minimum_order_quantity: number;
   available_quantity: string;
 };
 
@@ -164,6 +175,7 @@ async function mapPublicProducts(
       unit: row.unit,
       weight: row.product_weight ?? "",
       weightUnit: row.product_weight_unit ?? "",
+      minimumOrderQuantity: row.minimum_order_quantity,
       availableQuantity,
       inStock: availableQuantity > 0,
       fragrances: fragrancesByProduct.get(row.id) ?? [],
@@ -193,7 +205,7 @@ export async function getPublicProducts(): Promise<PublicProduct[]> {
   const result = await db.query<ProductRow>(
     `SELECT p.id, p.name, p.seo_slug, p.description,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
-            p.product_price::text, p.unit,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
@@ -227,7 +239,7 @@ export async function getPublicCategoryProducts(
   const result = await db.query<ProductRow>(
     `SELECT p.id, p.name, p.seo_slug, p.description,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
-            p.product_price::text, p.unit,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
@@ -249,7 +261,7 @@ export async function getPublicProductBySlug(
   const result = await db.query<ProductRow>(
     `SELECT p.id, p.name, p.seo_slug, p.description,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
-            p.product_price::text, p.unit,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
@@ -266,22 +278,22 @@ export async function getPublicProductBySlug(
 export async function getPublicCartProducts(
   ids: string[],
 ): Promise<PublicProduct[]> {
-  if (!ids.length) return [];
-  const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description,
-            c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
-            p.product_price::text, p.unit,
-            p.product_weight::text, p.product_weight_unit,
-            COALESCE(pa.available_quantity, 0)::text AS available_quantity
-     FROM products AS p
-     JOIN categories AS c ON c.id = p.category_id
-     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
-     WHERE p.id = ANY($1::uuid[])
-       AND p.publication_status = 'published'
-       AND p.sales_status = 'available'
-       AND c.is_active
-     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
-    [ids],
-  );
-  return mapPublicProducts(result.rows);
+  const products = await getCheckoutCatalog(db, ids);
+  return products.map((product) => ({
+    id: product.id, name: product.name, slug: product.slug, description: product.description,
+    category: product.category, price: product.price, unit: product.unit,
+    bulkPricingTiers: product.bulkPricingTiers,
+    weight: product.weight, weightUnit: product.weightUnit,
+    minimumOrderQuantity: product.minimumOrderQuantity, availableQuantity: product.availableQuantity,
+    inStock: product.inStock, fragrances: product.fragrances, customisations: product.customisations,
+    images: product.images.map((image) => {
+      let url: string | null = null;
+      try {
+        url = getProductImageUrl(image.objectKey);
+      } catch {
+        url = null;
+      }
+      return { id: image.id, name: image.name, url };
+    }),
+  }));
 }

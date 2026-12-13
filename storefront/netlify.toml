@@ -2,5 +2,11 @@
   command = "npm run build"
   publish = ".next"
 
+[functions."checkout-expiry"]
+  schedule = "* * * * *"
+
+[functions."payment-reconciliation"]
+  schedule = "* * * * *"
+
 [[context.deploy-preview.plugins]]
   package = "@netlify/plugin-nextjs"

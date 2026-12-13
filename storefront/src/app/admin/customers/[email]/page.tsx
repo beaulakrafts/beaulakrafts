@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminAuthorizationError } from "@/lib/admin-auth";
+import { formatAdminMoney } from "@/lib/admin-money";
 import { getCustomerDetail } from "@/lib/customer-catalog";
 import { ORDER_STATUS_LABELS } from "@/lib/order-validation";
 import { AdminShell } from "../../_components/admin-shell";
@@ -13,14 +14,6 @@ export const metadata: Metadata = {
     follow: false,
   },
 };
-
-function formatMoney(amount: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(amount));
-}
 
 export default async function CustomerDetailPage({
   params,
@@ -53,7 +46,7 @@ export default async function CustomerDetailPage({
             <h1>{customer.name}</h1>
             <p>
               {customer.email} · {customer.phone} · {customer.totalOrders} orders ·{" "}
-              {formatMoney(customer.totalSpend)} spent
+              {formatAdminMoney(customer.totalSpend)} spent
             </p>
           </div>
         </header>
@@ -96,7 +89,7 @@ export default async function CustomerDetailPage({
                       })}
                     </td>
                     <td>{ORDER_STATUS_LABELS[order.status] ?? order.status}</td>
-                    <td>{formatMoney(order.total)}</td>
+                    <td>{formatAdminMoney(order.total)}</td>
                   </tr>
                 ))}
               </tbody>

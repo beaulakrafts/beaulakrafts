@@ -22,6 +22,9 @@ function formatPrice(price: string) {
   }).format(Number(price));
 }
 
+// Reads the live catalogue and stock, so render on request rather than at build time.
+export const dynamic = "force-dynamic";
+
 export default async function ShopPage() {
   const [products, categories] = await Promise.all([
     getPublicProducts(),

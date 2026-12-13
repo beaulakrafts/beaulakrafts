@@ -3,7 +3,11 @@ import { afterEach, test } from "node:test";
 import { validateCartProductRequest } from "../src/lib/cart-validation.ts";
 import {
   addCartItem,
+  clearCartItemCustomisation,
   readCart,
+  readCartState,
+  repairCart,
+  setCartItemCustomisation,
   setCartItemQuantity,
 } from "../src/lib/cart.ts";
 
@@ -19,7 +23,7 @@ const originalWindow = globalThis.window;
 const originalFetch = globalThis.fetch;
 let stored;
 
-function installCart(availableQuantity) {
+function installCart(availableQuantity, minimumOrderQuantity = 1) {
   stored = null;
   globalThis.window = {
     localStorage: {
@@ -36,7 +40,7 @@ function installCart(availableQuantity) {
         id: productId,
         inStock: stock > 0,
         availableQuantity: stock,
-        minimumOrderQuantity: 10,
+        minimumOrderQuantity,
       }],
     );
   return (value) => { stock = value; };
@@ -56,26 +60,71 @@ afterEach(() => {
   globalThis.fetch = originalFetch;
 });
 
-test("server allows quantities from one through stock regardless of product minimum", async () => {
+test("server enforces minimum order quantity and available stock", async () => {
   const getProducts = async () => [{
     id: productId,
     inStock: true,
-    availableQuantity: 3,
-    minimumOrderQuantity: 10,
+    availableQuantity: 12,
+    minimumOrderQuantity: 3,
   }];
-  for (const quantity of [1, 3]) {
+  for (const quantity of [3, 12]) {
     const response = await validateCartProductRequest(
       request({ productId, quantity }),
       getProducts,
     );
     assert.equal(response.status, 200);
   }
-  const response = await validateCartProductRequest(
-    request({ productId, quantity: 4 }),
+  let response = await validateCartProductRequest(
+    request({ productId, quantity: 2 }),
     getProducts,
   );
   assert.equal(response.status, 409);
-  assert.deepEqual(await response.json(), { error: "Only 3 available." });
+  assert.match((await response.json()).error, /minimum order quantity is 3/i);
+  response = await validateCartProductRequest(request({ productId, quantity: 13 }), getProducts);
+  assert.equal(response.status, 409);
+  assert.deepEqual(await response.json(), { error: "Only 12 available." });
+});
+
+test("cart additions and reductions below the current minimum are rejected", async () => {
+  installCart(10, 3);
+  await assert.rejects(addCartItem(product, 2), /minimum order quantity is 3/i);
+  await addCartItem(product, 3);
+  await assert.rejects(setCartItemQuantity(productId, 2), /minimum order quantity is 3/i);
+  assert.equal(readCart()[0].quantity, 3);
+});
+
+test("corrupt entries block writes until explicitly removed, preserving valid entries", async () => {
+  installCart(10);
+  const valid = { ...product, quantity: 2, customisation: { fragrance: "Rose" } };
+  stored = JSON.stringify([valid, { ...product, quantity: -1 }, null]);
+  assert.equal(readCartState().integrity, "invalid-entries");
+  assert.deepEqual(readCartState().items, [valid]);
+  await assert.rejects(setCartItemQuantity(productId, 3), /invalid data/i);
+  assert.deepEqual(JSON.parse(stored), [valid, { ...product, quantity: -1 }, null]);
+  assert.equal(repairCart().integrity, null);
+  assert.deepEqual(JSON.parse(stored), [valid]);
+  await setCartItemQuantity(productId, 3);
+  assert.equal(readCart()[0].quantity, 3);
+});
+
+test("unreadable and unavailable cart storage are surfaced without silent reset", () => {
+  installCart(10);
+  stored = "{invalid";
+  assert.equal(readCartState().integrity, "unreadable");
+  assert.equal(stored, "{invalid");
+  assert.equal(repairCart().integrity, null);
+  assert.equal(stored, "[]");
+  globalThis.window.localStorage.getItem = () => { throw new Error("blocked"); };
+  assert.equal(readCartState().integrity, "unavailable");
+  assert.throws(() => repairCart(), /storage is unavailable/i);
+});
+
+test("a cart exceeding 100 valid entries is not silently truncated", () => {
+  installCart(10);
+  const items = Array.from({ length: 101 }, () => ({ ...product, quantity: 1 }));
+  stored = JSON.stringify(items);
+  assert.equal(readCartState().items.length, 101);
+  assert.equal(readCartState().integrity, null);
 });
 
 test("server rejects zero stock, missing products and invalid quantities", async () => {
@@ -123,6 +172,37 @@ test("repeated additions are validated against the combined cart quantity", asyn
   await addCartItem(product, 1);
   await assert.rejects(addCartItem(product, 1), /Only 3 available/);
   assert.equal(readCart()[0].quantity, 3);
+});
+
+test("customisation survives quantity changes, repeated additions and reloads", async () => {
+  installCart(10);
+  await addCartItem(product, 2);
+  setCartItemCustomisation(productId, "fragrance", "Rose");
+  setCartItemCustomisation(productId, "colour", "Blue");
+  await setCartItemQuantity(productId, 3);
+  await addCartItem(product, 1);
+  assert.deepEqual(readCart()[0].customisation, { fragrance: "Rose", colour: "Blue" });
+  setCartItemCustomisation(productId, "fragrance", "");
+  assert.deepEqual(readCart()[0].customisation, { colour: "Blue" });
+  clearCartItemCustomisation(productId);
+  assert.deepEqual(readCart()[0].customisation, {});
+});
+
+test("customisation changes during quantity validation are preserved", async () => {
+  installCart(10);
+  await addCartItem(product, 2);
+  const validate = globalThis.fetch;
+  let finish;
+  globalThis.fetch = async (...args) => {
+    await new Promise((resolve) => { finish = resolve; });
+    return validate(...args);
+  };
+  const pending = setCartItemQuantity(productId, 3);
+  setCartItemCustomisation(productId, "fragrance", "Rose");
+  finish();
+  await pending;
+  assert.equal(readCart()[0].quantity, 3);
+  assert.equal(readCart()[0].customisation.fragrance, "Rose");
 });
 
 test("stock changes are revalidated before cart additions and updates", async () => {

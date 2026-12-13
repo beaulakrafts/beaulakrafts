@@ -10,6 +10,9 @@ export const metadata: Metadata = {
   description: "Review your BeaulaKrafts shopping cart.",
 };
 
+// Reads the live catalogue and stock, so render on request rather than at build time.
+export const dynamic = "force-dynamic";
+
 export default async function CartRoutePage() {
   const categories = await getPublicCategories();
   return (

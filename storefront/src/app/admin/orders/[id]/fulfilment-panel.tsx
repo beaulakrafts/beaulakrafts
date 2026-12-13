@@ -2,7 +2,10 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
+import { formatAdminMoney } from "@/lib/admin-money";
 import type { OrderDetail } from "@/lib/order-catalog";
+import { PackingPanel } from "./packing-panel";
+import { PaymentReconciliation } from "./payment-reconciliation";
 
 const SHIPMENT_LABELS: Record<string, string> = {
   pending: "Pending",
@@ -17,13 +20,6 @@ const SHIPMENT_LABELS: Record<string, string> = {
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
-}
-
-function formatMoney(amount: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-  }).format(Number(amount));
 }
 
 function useAction(orderId: string) {
@@ -79,6 +75,14 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
 
   return (
     <>
+      {capabilities.canManageShipments && <PackingPanel orderId={order.id} orderStatus={order.status} />}
+      {capabilities.canReviewPayments && order.payments.some((payment) =>
+        payment.hasRazorpayInitiation || (payment.status === "manual_review" && payment.capturedAt)) &&
+        <PaymentReconciliation orderId={order.id} canReconcileStock={capabilities.canReconcileStock &&
+          order.status === "manual_payment_review" &&
+          order.payments.some((payment) => payment.status === "manual_review" && payment.capturedAt !== null)}
+          canCheckProvider={order.payments.some((payment) => payment.hasRazorpayInitiation)}
+          escalated={order.payments.some((payment) => payment.reconciliationEscalated)} />}
       <section className="fragrance-list-panel" aria-label="Inventory">
         <h2>Inventory</h2>
         <p>
@@ -282,7 +286,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
         {order.refunds.map((refund) => (
           <div key={refund.id}>
             <p>
-              {formatMoney(refund.amount)} · {refund.status}
+              {formatAdminMoney(refund.amount)} · {refund.status}
               {refund.providerRefundId ? ` · ${refund.providerRefundId}` : ""} ·{" "}
               {formatDate(refund.createdAt)}
               {refund.reason ? ` · ${refund.reason}` : ""}
@@ -351,7 +355,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
               >
                 <div className="category-form-field">
                   <label htmlFor={`rq-amt-${payment.id}`}>
-                    Refund amount (payment {formatMoney(payment.amount)})
+                    Refund amount (payment {formatAdminMoney(payment.amount)})
                   </label>
                   <input id={`rq-amt-${payment.id}`} inputMode="decimal" name="amount" required />
                 </div>

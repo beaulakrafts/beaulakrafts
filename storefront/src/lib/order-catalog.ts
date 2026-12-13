@@ -25,6 +25,7 @@ import {
   type FulfilmentAction,
 } from "@/lib/order-fulfilment-validation";
 import { isUuid } from "@/lib/inventory-validation";
+import { PAYMENT_RECONCILIATION_ESCALATED_SQL } from "@/lib/payment-reconciliation";
 import {
   ORDERS_PAGE_SIZE,
   OrderValidationError,
@@ -43,9 +44,11 @@ export type OrderListItem = {
   customerEmail: string;
   placedAt: string;
   itemCount: number;
-  totalAmount: string;
+  totalAmount: string | null;
   paymentStatus: string;
   fulfilmentStatus: string;
+  paymentNeedsReconciliation: boolean;
+  reconciliationReason: string | null;
 };
 
 export type OrderDetail = {
@@ -60,8 +63,8 @@ export type OrderDetail = {
   paidAt: string | null;
   cancelledAt: string | null;
   itemsSubtotal: string;
-  shippingAmount: string;
-  totalAmount: string;
+  shippingAmount: string | null;
+  totalAmount: string | null;
   paymentStatus: string;
   addresses: {
     type: string;
@@ -81,9 +84,11 @@ export type OrderDetail = {
   payments: {
     id: string;
     status: string;
-    amount: string;
+    amount: string | null;
     capturedAt: string | null;
     failureDescription: string | null;
+    hasRazorpayInitiation: boolean;
+    reconciliationEscalated: boolean;
     createdAt: string;
   }[];
   shipments: {
@@ -124,6 +129,7 @@ export type OrderDetail = {
     canManageShipments: boolean;
     canReviewPayments: boolean;
     canRequestRefunds: boolean;
+    canReconcileStock: boolean;
   };
   history: {
     id: string;
@@ -143,12 +149,33 @@ const LATEST_PAYMENT = `
     ORDER BY pa.created_at DESC, pa.id DESC LIMIT 1
   ) AS lp ON true`;
 
-export async function getOrderList(filters: OrderFilters) {
+const NEEDS_RECONCILIATION = `(EXISTS (
+  SELECT 1 FROM payment_attempts p
+  JOIN razorpay_order_initiations i ON i.payment_attempt_id = p.id
+  WHERE p.order_id = o.id AND p.captured_at IS NULL
+) OR EXISTS (
+  SELECT 1 FROM payment_attempts p
+  WHERE p.order_id = o.id AND p.captured_at IS NOT NULL AND p.status = 'manual_review'
+) OR EXISTS (
+  SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND ${PAYMENT_RECONCILIATION_ESCALATED_SQL}
+))`;
+const RECONCILIATION_REASON = `CASE
+  WHEN EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND p.status = 'manual_review'
+               AND p.manual_review_reason = 'Stock unavailable; manual resolution required.') THEN 'Stock unavailable'
+  WHEN EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND p.status = 'manual_review'
+               AND p.captured_at IS NOT NULL) THEN 'Captured payment - stock review'
+  WHEN EXISTS (SELECT 1 FROM payment_attempts p WHERE p.order_id = o.id AND ${PAYMENT_RECONCILIATION_ESCALATED_SQL})
+    THEN 'Automatic checks require manual review'
+  WHEN ${NEEDS_RECONCILIATION} THEN 'Uncertain provider payment'
+  ELSE NULL END`;
+
+export async function getOrderList(filters: OrderFilters, reconciliationOnly = false) {
   await requireAdmin();
   await requirePermission("orders.view");
 
   const where: string[] = ["o.archived_at IS NULL"];
   const values: unknown[] = [];
+  if (reconciliationOnly) where.push(NEEDS_RECONCILIATION);
   const add = (value: unknown) => {
     values.push(value);
     return `$${values.length}`;
@@ -193,15 +220,18 @@ export async function getOrderList(filters: OrderFilters) {
     contact_email: string;
     placed_at: Date;
     item_count: string;
-    total_amount: string;
+    total_amount: string | null;
     payment_status: string;
     status: string;
+    payment_needs_reconciliation: boolean;
+    reconciliation_reason: string | null;
   }>(
     `SELECT o.id, o.order_number, o.contact_name, o.contact_email, o.placed_at,
             COALESCE((SELECT SUM(oi.quantity) FROM order_items AS oi
                       WHERE oi.order_id = o.id), 0)::text AS item_count,
             o.total_amount::text, COALESCE(lp.status, 'none') AS payment_status,
-            o.status
+            o.status, ${NEEDS_RECONCILIATION} AS payment_needs_reconciliation,
+            ${RECONCILIATION_REASON} AS reconciliation_reason
      FROM orders AS o ${LATEST_PAYMENT}
      WHERE ${whereSql}
      ORDER BY o.placed_at DESC, o.id
@@ -222,6 +252,8 @@ export async function getOrderList(filters: OrderFilters) {
         totalAmount: row.total_amount,
         paymentStatus: row.payment_status,
         fulfilmentStatus: row.status,
+        paymentNeedsReconciliation: row.payment_needs_reconciliation,
+        reconciliationReason: row.reconciliation_reason,
       }),
     ),
   };
@@ -243,8 +275,8 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     paid_at: Date | null;
     cancelled_at: Date | null;
     items_subtotal: string;
-    shipping_amount: string;
-    total_amount: string;
+    shipping_amount: string | null;
+    total_amount: string | null;
   }>(
     `SELECT id, order_number, status, contact_name, contact_email,
             contact_phone_e164, placed_at, paid_at, cancelled_at,
@@ -289,14 +321,18 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     db.query<{
       id: string;
       status: string;
-      amount: string;
+      amount: string | null;
       captured_at: Date | null;
       failure_description: string | null;
+      has_razorpay_initiation: boolean;
+      reconciliation_escalated: boolean;
       created_at: Date;
     }>(
-      `SELECT id, status, amount::text, captured_at, failure_description, created_at
-       FROM payment_attempts WHERE order_id = $1
-       ORDER BY created_at DESC, id`,
+      `SELECT p.id, p.status, p.amount::text, p.captured_at, p.failure_description, p.created_at,
+              EXISTS (SELECT 1 FROM razorpay_order_initiations i WHERE i.payment_attempt_id = p.id) AS has_razorpay_initiation,
+              ${PAYMENT_RECONCILIATION_ESCALATED_SQL} AS reconciliation_escalated
+       FROM payment_attempts p WHERE p.order_id = $1
+       ORDER BY p.created_at DESC, p.id`,
       [id],
     ),
     db.query<{
@@ -332,7 +368,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     ),
   ]);
 
-  const [events, reviews, refunds, reservation, deductions, canManageShipments, canReviewPayments, canRequestRefunds] =
+  const [events, reviews, refunds, reservation, deductions, canManageShipments, canReviewPayments, canRequestRefunds, canAdjustInventory, canUpdateOrders] =
     await Promise.all([
       db.query<{
         id: string;
@@ -385,6 +421,8 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       hasPermission("shipments.manage"),
       hasPermission("payments.review"),
       hasPermission("refunds.request"),
+      hasPermission("inventory.adjust"),
+      hasPermission("orders.update"),
     ]);
 
   return {
@@ -428,6 +466,8 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       amount: p.amount,
       capturedAt: p.captured_at?.toISOString() ?? null,
       failureDescription: p.failure_description,
+      hasRazorpayInitiation: p.has_razorpay_initiation,
+      reconciliationEscalated: p.reconciliation_escalated,
       createdAt: p.created_at.toISOString(),
     })),
     shipments: shipments.rows.map((s) => ({
@@ -469,7 +509,8 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       reservationStatus: reservation?.status ?? "none",
       deducted: Number(deductions.rows[0].n) > 0,
     },
-    capabilities: { canManageShipments, canReviewPayments, canRequestRefunds },
+    capabilities: { canManageShipments, canReviewPayments, canRequestRefunds,
+      canReconcileStock: canReviewPayments && canAdjustInventory && canUpdateOrders },
     history: history.rows.map((h) => ({
       id: h.id,
       previousStatus: h.previous_status,

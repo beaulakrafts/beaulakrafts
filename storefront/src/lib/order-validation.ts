@@ -1,4 +1,5 @@
 export const ORDER_STATUSES = [
+  "pending_shipping",
   "pending_payment",
   "payment_failed",
   "expired_payment",
@@ -17,6 +18,7 @@ export type OrderStatus = (typeof ORDER_STATUSES)[number];
 
 export const PAYMENT_STATUSES = [
   "none",
+  "awaiting_shipping",
   "created",
   "authorized",
   "captured",
@@ -30,6 +32,7 @@ export const PAYMENT_STATUSES = [
 export type PaymentFilter = (typeof PAYMENT_STATUSES)[number];
 
 export const ORDER_STATUS_LABELS: Record<string, string> = {
+  pending_shipping: "Pending shipping quote",
   pending_payment: "Pending payment",
   payment_failed: "Payment failed",
   expired_payment: "Payment expired",
@@ -47,6 +50,7 @@ export const ORDER_STATUS_LABELS: Record<string, string> = {
 
 export const PAYMENT_STATUS_LABELS: Record<string, string> = {
   none: "No payment attempt",
+  awaiting_shipping: "Awaiting shipping quote",
   created: "Created",
   authorized: "Authorised",
   captured: "Captured",
@@ -62,6 +66,7 @@ export const PAYMENT_STATUS_LABELS: Record<string, string> = {
 // Payment review and refund states are changed only through their own audited
 // workflows, never by choosing a status here.
 const TRANSITIONS: Record<string, readonly OrderStatus[]> = {
+  pending_shipping: ["cancelled"],
   paid: ["processing", "cancelled"],
   processing: ["partially_shipped", "shipped", "cancelled"],
   partially_shipped: ["shipped"],

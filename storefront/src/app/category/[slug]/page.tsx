@@ -33,6 +33,9 @@ export async function generateMetadata({
   };
 }
 
+// Reads the live catalogue and stock, so render on request rather than at build time.
+export const dynamic = "force-dynamic";
+
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
   const [data, categories] = await Promise.all([

@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { AdminAuthorizationError } from "@/lib/admin-auth";
+import { formatAdminMoney } from "@/lib/admin-money";
 import { getOrderDetail } from "@/lib/order-catalog";
 import {
   ORDER_STATUS_LABELS,
@@ -18,14 +19,6 @@ export const metadata: Metadata = {
     follow: false,
   },
 };
-
-function formatMoney(amount: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(amount));
-}
 
 function formatDate(value: string) {
   return new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
@@ -99,17 +92,17 @@ export default async function OrderDetailPage({
                     <td>
                       {item.quantity} {item.unit}
                     </td>
-                    <td>{formatMoney(item.unitPrice)}</td>
-                    <td>{formatMoney(item.lineTotal)}</td>
+                    <td>{formatAdminMoney(item.unitPrice)}</td>
+                    <td>{formatAdminMoney(item.lineTotal)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
           </div>
           <p>
-            Subtotal {formatMoney(order.itemsSubtotal)} · Shipping{" "}
-            {formatMoney(order.shippingAmount)} ·{" "}
-            <strong>Total {formatMoney(order.totalAmount)}</strong>
+            Subtotal {formatAdminMoney(order.itemsSubtotal)} · Shipping{" "}
+            {formatAdminMoney(order.shippingAmount)} ·{" "}
+            <strong>Total {formatAdminMoney(order.totalAmount)}</strong>
           </p>
         </section>
 
@@ -122,7 +115,7 @@ export default async function OrderDetailPage({
               {order.payments.map((payment) => (
                 <li key={payment.id}>
                   {PAYMENT_STATUS_LABELS[payment.status] ?? payment.status} ·{" "}
-                  {formatMoney(payment.amount)} · {formatDate(payment.createdAt)}
+                  {formatAdminMoney(payment.amount)} · {formatDate(payment.createdAt)}
                   {payment.failureDescription ? ` · ${payment.failureDescription}` : ""}
                 </li>
               ))}

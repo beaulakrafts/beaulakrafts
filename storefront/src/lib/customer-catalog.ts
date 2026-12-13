@@ -36,7 +36,7 @@ export type CustomerDetail = {
     orderNumber: string;
     placedAt: string;
     status: string;
-    total: string;
+    total: string | null;
   }[];
 };
 
@@ -124,7 +124,7 @@ export async function getCustomerDetail(
       contact_phone_e164: string;
       placed_at: Date;
       status: string;
-      total_amount: string;
+      total_amount: string | null;
     }>(
       `SELECT id, order_number, contact_name, contact_phone_e164, placed_at,
               status, total_amount::text
@@ -162,7 +162,10 @@ export async function getCustomerDetail(
   const spendStatuses = new Set<string>(SPEND_STATUSES);
   const spend = orders.rows
     .filter((o) => spendStatuses.has(o.status))
-    .reduce((sum, o) => sum + Math.round(Number(o.total_amount) * 100), 0);
+    .reduce((sum, o) => {
+      if (o.total_amount === null) throw new Error("A paid order has no total amount.");
+      return sum + Math.round(Number(o.total_amount) * 100);
+    }, 0);
 
   return {
     email,
