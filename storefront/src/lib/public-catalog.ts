@@ -275,10 +275,42 @@ export async function getPublicProductBySlug(
   return products[0] ?? null;
 }
 
+// Used until the checkout catalog migrations are applied: the cart then reads
+// the same published, available products as the product pages, without bulk tiers.
+async function getBasicCartProducts(ids: string[]): Promise<PublicProduct[]> {
+  if (!ids.length) return [];
+  const result = await db.query<ProductRow>(
+    `SELECT p.id, p.name, p.seo_slug, p.description,
+            c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            p.product_price::text, p.unit, p.minimum_order_quantity,
+            p.product_weight::text, p.product_weight_unit,
+            COALESCE(pa.available_quantity, 0)::text AS available_quantity
+     FROM products AS p
+     JOIN categories AS c ON c.id = p.category_id
+     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
+     WHERE ${publicProductWhere("AND c.is_active AND p.id = ANY($1::uuid[])")}
+     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+    [ids],
+  );
+  return (await mapPublicProducts(result.rows)).map((product) => ({ ...product, bulkPricingTiers: [] }));
+}
+
+function isMissingCheckoutCatalog(error: unknown): boolean {
+  // 42883: undefined_function, 42P01: undefined_table (migrations not yet applied).
+  const code = (error as { code?: unknown } | null)?.code;
+  return code === "42883" || code === "42P01";
+}
+
 export async function getPublicCartProducts(
   ids: string[],
 ): Promise<PublicProduct[]> {
-  const products = await getCheckoutCatalog(db, ids);
+  let products;
+  try {
+    products = await getCheckoutCatalog(db, ids);
+  } catch (error) {
+    if (!isMissingCheckoutCatalog(error)) throw error;
+    return getBasicCartProducts(ids);
+  }
   return products.map((product) => ({
     id: product.id, name: product.name, slug: product.slug, description: product.description,
     category: product.category, price: product.price, unit: product.unit,

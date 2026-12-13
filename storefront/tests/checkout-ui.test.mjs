@@ -95,12 +95,18 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
   };
 }
 
-test("checkout routes render the existing journey with checkout disabled", async () => {
+test("checkout routes offer WhatsApp ordering while online checkout is disabled", async () => {
   const jsx = (type, props) => ({ type, props: props ?? {} });
   const CheckoutPage = () => {};
   const GuestShipping = () => {};
   const mocks = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/link": { default: "link" },
+    "@/lib/order-contact": {
+      ORDER_PHONE_DISPLAY: "+91 90004 60042",
+      ORDER_PHONE_HREF: "tel:+919000460042",
+      whatsAppOrderUrl: () => "https://wa.me/919000460042",
+    },
     "@/components/announcement": { Announcement: "announcement" },
     "@/components/checkout-page": { CheckoutPage },
     "@/components/footer": { Footer: "footer" },
@@ -119,8 +125,10 @@ test("checkout routes render the existing journey with checkout disabled", async
     return exports.default;
   }
   const page = await load("../src/app/checkout/page.tsx")();
-  const checkout = page.props.children.find((child) => child.type === CheckoutPage);
-  assert.equal(checkout.props.checkoutEnabled, false);
+  const rendered = JSON.stringify(page);
+  assert.equal(page.props.children.some((child) => child.type === CheckoutPage), false);
+  assert.match(rendered, /https:\/\/wa\.me\/919000460042/);
+  assert.match(rendered, /tel:\+919000460042/);
   const order = await load("../src/app/checkout/order/page.tsx")();
   assert.equal(order.type, GuestShipping);
   assert.equal(order.props.checkoutEnabled, false);

@@ -1,7 +1,18 @@
-[context.deploy-preview]
+# The Next.js storefront in storefront/ is the site for every context
+# (production, deploy previews and branch deploys). Paths below are relative
+# to the base directory.
+[build]
   base = "storefront"
   command = "npm run build"
   publish = ".next"
 
-[[context.deploy-preview.plugins]]
+[[plugins]]
   package = "@netlify/plugin-nextjs"
+
+# Both functions return immediately unless their feature flags
+# (CHECKOUT_EXPIRY_ENABLED, PAYMENT_RECONCILIATION_ENABLED) are "true".
+[functions."checkout-expiry"]
+  schedule = "* * * * *"
+
+[functions."payment-reconciliation"]
+  schedule = "* * * * *"

@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart-provider";
 import type { PublicProduct } from "@/lib/public-catalog";
 import { checkoutLineTotal, checkoutUnitPricing, formatCheckoutMoney } from "@/lib/checkout-validation";
+import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 
 function CartQuantityControl({
   productId,
@@ -233,6 +234,25 @@ export function CartPage() {
       }, BigInt(0)),
     [items, productsById],
   );
+  const subtotalText = formatCheckoutMoney(
+    `${subtotal / BigInt(100)}.${String(subtotal % BigInt(100)).padStart(2, "0")}`,
+  );
+  const orderLines = items
+    .filter((item) => {
+      const product = productsById.get(item.productId);
+      return product && product.inStock && item.quantity <= product.availableQuantity;
+    })
+    .map((item) => ({
+      name: item.name,
+      quantity: item.quantity,
+      details: [
+        item.customisation?.fragrance && `Fragrance: ${item.customisation.fragrance}`,
+        item.customisation?.colour && `Colour: ${item.customisation.colour}`,
+        item.customisation?.personalisedLabels && `Label: ${item.customisation.personalisedLabels}`,
+        item.customisation?.packaging && `Packaging: ${item.customisation.packaging}`,
+        item.customisation?.customQuantities && `Quantities: ${item.customisation.customQuantities}`,
+      ].filter((detail): detail is string => Boolean(detail)),
+    }));
 
   return (
     <main className="cart-page">
@@ -369,11 +389,23 @@ export function CartPage() {
 
           <aside className="cart-summary">
             <h2>Subtotal</h2>
-            <p>{formatCheckoutMoney(`${subtotal / BigInt(100)}.${String(subtotal % BigInt(100)).padStart(2, "0")}`)}</p>
+            <p>{subtotalText}</p>
             <span>
-              Shipping is calculated after address verification.
+              Send us your order on WhatsApp and we will confirm availability, shipping and payment.
             </span>
-            <p><Link className="button button-dark" href="/checkout">Proceed to checkout</Link></p>
+            <p>
+              <a
+                className="button button-dark"
+                href={whatsAppOrderUrl(orderLines, subtotalText)}
+                rel="noopener noreferrer"
+                target="_blank"
+              >
+                Order on WhatsApp
+              </a>
+            </p>
+            <span>
+              Or call us on <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>
+            </span>
           </aside>
         </div>
       ))}
