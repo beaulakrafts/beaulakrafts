@@ -360,8 +360,10 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
           <h2>{attempt.status === "pending_shipping" ? "Order received" : "Order status"}</h2>
           <p>Order reference: <strong>{attempt.orderNumber}</strong></p>
           {attempt.accessToken && (
-            <p><a className="button button-dark" href={`/checkout/order#${attempt.accessToken}`} rel="noreferrer">View your order and shipping quote</a></p>
-            <p>Bookmark that page to come back to your shipping quote and payment; anyone with the link can access the order.</p>
+            <>
+              <p><a className="button button-dark" href={`/checkout/order#${attempt.accessToken}`} rel="noreferrer">View your order and shipping quote</a></p>
+              <p>Bookmark that page to come back to your shipping quote and payment; anyone with the link can access the order.</p>
+            </>
           )}
           {attempt.status === "pending_shipping" && attempt.paymentStatus === "awaiting_shipping" ? (
             <>
