@@ -42,7 +42,7 @@ export function ShippingPickup({ canManage }: { canManage: boolean }) {
   }
 
   return (
-    <section className="settings-card" aria-labelledby="shipping-pickup-title">
+    <section className="settings-card workflow-panel" aria-labelledby="shipping-pickup-title">
       <h2 id="shipping-pickup-title">Delhivery central pickup</h2>
       <p>Enter the pickup configured in Delhivery One. Confirm it is active there before enabling it here.</p>
       {message && <p role="status">{message}</p>}

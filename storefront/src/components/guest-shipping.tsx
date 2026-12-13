@@ -239,17 +239,17 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
               <p>{order.quote.accepted ? "Reservation expires" : "Quote expires"}: {new Date(order.quote.expiresAt).toLocaleString("en-IN")}</p>
               <p>This shipping charge is fixed for you; the carrier&apos;s final invoice may differ.</p>
               {order.quote.accepted
-                ? <button type="button" disabled={!checkoutEnabled || busy} onClick={() => void pay()}>Pay securely</button>
-                : <button type="button" disabled={!checkoutEnabled || busy} onClick={() => void accept()}>Accept shipping quote</button>}
+                ? <button className="button button-dark" type="button" disabled={!checkoutEnabled || busy} onClick={() => void pay()}>Pay securely</button>
+                : <button className="button button-dark" type="button" disabled={!checkoutEnabled || busy} onClick={() => void accept()}>Accept shipping quote</button>}
             </>
           ) : <p>A current shipping quote is not available. The order may still need packing or stock revalidation.</p>}
-          <button type="button" disabled={!checkoutEnabled || busy} onClick={() => void refresh()}>Refresh shipping quote</button>
+          <button className="button checkout-secondary" type="button" disabled={!checkoutEnabled || busy} onClick={() => void refresh()}>Refresh shipping quote</button>
           <p>Keep your private link safe; anyone with it can access this order.</p>
         </section>
       )}
       {readToken && (
         <section>
-          <button type="button" disabled={busy} onClick={() => void checkConfirmation()}>Check payment status</button>
+          <button className="button checkout-secondary" type="button" disabled={busy} onClick={() => void checkConfirmation()}>Check payment status</button>
           <p><a href={`/checkout/order#confirmation-${readToken}`} rel="noreferrer">Read-only confirmation link</a>. It becomes available when payment is started; keep it private.</p>
         </section>
       )}

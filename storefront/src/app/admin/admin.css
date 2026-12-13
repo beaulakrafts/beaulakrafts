@@ -2615,3 +2615,76 @@ a.settings-button {
   border-bottom: 1px solid var(--admin-line);
   font-size: 14px;
 }
+
+/* Packing, shipping pickup and payment reconciliation panels. */
+.workflow-panel {
+  display: grid;
+  gap: 12px;
+}
+
+.workflow-panel form {
+  display: grid;
+  gap: 10px;
+  margin: 6px 0;
+}
+
+.workflow-panel label {
+  display: grid;
+  gap: 5px;
+  color: var(--admin-plum);
+  font-size: 12px;
+}
+
+.workflow-panel label:has(input[type="checkbox"]) {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.workflow-panel input:not([type="checkbox"]),
+.workflow-panel select,
+.workflow-panel textarea {
+  max-width: 320px;
+  min-height: 38px;
+  padding: 0 10px;
+  border: 1px solid var(--admin-line);
+  background: var(--admin-white);
+  font: inherit;
+}
+
+.workflow-panel input[type="checkbox"] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--admin-plum);
+}
+
+.workflow-panel button {
+  display: inline-flex;
+  width: fit-content;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  margin-right: 8px;
+  padding: 0 16px;
+  border: 1px solid var(--admin-plum);
+  background: var(--admin-plum);
+  color: var(--admin-white);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.workflow-panel button:hover:not(:disabled) {
+  background: #50364a;
+}
+
+.workflow-panel button:focus-visible {
+  outline: 2px solid #986d60;
+  outline-offset: 3px;
+}
+
+.workflow-panel button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}

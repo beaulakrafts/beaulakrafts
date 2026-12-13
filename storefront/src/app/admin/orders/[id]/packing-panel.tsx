@@ -76,7 +76,7 @@ export function PackingPanel({ orderId, orderStatus }: { orderId: string; orderS
   const active = data?.packing?.active === true && data.packing.status !== "revalidation_required";
   if (data && !data.packing && orderStatus !== "pending_shipping") return null;
   return (
-    <section className="fragrance-list-panel" aria-label="Packing and shipping">
+    <section className="fragrance-list-panel workflow-panel" aria-label="Packing and shipping">
       <h2>Packing and shipping</h2>
       {message && <p role="status">{message}</p>}
       {!data ? <p>Loading packing information…</p> : !data.packing && orderStatus === "pending_shipping" ? (

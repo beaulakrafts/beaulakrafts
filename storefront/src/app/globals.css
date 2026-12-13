@@ -1729,3 +1729,20 @@ img {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Secondary actions on the guest order page (refresh quote, check payment). */
+.checkout-secondary {
+  border: 1px solid var(--plum);
+  background: transparent;
+  color: var(--plum);
+  cursor: pointer;
+}
+
+.checkout-page .button + .button {
+  margin-left: 10px;
+}
+
+.checkout-page .button:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}

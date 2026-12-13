@@ -61,7 +61,7 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
   }
 
   return (
-    <section className="fragrance-list-panel" aria-label="Razorpay reconciliation">
+    <section className="fragrance-list-panel workflow-panel" aria-label="Razorpay reconciliation">
       <h2>Razorpay reconciliation</h2>
       {escalated && <p role="alert">Automatic checks stopped. Manual provider review is required; stock remains protected.</p>}
       {canCheckProvider && <>
