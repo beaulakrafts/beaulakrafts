@@ -89,16 +89,16 @@ test("payment route requires refund readiness and all feature gates before provi
     assert.equal(response.status, enabled ? 204 : 503);
     assert.equal(providerCalls, enabled ? 1 : 0);
   }
-  assert.equal(REFUND_RECONCILIATION_READY, false);
+  assert.equal(REFUND_RECONCILIATION_READY, true);
 });
 
-test("webhook route remains disabled while refund reconciliation is not ready", async () => {
+test("webhook route stays disabled when refund reconciliation is not ready", async () => {
   const source = readFileSync(new URL("../src/app/api/public/checkout/payment/webhook/route.ts", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS } }).outputText;
   const exports = {};
   const mocks = {
     "@/lib/db": { db: {} },
-    "@/lib/razorpay": { REFUND_RECONCILIATION_READY },
+    "@/lib/razorpay": { REFUND_RECONCILIATION_READY: false },
     "@/lib/razorpay-request": { handleGatedRazorpayWebhook: (_request, _pool, _secret, enabled) => new Response(null, { status: enabled ? 200 : 503 }) },
   };
   vm.runInNewContext(code, {
@@ -119,7 +119,7 @@ test("admin and automated reconciliation cannot bypass refund readiness", async 
     "@/lib/db": { db: {} },
     "@/lib/order-catalog": {},
     "@/lib/payment-reconciliation": { reconcilePayment: () => { throw new Error("Unexpected reconciliation."); } },
-    "@/lib/razorpay": { REFUND_RECONCILIATION_READY, RazorpayClient: class { constructor() { throw new Error("Unexpected provider."); } } },
+    "@/lib/razorpay": { REFUND_RECONCILIATION_READY: false, RazorpayClient: class { constructor() { throw new Error("Unexpected provider."); } } },
   };
   vm.runInNewContext(compile("../src/app/api/admin/orders/[id]/payment-reconciliation/route.ts"), {
     exports: admin, require: (name) => adminMocks[name], Response,
@@ -132,7 +132,7 @@ test("admin and automated reconciliation cannot bypass refund readiness", async 
   const workerMocks = {
     pg: { Pool: class { constructor() { throw new Error("Unexpected database."); } } },
     "../../src/lib/payment-reconciliation-worker.ts": {},
-    "../../src/lib/razorpay.ts": { REFUND_RECONCILIATION_READY },
+    "../../src/lib/razorpay.ts": { REFUND_RECONCILIATION_READY: false },
   };
   vm.runInNewContext(compile("../netlify/functions/payment-reconciliation.mts"), {
     exports: worker, require: (name) => workerMocks[name],

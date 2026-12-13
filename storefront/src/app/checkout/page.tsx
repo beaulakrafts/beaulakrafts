@@ -1,6 +1,8 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Announcement } from "@/components/announcement";
+import { CheckoutPage } from "@/components/checkout-page";
+import { isOnlineCheckoutEnabled } from "@/lib/checkout-flags";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
@@ -14,10 +16,20 @@ export const metadata: Metadata = {
 // Reads the live catalogue, so render on request rather than at build time.
 export const dynamic = "force-dynamic";
 
-// Online checkout (src/components/checkout-page.tsx) stays off until the
-// checkout migrations and payment tests are complete; customers order by WhatsApp.
+// Online checkout appears only when every payment gate is open
+// (see isOnlineCheckoutEnabled); otherwise customers order by WhatsApp.
 export default async function CheckoutRoutePage() {
   const categories = await getPublicCategories();
+  if (isOnlineCheckoutEnabled()) {
+    return (
+      <>
+        <Announcement />
+        <Header categories={categories} />
+        <CheckoutPage checkoutEnabled />
+        <Footer categories={categories} />
+      </>
+    );
+  }
   return (
     <>
       <Announcement />

@@ -95,13 +95,15 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
   };
 }
 
-test("checkout routes offer WhatsApp ordering while online checkout is disabled", async () => {
+test("checkout routes offer WhatsApp ordering unless online checkout is enabled", async () => {
   const jsx = (type, props) => ({ type, props: props ?? {} });
   const CheckoutPage = () => {};
   const GuestShipping = () => {};
+  let onlineCheckout = false;
   const mocks = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/link": { default: "link" },
+    "@/lib/checkout-flags": { isOnlineCheckoutEnabled: () => onlineCheckout },
     "@/lib/order-contact": {
       ORDER_PHONE_DISPLAY: "+91 90004 60042",
       ORDER_PHONE_HREF: "tel:+919000460042",
@@ -133,6 +135,12 @@ test("checkout routes offer WhatsApp ordering while online checkout is disabled"
   assert.equal(order.type, GuestShipping);
   assert.equal(order.props.checkoutEnabled, false);
   assert.equal("orderId" in order.props, false);
+
+  onlineCheckout = true;
+  const enabledPage = await load("../src/app/checkout/page.tsx")();
+  const checkout = enabledPage.props.children.find((child) => child.type === CheckoutPage);
+  assert.equal(checkout.props.checkoutEnabled, true);
+  assert.equal((await load("../src/app/checkout/order/page.tsx")()).props.checkoutEnabled, true);
 });
 
 test("guest can refresh an expired shipping quote and see the updated charge", async () => {

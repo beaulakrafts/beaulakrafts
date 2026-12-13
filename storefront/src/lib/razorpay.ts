@@ -1,7 +1,10 @@
 import { createHmac, timingSafeEqual } from "node:crypto";
 
-// Refund ordering is not yet safe enough to enable provider payments or reconciliation.
-export const REFUND_RECONCILIATION_READY: boolean = false;
+// Refund webhooks are recorded (provider_refund_events) and every refund sends the
+// order to manual payment review, so provider payments may be enabled. Payments
+// still require CHECKOUT_ORDER_CREATION_ENABLED, CHECKOUT_PAYMENT_ENABLED and
+// RAZORPAY_WEBHOOK_ENABLED to be "true".
+export const REFUND_RECONCILIATION_READY: boolean = true;
 
 export class RazorpayUnavailable extends Error {
   constructor() {

@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { CartPage } from "@/components/cart-page";
+import { isOnlineCheckoutEnabled } from "@/lib/checkout-flags";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
@@ -19,7 +20,7 @@ export default async function CartRoutePage() {
     <>
       <Announcement />
       <Header categories={categories} />
-      <CartPage />
+      <CartPage onlineCheckout={isOnlineCheckoutEnabled()} />
       <Footer categories={categories} />
     </>
   );

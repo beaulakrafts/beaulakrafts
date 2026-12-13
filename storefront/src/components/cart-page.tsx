@@ -139,7 +139,7 @@ function CartQuantityControl({
   );
 }
 
-export function CartPage() {
+export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean }) {
   const {
     items,
     hydrated,
@@ -390,19 +390,36 @@ export function CartPage() {
           <aside className="cart-summary">
             <h2>Subtotal</h2>
             <p>{subtotalText}</p>
-            <span>
-              Send us your order on WhatsApp and we will confirm availability, shipping and payment.
-            </span>
-            <p>
-              <a
-                className="button button-dark"
-                href={whatsAppOrderUrl(orderLines, subtotalText)}
-                rel="noopener noreferrer"
-                target="_blank"
-              >
-                Order on WhatsApp
-              </a>
-            </p>
+            {onlineCheckout ? (
+              <>
+                <span>
+                  Shipping is calculated after we pack and weigh your order.
+                </span>
+                <p><Link className="button button-dark" href="/checkout">Proceed to checkout</Link></p>
+                <span>
+                  Prefer to chat?{" "}
+                  <a href={whatsAppOrderUrl(orderLines, subtotalText)} rel="noopener noreferrer" target="_blank">
+                    Order on WhatsApp
+                  </a>
+                </span>
+              </>
+            ) : (
+              <>
+                <span>
+                  Send us your order on WhatsApp and we will confirm availability, shipping and payment.
+                </span>
+                <p>
+                  <a
+                    className="button button-dark"
+                    href={whatsAppOrderUrl(orderLines, subtotalText)}
+                    rel="noopener noreferrer"
+                    target="_blank"
+                  >
+                    Order on WhatsApp
+                  </a>
+                </p>
+              </>
+            )}
             <span>
               Or call us on <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>
             </span>
