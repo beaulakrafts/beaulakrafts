@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { ProductArt } from "@/components/product-art";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useCart } from "@/components/cart-provider";
@@ -478,7 +479,7 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
                 <article className="checkout-item" key={item.productId}>
                   <div className="checkout-item-header">
                     <div className="checkout-image">
-                      {image ? <Image alt={product?.name ?? ""} fill sizes="72px" src={image} unoptimized /> : <span>Image unavailable</span>}
+                      {image ? <Image alt={product?.name ?? ""} fill sizes="72px" src={image} unoptimized /> : <ProductArt caption={false} hint={product?.name} sizes="72px" />}
                     </div>
                     <div>
                       <strong>{product?.name ?? item.name}</strong>

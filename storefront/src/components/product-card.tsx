@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ProductArt } from "@/components/product-art";
 
 type ProductCardProps = {
   name: string;
@@ -8,6 +9,7 @@ type ProductCardProps = {
   price?: string;
   href?: string;
   unavailable?: boolean;
+  category?: string;
 };
 
 export function ProductCard({
@@ -17,6 +19,7 @@ export function ProductCard({
   price,
   href = "#",
   unavailable = false,
+  category = "",
 }: ProductCardProps) {
   return (
     <article className="product-card">
@@ -31,7 +34,7 @@ export function ProductCard({
               unoptimized
             />
           ) : (
-            <span className="product-image-placeholder">Image unavailable</span>
+            <ProductArt hint={`${category} ${name}`} sizes="(max-width: 760px) 45vw, 24vw" />
           )}
           {unavailable ? (
             <span className="product-tag">Out of stock</span>

@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { ProductArt } from "@/components/product-art";
 import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart-provider";
@@ -131,7 +132,7 @@ function CartQuantityControl({
         </button>
       </div>
       <span className="cart-item-limit">
-        Minimum order: {minimum}. {maximum} available. Press Enter or leave the field to update.
+        {minimum > 1 ? `Minimum order ${minimum}. ` : ""}{maximum} in stock.
       </span>
       {pending ? <span role="status">Checking availability…</span> : null}
       {error ? <p role="alert">{error}</p> : null}
@@ -338,7 +339,7 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
                         unoptimized
                       />
                     ) : (
-                      <span>Image unavailable</span>
+                      <ProductArt caption={false} hint={item.name} sizes="120px" />
                     )}
                   </div>
                   <div className="cart-item-details">
@@ -389,14 +390,16 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
 
           <aside className="cart-summary">
             <h2>Subtotal</h2>
-            <p>{subtotalText}</p>
+            <p className="cart-summary-total">{subtotalText}</p>
             {onlineCheckout ? (
               <>
-                <span>
+                <span className="cart-summary-note">
                   Shipping is calculated after we pack and weigh your order.
                 </span>
-                <p><Link className="button button-dark" href="/checkout">Proceed to checkout</Link></p>
-                <span>
+                <p className="cart-summary-action">
+                  <Link className="button button-dark" href="/checkout">Proceed to checkout</Link>
+                </p>
+                <span className="cart-summary-alt">
                   Prefer to chat?{" "}
                   <a href={whatsAppOrderUrl(orderLines, subtotalText)} rel="noopener noreferrer" target="_blank">
                     Order on WhatsApp
@@ -405,10 +408,10 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
               </>
             ) : (
               <>
-                <span>
+                <span className="cart-summary-note">
                   Send us your order on WhatsApp and we will confirm availability, shipping and payment.
                 </span>
-                <p>
+                <p className="cart-summary-action">
                   <a
                     className="button button-dark"
                     href={whatsAppOrderUrl(orderLines, subtotalText)}
@@ -420,7 +423,7 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
                 </p>
               </>
             )}
-            <span>
+            <span className="cart-summary-alt">
               Or call us on <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>
             </span>
           </aside>

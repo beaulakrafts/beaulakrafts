@@ -1,5 +1,6 @@
 import Image from "next/image";
 import Link from "next/link";
+import { ProductArt } from "@/components/product-art";
 
 type CollectionCardProps = {
   title: string;
@@ -28,7 +29,7 @@ export function CollectionCard({
             unoptimized
           />
         ) : (
-          <span className="collection-image-placeholder">Collection</span>
+          <ProductArt caption={false} hint={title} sizes="(max-width: 760px) 80vw, 24vw" />
         )}
       </span>
       <span className="collection-details">

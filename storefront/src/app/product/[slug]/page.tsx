@@ -1,5 +1,7 @@
 import type { Metadata } from "next";
 import Image from "next/image";
+import { ProductArt } from "@/components/product-art";
+import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { Footer } from "@/components/footer";
@@ -85,9 +87,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 unoptimized
               />
             ) : (
-              <span className="product-detail-image-placeholder">
-                Image unavailable
-              </span>
+              <ProductArt hint={`${product.category.name} ${product.name}`} sizes="(max-width: 760px) 100vw, 52vw" />
             )}
           </div>
 
@@ -122,7 +122,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
             {product.fragrances.length > 0 ? (
               <div className="product-detail-options">
-                <h2>Active fragrances</h2>
+                <h2>Fragrances</h2>
                 <ul>
                   {product.fragrances.map((fragrance) => (
                     <li key={fragrance}>{fragrance}</li>
@@ -151,6 +151,15 @@ export default async function ProductPage({ params }: ProductPageProps) {
               productId={product.id}
               slug={product.slug}
             />
+
+            <div className="product-detail-help">
+              <p>
+                Questions about fragrance, gifting or bulk orders?{" "}
+                <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">WhatsApp us</a>
+                {" "}or call <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>.
+              </p>
+              <p>Shipping is calculated after we pack and weigh your order.</p>
+            </div>
           </section>
         </div>
       </main>

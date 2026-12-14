@@ -1,5 +1,6 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
+import { ProductArt } from "@/components/product-art";
 import Link from "next/link";
 import { Announcement } from "../components/announcement";
 import { Footer } from "../components/footer";
@@ -90,6 +91,7 @@ export default async function Home() {
                 href={`/product/${product.slug}`}
                 image={product.images.find((image) => image.url !== null)?.url}
                 key={product.id}
+                category={product.category.name}
                 name={product.name}
                 price={formatPrice(product.price)}
                 unavailable={!product.inStock}
@@ -184,7 +186,7 @@ export default async function Home() {
                     unoptimized
                   />
                 ) : (
-                  <span>Image unavailable</span>
+                  <ProductArt caption={false} hint={`${product.category.name} ${product.name}`} sizes="(max-width: 600px) 80vw, 30vw" />
                 )}
                 <span>{product.name}</span>
               </div>

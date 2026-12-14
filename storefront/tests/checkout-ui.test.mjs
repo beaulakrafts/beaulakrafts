@@ -41,6 +41,7 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
     react: hooks,
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/image": { __esModule: true, default: "img" },
+    "@/components/product-art": { ProductArt: "product-art" },
     "next/link": { __esModule: true, default: "a" },
     "@/components/cart-provider": {
       useCart: () => ({ items: currentItems, hydrated: true, integrity, updateCustomisation() {}, clearCustomisation() {} }),

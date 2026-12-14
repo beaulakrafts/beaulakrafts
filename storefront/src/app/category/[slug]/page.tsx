@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
+import { CategoryNav } from "@/components/category-nav";
 import { ProductCard } from "@/components/product-card";
 import {
   getPublicCategories,
@@ -54,6 +55,8 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
           <h1 className="serif">{data.category.name}</h1>
         </header>
 
+        <CategoryNav activeSlug={data.category.slug} categories={categories} />
+
         {data.products.length > 0 ? (
           <div className="catalogue-grid">
             {data.products.map((product) => (
@@ -64,6 +67,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
                   image.url !== null,
                 )?.url}
                 key={product.id}
+                category={product.category.name}
                 name={product.name}
                 price={formatPrice(product.price)}
                 unavailable={!product.inStock}

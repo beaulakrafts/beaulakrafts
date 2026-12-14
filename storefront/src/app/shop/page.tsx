@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import Link from "next/link";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
+import { CategoryNav } from "@/components/category-nav";
 import { Footer } from "@/components/footer";
 import { ProductCard } from "@/components/product-card";
 import {
@@ -41,18 +41,7 @@ export default async function ShopPage() {
           <h1 className="serif">Shop BeaulaKrafts</h1>
         </header>
 
-        {categories.length > 0 ? (
-          <nav aria-label="Product categories" className="catalogue-categories">
-            {categories.map((category) => (
-              <Link
-                href={`/category/${category.slug}`}
-                key={category.id}
-              >
-                {category.name}
-              </Link>
-            ))}
-          </nav>
-        ) : null}
+        <CategoryNav categories={categories} />
 
         {products.length > 0 ? (
           <div className="catalogue-grid">
@@ -64,6 +53,7 @@ export default async function ShopPage() {
                   image.url !== null,
                 )?.url}
                 key={product.id}
+                category={product.category.name}
                 name={product.name}
                 price={formatPrice(product.price)}
                 unavailable={!product.inStock}

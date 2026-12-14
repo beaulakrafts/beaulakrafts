@@ -109,11 +109,11 @@ export function ProductCartControls({
         </div>
         {canAdd ? (
           <span className="product-cart-limit">
-            Minimum order: {minimum}. {maximum} available.
+            {minimum > 1 ? `Minimum order ${minimum}. ` : ""}{maximum} in stock.
           </span>
         ) : (
           <span className="product-cart-limit">
-            Minimum order: {minimum}. Only {maximum} available.
+            {minimum > 1 ? `Minimum order ${minimum}. ` : ""}Only {maximum} in stock.
           </span>
         )}
       </div>
