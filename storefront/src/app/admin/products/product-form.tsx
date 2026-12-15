@@ -11,6 +11,7 @@ import {
 import {
   PRODUCT_EDITABLE_STATUSES,
   PRODUCT_UNITS,
+  addStockError,
   PRODUCT_WEIGHT_UNITS,
   type BulkPricingTier,
   type CustomisationKey,
@@ -30,7 +31,7 @@ type ProductFormProps = {
   categoryOptions: string[];
   onCancel: () => void;
   onCreateImage: (file: File) => ProductImageFile;
-  onSave: (values: ProductFormValues, originalBulkPricingTierIds: string[]) => Promise<void>;
+  onSave: (values: ProductFormValues, originalBulkPricingTierIds: string[], addStock: number) => Promise<void>;
 };
 
 type FieldProps = {
@@ -379,6 +380,7 @@ export function ProductForm({
   const [errors, setErrors] = useState<FieldErrors>({});
   const [submitError, setSubmitError] = useState("");
   const [saving, setSaving] = useState(false);
+  const [addStock, setAddStock] = useState("");
   const [imageError, setImageError] = useState("");
   const uploadInput = useRef<HTMLInputElement>(null);
   const submitLock = useRef(false);
@@ -527,6 +529,8 @@ export function ProductForm({
     event.preventDefault();
     if (submitLock.current) return;
     const validationErrors = validateProduct(values, existingSkus);
+    const stockError = addStock.trim() ? addStockError(addStock) : "";
+    if (stockError) validationErrors.addStock = stockError;
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length) {
       setSubmitError("Review the highlighted fields before saving.");
@@ -536,7 +540,7 @@ export function ProductForm({
     setSaving(true);
     setSubmitError("");
     try {
-      await onSave(values, originalBulkPricingTierIds);
+      await onSave(values, originalBulkPricingTierIds, addStock.trim() ? Number(addStock) : 0);
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -802,16 +806,34 @@ export function ProductForm({
 
       <ProductFormSection
         title="Inventory"
-        description="To change stock, save this product, then open Inventory in the admin menu and click Receive or Adjust next to it."
+        description="Products with no stock are hidden from your shop."
       >
         <TextField
           id="product-available-quantity"
           label="Available quantity"
-          hint="What customers can buy now. Change it in Inventory."
+          hint="What customers can buy now."
           onChange={() => undefined}
           readOnly
           type="number"
           value={values.stockQuantity}
+        />
+        <TextField
+          error={errors.addStock}
+          id="product-add-stock"
+          label="Add stock"
+          hint="How many more you have ready to sell. Added when you save. To reduce stock, use Adjust in Inventory."
+          min={1}
+          onChange={(value) => {
+            setAddStock(value);
+            setErrors((current) => {
+              const next = { ...current };
+              delete next.addStock;
+              return next;
+            });
+          }}
+          step={1}
+          type="number"
+          value={addStock}
         />
         <TextField
           error={errors.minimumOrderQuantity}
