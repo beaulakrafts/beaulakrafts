@@ -910,6 +910,10 @@ img {
   padding: 72px 0 96px;
 }
 
+.cart-heading + .cart-empty {
+  margin-top: 28px;
+}
+
 .cart-heading h1 {
   margin: 0;
   color: var(--charcoal);
@@ -1498,11 +1502,12 @@ img {
   gap: 6px 20px;
 }
 
+/* Sits above the hosting badge that occupies the bottom-right 64px. */
 .whatsapp-float {
   position: fixed;
   z-index: 4;
-  right: 20px;
-  bottom: 20px;
+  right: 16px;
+  bottom: 74px;
   display: grid;
   width: 54px;
   height: 54px;
