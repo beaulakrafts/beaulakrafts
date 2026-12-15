@@ -400,9 +400,9 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
                   <Link className="button button-dark" href="/checkout">Proceed to checkout</Link>
                 </p>
                 <span className="cart-summary-alt">
-                  Prefer to chat?{" "}
-                  <a href={whatsAppOrderUrl(orderLines, subtotalText)} rel="noopener noreferrer" target="_blank">
-                    Order on WhatsApp
+                  Questions?{" "}
+                  <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">
+                    Ask us on WhatsApp
                   </a>
                 </span>
               </>

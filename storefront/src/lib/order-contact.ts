@@ -1,4 +1,4 @@
-// Customers order by WhatsApp or phone until online checkout is enabled.
+// Contact details. WhatsApp order lists are used only while online checkout is off.
 export const ORDER_WHATSAPP_NUMBER = "919000460042";
 export const ORDER_PHONE_DISPLAY = "+91 90004 60042";
 export const ORDER_PHONE_HREF = "tel:+919000460042";
@@ -20,6 +20,6 @@ export function whatsAppOrderUrl(lines: WhatsAppOrderLine[] = [], subtotal?: str
         }),
         ...(subtotal ? [`Subtotal: ${subtotal}`] : []),
       ].join("\n")
-    : "Hello BeaulaKrafts, I would like to place an order.";
+    : "Hello BeaulaKrafts, I have a question.";
   return `https://wa.me/${ORDER_WHATSAPP_NUMBER}?text=${encodeURIComponent(message)}`;
 }

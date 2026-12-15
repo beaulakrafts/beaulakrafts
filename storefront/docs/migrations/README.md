@@ -89,7 +89,7 @@ The Netlify scheduled function `checkout-expiry` does nothing unless
 `CHECKOUT_EXPIRY_ENABLED=true`; missing or other values leave it disabled,
 independently of `CHECKOUT_ORDER_CREATION_ENABLED`. While disabled, it neither
 releases reservations nor cleans up old rate-limit rows. When enabled, it
-scans overdue active reservations every minute, locking orders before
+scans overdue active reservations every 30 minutes, locking orders before
 reservations and inventory.
 It processes up to 20 per invocation; overlapping workers skip locked orders.
 Failed releases are recorded in `checkout_expiry_failures` and retried after
@@ -137,7 +137,7 @@ database owner or malicious provider response. Existing runtime payment-state
 write privileges are unchanged and are not independently secured by this
 audit mechanism. Webhook capture continues on its existing path.
 
-`payment-reconciliation` is scheduled once a minute and does nothing unless
+`payment-reconciliation` is scheduled every 30 minutes and does nothing unless
 `PAYMENT_RECONCILIATION_ENABLED=true`. It uses the restricted
 `DATABASE_APP_URL` and server-side Razorpay credentials; do not enable it or
 checkout until their environment and deployment have been reviewed. Netlify
