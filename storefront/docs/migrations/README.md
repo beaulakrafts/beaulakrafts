@@ -446,3 +446,19 @@ half-hourly payment reconciliation job asks Razorpay; if there is no live
 payment it expires the order and releases the stock. A payment captured later
 goes to manual review. The earlier pack-then-quote flow remains only for orders
 created without a carrier.
+
+## Removing products and new-order alerts
+
+`20261216120000_remove_products_and_order_alerts.js` adds `products.removed_at`.
+Removing a product in admin sets it and unpublishes the product; the row stays
+because orders and stock movements refer to it. To bring one back, clear
+`removed_at` and `removed_by` as the owner role (its SKU and slug must be free).
+
+`order_alerts` records the email and WhatsApp alert for each paid order, or
+payment needing review. The Razorpay webhook sends them and the half-hourly
+payment job retries failures, up to 10 times within 3 days. A channel is off
+until its variables are set: `RESEND_API_KEY` and `ORDER_ALERT_EMAIL_TO` for
+email; `WHATSAPP_ACCESS_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`,
+`ORDER_ALERT_WHATSAPP_TO` and an approved `new_paid_order` template (language
+`en`, two body values: order number, total) for WhatsApp. Alerts contain no
+customer name, address, phone or email.

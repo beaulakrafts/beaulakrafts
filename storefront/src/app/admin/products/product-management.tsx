@@ -49,6 +49,8 @@ export function ProductManagement({
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<ProductStatus | "">("");
   const [view, setView] = useState<"table" | "grid">("table");
+  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
   const previewUrls = useRef(new Set<string>());
 
   useEffect(
@@ -140,6 +142,31 @@ export function ProductManagement({
     releaseUnusedImages(products);
     setActivePanel({ type: "list" });
     router.refresh();
+  }
+
+  async function removeProduct(product: ProductRecord) {
+    if (
+      !window.confirm(
+        `Remove "${product.name}"? It will disappear from your shop and from this list. Orders already placed for it are kept.`,
+      )
+    ) return;
+
+    setRemovingId(product.id);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
+      const result = (await response.json().catch(() => ({}))) as { error?: string };
+      if (!response.ok) throw new Error(result.error);
+      setNotice({ text: `"${product.name}" was removed.`, failed: false });
+      router.refresh();
+    } catch (error) {
+      setNotice({
+        text: (error instanceof Error && error.message) || "The product could not be removed. Please try again.",
+        failed: true,
+      });
+    } finally {
+      setRemovingId(null);
+    }
   }
 
   const normalizedSearch = search.trim().toLowerCase();
@@ -293,6 +320,14 @@ export function ProductManagement({
       <div className="product-session-note">
         Product information is loaded from the catalogue database.
       </div>
+      {notice && (
+        <p
+          className={`settings-banner${notice.failed ? " settings-banner-error" : ""}`}
+          role={notice.failed ? "alert" : "status"}
+        >
+          {notice.text}
+        </p>
+      )}
 
       <section aria-label="Product list controls" className="product-list-panel">
         <div className="product-list-toolbar">
@@ -365,8 +400,10 @@ export function ProductManagement({
         <ProductList
           emptyState={emptyState}
           onEdit={(productId) => openForm(productId)}
+          onRemove={removeProduct}
           onView={(productId) => setActivePanel({ type: "view", productId })}
           products={filteredProducts}
+          removingId={removingId}
           view={view}
         />
       </section>

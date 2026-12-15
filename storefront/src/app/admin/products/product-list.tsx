@@ -7,7 +7,9 @@ type ProductListProps = {
   products: ProductRecord[];
   view: "table" | "grid";
   onEdit: (productId: string) => void;
+  onRemove: (product: ProductRecord) => void;
   onView: (productId: string) => void;
+  removingId: string | null;
 };
 
 function ProductThumbnail({ product }: { product: ProductRecord }) {
@@ -48,11 +50,11 @@ function ProductStatus({ status }: { status: ProductRecord["status"] }) {
 function ProductActions({
   product,
   onEdit,
+  onRemove,
   onView,
-}: {
+  removingId,
+}: Pick<ProductListProps, "onEdit" | "onRemove" | "onView" | "removingId"> & {
   product: ProductRecord;
-  onEdit: (productId: string) => void;
-  onView: (productId: string) => void;
 }) {
   return (
     <div className="product-row-actions">
@@ -70,6 +72,15 @@ function ProductActions({
       >
         Edit
       </button>
+      <button
+        aria-label={`Remove ${product.name}`}
+        className="product-row-remove"
+        disabled={removingId !== null}
+        onClick={() => onRemove(product)}
+        type="button"
+      >
+        {removingId === product.id ? "Removing…" : "Remove"}
+      </button>
     </div>
   );
 }
@@ -79,7 +90,9 @@ export function ProductList({
   products,
   view,
   onEdit,
+  onRemove,
   onView,
+  removingId,
 }: ProductListProps) {
   if (view === "grid") {
     return (
@@ -116,8 +129,10 @@ export function ProductList({
                   </dl>
                   <ProductActions
                     onEdit={onEdit}
+                    onRemove={onRemove}
                     onView={onView}
                     product={product}
+                    removingId={removingId}
                   />
                 </div>
               </article>
@@ -165,8 +180,10 @@ export function ProductList({
                 <td>
                   <ProductActions
                     onEdit={onEdit}
+                    onRemove={onRemove}
                     onView={onView}
                     product={product}
+                    removingId={removingId}
                   />
                 </td>
               </tr>

@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { sendOrderAlerts } from "../../src/lib/order-alerts.ts";
 import { runPaymentReconciliationBatch } from "../../src/lib/payment-reconciliation-worker.ts";
 import { RazorpayClient, REFUND_RECONCILIATION_READY } from "../../src/lib/razorpay.ts";
 
@@ -15,6 +16,9 @@ async function paymentReconciliation() {
     const result = await runPaymentReconciliationBatch(pool, provider);
     console.log("Payment reconciliation run.", result);
   } finally {
+    // Also after a failed run: a paid order must still reach the owner.
+    await sendOrderAlerts(pool).then((alerts) => console.log("New-order alerts run.", alerts),
+      (error) => console.error("New-order alerts could not run.", error));
     await pool.end();
   }
 }

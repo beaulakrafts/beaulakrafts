@@ -65,7 +65,7 @@ export async function getInventoryManagementData(): Promise<InventoryRecord[]> {
      LEFT JOIN inventory_balances AS b
        ON b.product_id = p.id AND b.location_id = l.id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
-     WHERE l.is_default AND l.is_active
+     WHERE l.is_default AND l.is_active AND p.removed_at IS NULL
      ORDER BY lower(p.name), p.id`,
   );
 

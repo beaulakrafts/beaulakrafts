@@ -59,8 +59,11 @@ export async function getDashboardData(): Promise<DashboardData> {
 
 async function loadProducts(): Promise<DashboardData["products"]> {
   const result = await db.query<{ catalog_status: string; n: string }>(
-    `SELECT catalog_status, COUNT(*)::text AS n
-     FROM product_availability GROUP BY catalog_status`,
+    `SELECT pa.catalog_status, COUNT(*)::text AS n
+     FROM product_availability AS pa
+     JOIN products AS p ON p.id = pa.product_id
+     WHERE p.removed_at IS NULL
+     GROUP BY pa.catalog_status`,
   );
   const counts = new Map(result.rows.map((row) => [row.catalog_status, Number(row.n)]));
   const byStatus = PRODUCT_STATUS_ORDER.map((status) => ({
@@ -79,7 +82,7 @@ async function loadStock(): Promise<DashboardData["stock"]> {
     `SELECT pa.product_id, p.name, pa.available_quantity::text
      FROM product_availability AS pa
      JOIN products AS p ON p.id = pa.product_id
-     WHERE pa.catalog_status IN ('active', 'out_of_stock')
+     WHERE p.removed_at IS NULL AND pa.catalog_status IN ('active', 'out_of_stock')
        AND pa.available_quantity <= $1
      ORDER BY pa.available_quantity, lower(p.name), p.id`,
     [LOW_STOCK_THRESHOLD],

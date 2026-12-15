@@ -1,5 +1,6 @@
 import {
   getProductApiError,
+  removeAdminProduct,
   updateAdminProduct,
 } from "@/lib/product-catalog";
 
@@ -12,6 +13,23 @@ function isSameOrigin(request: Request) {
     return new URL(origin).origin === new URL(request.url).origin;
   } catch {
     return false;
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  if (!isSameOrigin(request)) {
+    return Response.json({ error: "The request origin is not allowed." }, { status: 403 });
+  }
+
+  try {
+    const { id } = await context.params;
+    return Response.json(await removeAdminProduct(id));
+  } catch (error) {
+    const result = getProductApiError(error);
+    return Response.json({ error: result.message }, { status: result.status });
   }
 }
 

@@ -7,6 +7,7 @@ import {
   requirePermission,
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
+import { removeProduct } from "@/lib/product-removal";
 import {
   ProductCatalogError,
   parseProductInput,
@@ -120,6 +121,7 @@ export async function getProductManagementData() {
        JOIN categories AS c ON c.id = p.category_id
        LEFT JOIN product_availability AS pa ON pa.product_id = p.id
        LEFT JOIN product_customisation_options AS custom ON custom.product_id = p.id
+       WHERE p.removed_at IS NULL
        ORDER BY p.updated_at DESC, p.id`,
     ),
     db.query<{ name: string }>(
@@ -249,7 +251,7 @@ async function findProductState(productId: string) {
   const result = await db.query<ProductState>(
     `SELECT publication_status, sales_status
      FROM products
-     WHERE id = $1`,
+     WHERE id = $1 AND removed_at IS NULL`,
     [productId],
   );
   if (result.rowCount !== 1) {
@@ -354,7 +356,7 @@ async function persistProduct(
       const locked = await client.query<ProductState>(
         `SELECT publication_status, sales_status
          FROM products
-         WHERE id = $1
+         WHERE id = $1 AND removed_at IS NULL
          FOR UPDATE`,
         [productId],
       );
@@ -685,6 +687,12 @@ export async function updateAdminProduct(
   const permission = statusNeedsPermission(input.status, currentState);
   if (permission) await requirePermission(permission);
   return persistProduct(productId, input, adminUserId, currentState);
+}
+
+export async function removeAdminProduct(productId: string) {
+  const { adminUserId } = await requireAdmin();
+  await requirePermission("products.discontinue");
+  return removeProduct(db, productId, adminUserId);
 }
 
 export function getProductApiError(error: unknown) {

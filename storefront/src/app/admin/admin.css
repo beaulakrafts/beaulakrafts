@@ -998,6 +998,15 @@
   font-size: 11px;
 }
 
+.product-row-actions button:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.product-row-actions .product-row-remove {
+  color: #a3302b;
+}
+
 .product-row-actions button:hover {
   border-color: var(--admin-beige);
   background: var(--admin-ivory);

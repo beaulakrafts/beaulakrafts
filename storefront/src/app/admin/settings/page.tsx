@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdminAuthorizationError } from "@/lib/admin-auth";
+import { alertSenders } from "@/lib/order-alerts";
 import { getSettingsData } from "@/lib/settings-catalog";
 import { STORE_CURRENCY } from "@/lib/settings-validation";
 import { AdminShell } from "../_components/admin-shell";
@@ -27,6 +28,7 @@ export default async function SettingsPage() {
     throw error;
   }
 
+  const alerts = alertSenders();
   const roles = data.admin.roles.join(", ") || "No role assigned";
 
   return (
@@ -78,10 +80,19 @@ export default async function SettingsPage() {
               </strong>
               <small>Managed in the inventory data</small>
             </div>
+            <div className="settings-tile">
+              <span>New order alerts by email</span>
+              <strong>{alerts.email ? "On" : "Not set up"}</strong>
+              <small>Sent when a customer pays</small>
+            </div>
+            <div className="settings-tile">
+              <span>New order alerts on WhatsApp</span>
+              <strong>{alerts.whatsapp ? "On" : "Not set up"}</strong>
+              <small>Sent when a customer pays</small>
+            </div>
           </div>
           <p className="settings-note">
-            Order processing and notification preferences are not available yet.
-            No emails or notifications are sent from this admin.
+            Alerts go only to you. Customers are not sent emails or messages yet.
           </p>
         </section>
 
