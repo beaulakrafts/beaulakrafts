@@ -27,6 +27,11 @@ html {
   scroll-behavior: smooth;
 }
 
+/* Section links stop below the sticky header instead of underneath it. */
+html:has(.site-header) {
+  scroll-padding-top: 124px;
+}
+
 body {
   margin: 0;
   background: var(--white);
@@ -74,8 +79,9 @@ img {
 }
 
 .site-header {
-  position: relative;
+  position: sticky;
   z-index: 5;
+  top: 0;
   background: var(--white);
   border-bottom: 1px solid var(--line);
 }
@@ -187,6 +193,8 @@ img {
   padding: 8px 24px 20px;
   border-top: 1px solid var(--line);
   background: var(--white);
+  max-height: calc(100dvh - 130px);
+  overflow-y: auto;
   box-shadow: 0 14px 22px rgb(41 39 37 / 8%);
 }
 
@@ -1495,19 +1503,19 @@ img {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  padding: 20px 76px 0 0;
+  padding: 20px 0 64px;
   border-top: 1px solid rgb(255 255 255 / 18%);
   color: #cdbcc6;
   font-size: 13px;
   gap: 6px 20px;
 }
 
-/* Sits above the hosting badge that occupies the bottom-right 64px. */
+/* On the left: the hosting badge occupies the bottom-right corner. */
 .whatsapp-float {
   position: fixed;
   z-index: 4;
-  right: 16px;
-  bottom: 74px;
+  bottom: 20px;
+  left: 16px;
   display: grid;
   width: 54px;
   height: 54px;
@@ -1525,6 +1533,10 @@ img {
 }
 
 @media (max-width: 1080px) {
+  html:has(.site-header) {
+    scroll-padding-top: 84px;
+  }
+
   .cart-layout {
     grid-template-columns: minmax(0, 1fr) 250px;
   }
