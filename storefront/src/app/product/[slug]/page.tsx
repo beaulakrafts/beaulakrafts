@@ -153,8 +153,8 @@ export default async function ProductPage({ params }: ProductPageProps) {
               <details>
                 <summary>Shipping and returns</summary>
                 <p>
-                  We deliver all over India. Shipping is calculated
-                  at checkout from your PIN code. Please record a complete unboxing video: we
+                  We deliver all over India. One flat delivery
+                  charge per order is added at checkout. Please record a complete unboxing video: we
                   need it for any damage or return request.{" "}
                   <Link href="/policies/shipping">Shipping policy</Link> ·{" "}
                   <Link href="/policies/returns">Returns policy</Link>

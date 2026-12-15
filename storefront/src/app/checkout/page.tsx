@@ -7,6 +7,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import { getPublicCategories } from "@/lib/public-catalog";
+import { getStoreSettings } from "@/lib/public-content";
 
 export const metadata: Metadata = {
   title: "Checkout | BeaulaKrafts",
@@ -21,11 +22,12 @@ export const dynamic = "force-dynamic";
 export default async function CheckoutRoutePage() {
   const categories = await getPublicCategories();
   if (isOnlineCheckoutEnabled()) {
+    const { storefront } = await getStoreSettings();
     return (
       <>
         <Announcement />
         <Header categories={categories} />
-        <CheckoutPage checkoutEnabled />
+        <CheckoutPage checkoutEnabled deliveryFee={storefront.deliveryFee} />
         <Footer categories={categories} />
       </>
     );

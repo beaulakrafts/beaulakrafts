@@ -46,10 +46,6 @@ type CatalogProductRow = {
   minimum_order_quantity: number;
   product_weight: string | null;
   product_weight_unit: string | null;
-  packed_weight_g: string | null;
-  packed_length_cm: string | null;
-  packed_width_cm: string | null;
-  packed_height_cm: string | null;
   publication_status: "draft" | "published";
   sales_status: "available" | "discontinued";
   seo_title: string | null;
@@ -106,8 +102,6 @@ export async function getProductManagementData() {
               p.main_image_id,
               p.product_price::text, p.minimum_order_quantity,
               p.product_weight::text, p.product_weight_unit,
-              p.packed_weight_g::text, p.packed_length_cm::text,
-              p.packed_width_cm::text, p.packed_height_cm::text,
               p.publication_status, p.sales_status, p.seo_title, p.seo_slug,
               p.seo_description, COALESCE(pa.available_quantity, 0)::text
                 AS available_quantity,
@@ -222,10 +216,6 @@ export async function getProductManagementData() {
     minimumOrderQuantity: String(product.minimum_order_quantity),
     productWeight: product.product_weight ?? "",
     productWeightUnit: (product.product_weight_unit ?? "") as "" | "g" | "kg",
-    packedWeight: product.packed_weight_g ?? "",
-    packedLength: product.packed_length_cm ?? "",
-    packedWidth: product.packed_width_cm ?? "",
-    packedHeight: product.packed_height_cm ?? "",
     fragranceNames: fragrancesByProduct.get(product.id) ?? [],
     customisation: {
       fragrance: product.fragrance,
@@ -382,8 +372,6 @@ async function persistProduct(
              product_weight = $9, product_weight_unit = $10,
              publication_status = $11, sales_status = $12,
              seo_title = $13, seo_slug = $14, seo_description = $15,
-             packed_weight_g = $17, packed_length_cm = $18,
-             packed_width_cm = $19, packed_height_cm = $20,
              updated_by = $16, updated_at = now()
          WHERE id = $1`,
         [
@@ -403,10 +391,6 @@ async function persistProduct(
           input.seoSlug || null,
           input.seoDescription || null,
           adminUserId,
-          input.packedWeight || null,
-          input.packedLength || null,
-          input.packedWidth || null,
-          input.packedHeight || null,
         ],
       );
     } else {
@@ -415,10 +399,9 @@ async function persistProduct(
            category_id, name, sku, description, unit, product_price,
            minimum_order_quantity, product_weight, product_weight_unit,
            publication_status, sales_status, seo_title, seo_slug,
-           seo_description, created_by, updated_by,
-           packed_weight_g, packed_length_cm, packed_width_cm, packed_height_cm
+           seo_description, created_by, updated_by
          )
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15, $16, $17, $18, $19)
+         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14, $15, $15)
          RETURNING id`,
         [
           categoryResult.rows[0].id,
@@ -436,10 +419,6 @@ async function persistProduct(
           input.seoSlug || null,
           input.seoDescription || null,
           adminUserId,
-          input.packedWeight || null,
-          input.packedLength || null,
-          input.packedWidth || null,
-          input.packedHeight || null,
         ],
       );
       id = created.rows[0].id;

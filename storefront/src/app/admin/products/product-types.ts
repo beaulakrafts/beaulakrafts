@@ -67,10 +67,6 @@ export type ProductFormValues = {
   minimumOrderQuantity: string;
   productWeight: string;
   productWeightUnit: string;
-  packedWeight: string;
-  packedLength: string;
-  packedWidth: string;
-  packedHeight: string;
   fragranceNames: string[];
   customisation: ProductCustomisation;
   status: EditableProductStatus;
@@ -99,10 +95,6 @@ export function createEmptyProductForm(): ProductFormValues {
     minimumOrderQuantity: "",
     productWeight: "",
     productWeightUnit: "",
-    packedWeight: "",
-    packedLength: "",
-    packedWidth: "",
-    packedHeight: "",
     fragranceNames: [],
     customisation: {
       fragrance: false,

@@ -14,10 +14,7 @@ import { validateCheckoutRequest } from "../src/lib/checkout-request.ts";
 import { handleGuestOrderRequest as handlePublicGuestOrderRequest } from "../src/lib/guest-order-request.ts";
 import { runCheckoutExpiryBatch } from "../src/lib/checkout-expiry-worker.ts";
 import { checkCheckoutRateLimit } from "../src/lib/checkout-rate-limit.ts";
-import { finaliseShippingQuoteInTransaction } from "../src/lib/checkout-quote.ts";
-import { finishPacking, recordCarrierInvoice, recordParcel, revisePacking, saveDelhiveryPickup, startPacking } from "../src/lib/packing-workflow.ts";
-import { acceptGuestShippingQuote, readGuestShippingQuote, refreshGuestShippingQuote, requestShippingQuote } from "../src/lib/shipping-workflow.ts";
-import { handleGuestShippingRequest } from "../src/lib/guest-shipping-request.ts";
+import { readGuestOrder } from "../src/lib/guest-access.ts";
 import { handleRazorpayGuestRequest, handleRazorpayWebhook } from "../src/lib/razorpay-request.ts";
 import { initiateRazorpayOrder } from "../src/lib/razorpay-workflow.ts";
 import { confirmationToken, readPaymentConfirmation } from "../src/lib/payment-confirmation.ts";
@@ -242,7 +239,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261212200000_record_provider_refund_events.js");
+  assert.equal(migrationsApplied.at(-1), "20261216160000_remove_delhivery.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,
@@ -254,10 +251,6 @@ test("migrations execute in order and runtime privileges remain limited", async 
       has_column_privilege('beaulakrafts_app', 'public.inventory_reservations', 'payment_attempt_id', 'INSERT') AS link_attempt,
       has_column_privilege('beaulakrafts_app', 'public.inventory_balances', 'quantity_reserved', 'UPDATE') AS reserve_stock,
       has_column_privilege('beaulakrafts_app', 'public.inventory_reservations', 'expires_at', 'UPDATE') AS extend_directly,
-      has_column_privilege('beaulakrafts_app', 'public.order_packing', 'order_id', 'INSERT') AS insert_packing,
-      has_function_privilege('beaulakrafts_app', 'public.begin_order_packing(uuid,uuid,integer)', 'EXECUTE') AS begin_packing,
-      has_function_privilege('beaulakrafts_app', 'public.begin_payment_reservation_window(uuid,text)', 'EXECUTE') AS begin_payment_window,
-      has_table_privilege('beaulakrafts_app', 'public.payment_reservation_windows', 'INSERT') AS insert_payment_window,
       has_function_privilege('beaulakrafts_app', 'public.lock_active_inventory_locations(uuid[])', 'EXECUTE') AS lock_locations,
       has_function_privilege('beaulakrafts_app', 'public.checkout_catalog(uuid[])', 'EXECUTE') AS checkout_catalog,
       has_table_privilege('beaulakrafts_app', 'public.payment_webhook_events', 'SELECT') AS read_webhook_table,
@@ -281,8 +274,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.deepEqual(grants, {
     read_locations: true, update_locations: false, update_active: false, insert_orders: true,
     insert_items: true, insert_addresses: true, insert_attempts: true, link_attempt: true,
-    reserve_stock: true, extend_directly: false, insert_packing: false, begin_packing: true,
-    begin_payment_window: true, insert_payment_window: false,
+    reserve_stock: true, extend_directly: false,
     lock_locations: true, checkout_catalog: true, read_products: false, read_availability: false,
     read_customisation: false, read_fragrances: false, read_product_fragrances: false,
     read_webhook_table: false, read_webhook_payload: true, delete_initiation: false,
@@ -298,12 +290,12 @@ test("migrations execute in order and runtime privileges remain limited", async 
     WHERE n.nspname = 'public' AND p.proname IN
       ('lock_active_inventory_locations', 'serialize_inventory_location_activation',
        'prevent_reserved_location_deactivation', 'checkout_catalog',
-       'mark_packing_for_revalidation', 'revoke_finished_guest_access',
-       'guard_initial_reservation_expiry', 'begin_order_packing', 'begin_payment_reservation_window',
+       'revoke_finished_guest_access',
+       'guard_initial_reservation_expiry',
        'record_payment_reconciliation_audit')
     ORDER BY p.proname
   `)).rows;
-  assert.equal(functions.length, 10);
+  assert.equal(functions.length, 7);
   for (const fn of functions) {
     assert.equal(fn.owner, user);
     assert.equal(fn.prosecdef, true);
@@ -364,299 +356,13 @@ function orderRequest(body, key) {
   return new Request("https://store.example.test/api/public/checkout/orders", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": key },
-    body: JSON.stringify({ ...body,
+    body: JSON.stringify({ expectedShipping: "79.00", ...body,
       expectedPrices: body.expectedPrices ?? Object.fromEntries((body.items ?? []).map((item) => [item.productId, "100.00"])),
       accessToken: body.accessToken ?? createHash("sha256").update(key.toLowerCase()).digest("hex") }),
   });
 }
 
-test("packing, guest quote access and acceptance use a single restricted PostgreSQL transaction path", async () => {
-  const f = await publishedFixture([8]);
-  const pool = appPool();
-  const token = randomBytes(32).toString("hex");
-  try {
-    const body = { details: guestDetails, items: [{ productId: f.product, quantity: 3 }], accessToken: token };
-    const response = await handleGuestOrderRequest(orderRequest(body, randomUUID()), pool, true);
-    assert.equal(response.status, 201);
-    const order = await response.json();
-    const saved = (await admin.query("SELECT token_hash FROM guest_order_access WHERE order_id = $1", [order.id])).rows[0];
-    assert.equal(saved.token_hash, createHash("sha256").update(token).digest("hex"));
-    assert.notEqual(saved.token_hash, token);
-    const unrelated = await f.makeOrder();
-    await assert.rejects(tx((c) => c.query(
-      "INSERT INTO inventory_reservations (order_id, status, expires_at) VALUES ($1, 'active', now() + interval '1 hour')", [unrelated.order],
-    )), /invalid initial reservation/i);
-    await admin.query("GRANT INSERT (created_at) ON inventory_reservations TO beaulakrafts_app");
-    try {
-      await assert.rejects(tx((c) => c.query(
-        `INSERT INTO inventory_reservations (order_id, status, created_at, expires_at)
-         VALUES ($1, 'active', now() + interval '1 hour', now() + interval '75 minutes')`, [unrelated.order],
-      )), /invalid initial reservation/i);
-    } finally {
-      await admin.query("REVOKE INSERT (created_at) ON inventory_reservations FROM beaulakrafts_app");
-    }
-    await assert.rejects(tx((c) => c.query(
-      "SELECT public.begin_order_packing($1, $2, 121)", [order.id, adminId],
-    )), /invalid packing extension/i);
-    await assert.rejects(startPacking(pool, order.id, { consolidated: true, extensionMinutes: 120 }, adminId), /active central/i);
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    const starts = await Promise.all([
-      startPacking(pool, order.id, { consolidated: true, extensionMinutes: 120 }, adminId),
-      startPacking(pool, order.id, { consolidated: true, extensionMinutes: 120 }, adminId),
-    ]);
-    assert.deepEqual(starts.map((entry) => entry.started).sort(), [false, true]);
-    assert.deepEqual(starts[0].expiresAt, starts[1].expiresAt);
-    await assert.rejects(tx((c) => c.query(
-      "UPDATE inventory_reservations SET expires_at = expires_at + interval '1 minute' WHERE order_id = $1", [order.id],
-    )), (error) => error.code === "42501");
-    await admin.query("GRANT UPDATE (expires_at, order_id) ON inventory_reservations TO beaulakrafts_app");
-    try {
-      await assert.rejects(tx((c) => c.query(
-        "UPDATE inventory_reservations SET expires_at = expires_at + interval '1 minute' WHERE order_id = $1", [order.id],
-      )), /only be changed by the packing function/i);
-      await assert.rejects(tx((c) => c.query(
-        "UPDATE inventory_reservations SET order_id = $2 WHERE order_id = $1", [order.id, unrelated.order],
-      )), /reservation identity/i);
-    } finally {
-      await admin.query("REVOKE UPDATE (expires_at, order_id) ON inventory_reservations FROM beaulakrafts_app");
-    }
-    await assert.rejects(tx((c) => c.query(
-      "SELECT public.begin_order_packing($1, $2, 120)", [order.id, adminId],
-    )), /already been recorded/i);
-    await admin.query("GRANT DELETE ON order_packing TO beaulakrafts_app");
-    try {
-      await assert.rejects(tx((c) => c.query("DELETE FROM order_packing WHERE order_id = $1", [order.id])),
-        /cannot be deleted/i);
-    } finally {
-      await admin.query("REVOKE DELETE ON order_packing FROM beaulakrafts_app");
-    }
-    await assert.rejects(tx((c) => c.query(
-      "INSERT INTO inventory_reservations (order_id, status, expires_at) VALUES ($1, 'active', now() + interval '1 hour')", [order.id],
-    )), /invalid initial reservation/i);
-    await assert.rejects(finishPacking(pool, order.id), /measured parcel/i);
-    const parcel = { id: randomUUID(), lengthCm: "20", widthCm: "10", heightCm: "5", grossWeightGrams: "400" };
-    assert.equal((await recordParcel(pool, order.id, parcel, adminId)).created, true);
-    assert.equal((await recordParcel(pool, order.id, parcel, adminId)).created, false);
-    await assert.rejects(recordParcel(pool, order.id, { ...parcel, widthCm: "11" }, adminId), /conflicts/i);
-    assert.equal((await finishPacking(pool, order.id)).ready, true);
-    await assert.rejects(requestShippingQuote(pool, order.id, randomUUID(), {
-      quote: async () => { throw new Error("mock carrier failure"); },
-    }), /mock carrier failure/);
-    const requestId = randomUUID();
-    const carrier = { quote: async () => ({ amount: "47.20", chargeableWeightGrams: 400 }) };
-    const quote = await requestShippingQuote(pool, order.id, requestId, carrier);
-    assert.equal(quote.amount, "47.20");
-    assert.equal((await requestShippingQuote(pool, order.id, requestId, carrier)).replayed, true);
-    const stored = (await admin.query("SELECT amount::text, response FROM order_shipping_quotes WHERE id = $1", [quote.id])).rows[0];
-    assert.deepEqual(stored, { amount: "47.20", response: { amount: "47.20", chargeableWeightGrams: 400 } });
-    await assert.rejects(readGuestShippingQuote(pool, order.id, randomBytes(32).toString("hex")), /access is unavailable/i);
-    const preview = await readGuestShippingQuote(pool, order.id, token);
-    assert.equal(preview.quote.amount, "47.20");
-    assert.equal(preview.quote.total, "347.20");
-    const tampered = new Request("https://store.example.test/api/public/checkout/order-access", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: order.id, action: "accept", quoteId: quote.id, amount: "0.01" }),
-    });
-    const outcomes = await Promise.all([
-      handleGuestShippingRequest(tampered, pool, true).then(async (result) => {
-        assert.equal(result.status, 200);
-        return result.json();
-      }),
-      acceptGuestShippingQuote(pool, order.id, token, quote.id),
-    ]);
-    assert.deepEqual(outcomes.map((item) => item.replayed).sort(), [false, true]);
-    const amounts = (await admin.query(
-      `SELECT o.shipping_amount::text, o.total_amount::text, p.amount::text
-       FROM orders o JOIN payment_attempts p ON p.order_id = o.id WHERE o.id = $1`, [order.id],
-    )).rows[0];
-    assert.deepEqual(amounts, { shipping_amount: "47.20", total_amount: "347.20", amount: "347.20" });
-    assert.equal((await recordCarrierInvoice(pool, order.id, { reference: `invoice-${order.id}`, amount: "50.00" }, adminId)).recorded, true);
-    assert.equal((await recordCarrierInvoice(pool, order.id, { reference: `invoice-${order.id}`, amount: "50.00" }, adminId)).recorded, false);
-    assert.equal((await admin.query("SELECT shipping_amount::text FROM orders WHERE id = $1", [order.id])).rows[0].shipping_amount, "47.20");
-    assert.equal((await admin.query("SELECT business_adjustment::text FROM carrier_shipping_invoices WHERE order_id = $1", [order.id])).rows[0].business_adjustment, "2.80");
-  } finally { await pool.end(); }
-});
-
-test("guests recover expired quotes only when the carrier rate still matches the accepted amount", async () => {
-  const f = await publishedFixture([8]);
-  const pool = appPool();
-  const token = randomBytes(32).toString("hex");
-  try {
-    const response = await handleGuestOrderRequest(orderRequest({
-      details: guestDetails, items: [{ productId: f.product, quantity: 3 }], accessToken: token,
-    }, randomUUID()), pool, true);
-    const order = await response.json();
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    await startPacking(pool, order.id, { consolidated: true, extensionMinutes: 120 }, adminId);
-    await recordParcel(pool, order.id, { id: randomUUID(), lengthCm: "20", widthCm: "10", heightCm: "5", grossWeightGrams: "400" }, adminId);
-    await finishPacking(pool, order.id);
-    const initialCarrier = { quote: async () => ({ amount: "47.20", chargeableWeightGrams: 400 }) };
-    await assert.rejects(refreshGuestShippingQuote(pool, order.id, token, randomUUID(), initialCarrier), /first shipping quote/i);
-    const initial = await requestShippingQuote(pool, order.id, randomUUID(), initialCarrier);
-    await admin.query(
-      "UPDATE order_shipping_quotes SET quoted_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = $1", [initial.id],
-    );
-    await assert.rejects(refreshGuestShippingQuote(pool, order.id, randomBytes(32).toString("hex"), randomUUID(), initialCarrier), /access is unavailable/i);
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: false }, adminId);
-    await assert.rejects(refreshGuestShippingQuote(pool, order.id, token, randomUUID(), initialCarrier), /pickup/i);
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-
-    let calls = 0;
-    let release;
-    const both = new Promise((resolve) => { release = resolve; });
-    const concurrentCarrier = { quote: async () => {
-      calls++;
-      const amount = calls === 1 ? "51.00" : "59.00";
-      if (calls === 2) release();
-      await both;
-      return { amount, chargeableWeightGrams: 400 };
-    } };
-    const refreshed = await Promise.all([
-      refreshGuestShippingQuote(pool, order.id, token, randomUUID(), concurrentCarrier),
-      refreshGuestShippingQuote(pool, order.id, token, randomUUID(), concurrentCarrier),
-    ]);
-    assert.equal(calls, 2);
-    assert.equal(refreshed[0].id, refreshed[1].id);
-    assert.equal(refreshed[0].amount, refreshed[1].amount);
-    assert.deepEqual(refreshed.map((item) => item.replayed).sort(), [false, true]);
-    assert.equal((await admin.query("SELECT count(*)::int AS count FROM order_shipping_quotes WHERE order_id = $1", [order.id])).rows[0].count, 2);
-    await acceptGuestShippingQuote(pool, order.id, token, refreshed[0].id);
-    const fixed = refreshed[0].amount;
-    await admin.query(
-      `UPDATE order_shipping_quotes SET quoted_at = now() - interval '2 hours',
-       accepted_at = now() - interval '90 minutes', expires_at = now() - interval '1 hour' WHERE id = $1`, [refreshed[0].id],
-    );
-    const request = new Request("https://store.example.test/api/public/checkout/order-access", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: order.id, action: "refresh", requestId: randomUUID() }),
-    });
-    const changed = await handleGuestShippingRequest(request, pool, true, () => ({
-      quote: async () => ({ amount: "99.00", chargeableWeightGrams: 400 }),
-    }));
-    assert.equal(changed.status, 409);
-    assert.equal((await readGuestShippingQuote(pool, order.id, token)).quote, null);
-    const result = await handleGuestShippingRequest(new Request("https://store.example.test/api/public/checkout/order-access", {
-      method: "POST",
-      headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
-      body: JSON.stringify({ orderId: order.id, action: "refresh", requestId: randomUUID() }),
-    }), pool, true, () => ({
-      quote: async () => ({ amount: fixed, chargeableWeightGrams: 400 }),
-    }));
-    assert.equal(result.status, 200);
-    const renewed = await result.json();
-    assert.equal(renewed.amount, fixed);
-    const stored = (await admin.query("SELECT amount::text, response FROM order_shipping_quotes WHERE id = $1", [renewed.id])).rows[0];
-    assert.equal(stored.amount, fixed);
-    assert.equal(stored.response.amount, fixed);
-    const preview = await readGuestShippingQuote(pool, order.id, token);
-    assert.equal(preview.quote.accepted, false);
-    await acceptGuestShippingQuote(pool, order.id, token, renewed.id);
-    const amounts = (await admin.query(
-      `SELECT o.shipping_amount::text, o.total_amount::text, p.amount::text
-       FROM orders o JOIN payment_attempts p ON p.order_id = o.id WHERE o.id = $1`, [order.id],
-    )).rows[0];
-    assert.equal(amounts.shipping_amount, fixed);
-    assert.equal(amounts.total_amount, amounts.amount);
-    await admin.query(
-      `UPDATE order_shipping_quotes SET quoted_at = now() - interval '2 hours',
-       accepted_at = now() - interval '90 minutes', expires_at = now() - interval '1 hour' WHERE id = $1`, [renewed.id],
-    );
-    const reservation = (await admin.query(
-      "SELECT id, created_at, expires_at FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0];
-    let expiryStarted;
-    let finishExpiryQuote;
-    const expiryStartedPromise = new Promise((resolve) => { expiryStarted = resolve; });
-    const expiryQuoteFinish = new Promise((resolve) => { finishExpiryQuote = resolve; });
-    const expiring = refreshGuestShippingQuote(pool, order.id, token, randomUUID(), { quote: async () => {
-      expiryStarted();
-      await expiryQuoteFinish;
-      return { amount: "70.00", chargeableWeightGrams: 400 };
-    } });
-    await expiryStartedPromise;
-    await admin.query(
-      "UPDATE inventory_reservations SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 minute' WHERE id = $1",
-      [reservation.id],
-    );
-    finishExpiryQuote();
-    await assert.rejects(expiring, /active reservation/i);
-    await admin.query("UPDATE inventory_reservations SET created_at = $2, expires_at = $3 WHERE id = $1",
-      [reservation.id, reservation.created_at, reservation.expires_at]);
-    let carrierStarted;
-    let finishCarrier;
-    const started = new Promise((resolve) => { carrierStarted = resolve; });
-    const finish = new Promise((resolve) => { finishCarrier = resolve; });
-    const inFlight = refreshGuestShippingQuote(pool, order.id, token, randomUUID(), { quote: async () => {
-      carrierStarted();
-      await finish;
-      return { amount: "70.00", chargeableWeightGrams: 400 };
-    } });
-    await started;
-    await admin.query("UPDATE payment_attempts SET provider_order_id = $2 WHERE order_id = $1", [order.id, `provider-${randomUUID()}`]);
-    finishCarrier();
-    await assert.rejects(inFlight, /reconciliation/i);
-    assert.equal((await admin.query("SELECT count(*)::int AS count FROM order_shipping_quotes WHERE order_id = $1", [order.id])).rows[0].count, 3);
-    await admin.query("UPDATE orders SET status = 'paid', paid_at = clock_timestamp() WHERE id = $1", [order.id]);
-    await assert.rejects(refreshGuestShippingQuote(pool, order.id, token, randomUUID(), initialCarrier), /access is unavailable/i);
-    assert.equal((await admin.query("SELECT shipping_amount::text FROM orders WHERE id = $1", [order.id])).rows[0].shipping_amount, fixed);
-  } finally { await pool.end(); }
-});
-
-test("shipping migration rollback refuses to remove existing workflow records", async () => {
-  const statements = [];
-  require("../migrations/20261212110000_prepare_packing_shipping.js").down({
-    sql: (sql) => statements.push(sql),
-  });
-  await admin.query("BEGIN");
-  try {
-    await assert.rejects(admin.query(statements.join("\n")), /Cannot remove shipping workflow/);
-  } finally {
-    await admin.query("ROLLBACK");
-  }
-  assert.ok((await admin.query("SELECT count(*)::int AS count FROM order_packing")).rows[0].count > 0);
-});
-
-test("direct packing function requires payment reconciliation", async () => {
-  const f = await publishedFixture([5]);
-  const pool = appPool();
-  try {
-    const response = await handleGuestOrderRequest(orderRequest({
-      details: guestDetails, items: [{ productId: f.product, quantity: 3 }],
-    }, randomUUID()), pool, true);
-    const order = await response.json();
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    const reservation = (await admin.query(
-      "SELECT id, created_at, expires_at FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0];
-    await admin.query(
-      "UPDATE inventory_reservations SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 minute' WHERE id = $1",
-      [reservation.id],
-    );
-    await assert.rejects(tx((client) => client.query(
-      "SELECT public.begin_order_packing($1, $2, 120)", [order.id, adminId],
-    )), /reservation is not active/i);
-    await admin.query("UPDATE inventory_reservations SET created_at = $2, expires_at = $3 WHERE id = $1",
-      [reservation.id, reservation.created_at, reservation.expires_at]);
-    await admin.query(
-      `UPDATE payment_attempts SET status = 'created', amount = 300, provider_order_id = $2 WHERE order_id = $1`,
-      [order.id, `provider-${randomUUID()}`],
-    );
-    await assert.rejects(tx((client) => client.query(
-      "SELECT public.begin_order_packing($1, $2, 120)", [order.id, adminId],
-    )), /payment requires reconciliation/i);
-    await assert.rejects(tx(async (client) => {
-      await client.query("UPDATE orders SET status = 'pending_payment', shipping_amount = 0, total_amount = 300 WHERE id = $1", [order.id]);
-      await client.query("UPDATE inventory_reservations SET status = 'released', resolved_at = now() WHERE order_id = $1", [order.id]);
-      await client.query("INSERT INTO inventory_reservations (order_id, status, expires_at) VALUES ($1, 'active', now() + interval '15 minutes')", [order.id]);
-    }), /invalid initial reservation/i);
-    assert.equal((await admin.query("SELECT count(*)::int AS count FROM order_packing WHERE order_id = $1", [order.id])).rows[0].count, 0);
-    assert.equal((await admin.query("SELECT quantity_reserved FROM inventory_balances WHERE product_id = $1", [f.product])).rows[0].quantity_reserved, 3);
-  } finally { await pool.end(); }
-});
-
-async function paymentFixture(pool, stock = [8], extensionMinutes = 120, tierPrice = null) {
+async function paymentFixture(pool, stock = [8], tierPrice = null) {
   const f = await publishedFixture(stock);
   if (tierPrice !== null) {
     await admin.query(
@@ -670,21 +376,13 @@ async function paymentFixture(pool, stock = [8], extensionMinutes = 120, tierPri
     expectedPrices: { [f.product]: tierPrice ?? "100.00" },
   }, randomUUID()), pool, true);
   const order = await response.json();
-  await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-  await startPacking(pool, order.id, { consolidated: true, extensionMinutes }, adminId);
-  await recordParcel(pool, order.id, { id: randomUUID(), lengthCm: "20", widthCm: "10", heightCm: "5", grossWeightGrams: "400" }, adminId);
-  await finishPacking(pool, order.id);
-  const quote = await requestShippingQuote(pool, order.id, randomUUID(), {
-    quote: async () => ({ amount: "47.20", chargeableWeightGrams: 400 }),
-  });
-  return { f, token, order, quote };
+  return { f, token, order };
 }
 
 test("payment rejects changed bulk tiers and product prices before contacting Razorpay", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let providerCalls = 0;
     const provider = {
       createOrder: async (receipt, amount) => {
@@ -704,11 +402,10 @@ test("payment rejects changed bulk tiers and product prices before contacting Ra
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /prices have changed/i);
     assert.equal(providerCalls, 0);
     await admin.query("UPDATE products SET product_price = 100.00 WHERE id = $1", [f.product]);
-    assert.equal((await initiateRazorpayOrder(pool, order.id, token, provider)).amount, 34720);
+    assert.equal((await initiateRazorpayOrder(pool, order.id, token, provider)).amount, 37900);
     assert.equal(providerCalls, 1);
-    const bulk = await paymentFixture(pool, [8], 120, "90.00");
-    await acceptGuestShippingQuote(pool, bulk.order.id, bulk.token, bulk.quote.id);
-    assert.equal((await initiateRazorpayOrder(pool, bulk.order.id, bulk.token, provider)).amount, 31720);
+    const bulk = await paymentFixture(pool, [8], "90.00");
+    assert.equal((await initiateRazorpayOrder(pool, bulk.order.id, bulk.token, provider)).amount, 34900);
     assert.equal(providerCalls, 2);
   } finally { await pool.end(); }
 });
@@ -717,8 +414,7 @@ test("catalog updates wait for payment creation and changed prices are rejected 
   const pool = appPool();
   try {
     for (const change of ["price", "tier"]) {
-      const { f, token, order, quote } = await paymentFixture(pool);
-      await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+      const { f, token, order } = await paymentFixture(pool);
       let entered;
       let release;
       const started = new Promise((resolve) => { entered = resolve; });
@@ -775,8 +471,7 @@ function refundWebhook(eventId, event, refund, payment, secret = "webhook-secret
 test("refund events are recorded independently, deduplicated and quarantined without moving stock", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let providerOrder;
     await initiateRazorpayOrder(pool, order.id, token, {
       createOrder: async (receipt, amount) => (providerOrder = {
@@ -785,7 +480,7 @@ test("refund events are recorded independently, deduplicated and quarantined wit
       findOrder: async () => providerOrder,
     });
     const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: providerOrder.id,
-      amount: 34720, currency: "INR", captured: false };
+      amount: 37900, currency: "INR", captured: false };
     const refund = { id: `rfnd_${randomBytes(8).toString("hex")}`, payment_id: payment.id,
       amount: 1000, currency: "INR", status: "processed" };
     const eventId = `evt_${randomBytes(8).toString("hex")}`;
@@ -817,121 +512,10 @@ test("refund events are recorded independently, deduplicated and quarantined wit
   } finally { await pool.end(); }
 });
 
-test("shipping acceptance creates one guarded thirty-minute payment window under concurrency", async () => {
-  const pool = appPool();
-  try {
-    const { token, order, quote } = await paymentFixture(pool, [8], 1);
-    const before = (await admin.query(
-      "SELECT expires_at FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0].expires_at;
-    await assert.rejects(tx((client) => client.query(
-      "SELECT public.begin_payment_reservation_window($1, $2)", [order.id, "0".repeat(64)],
-    )), /not eligible/i);
-    const results = await Promise.all([
-      acceptGuestShippingQuote(pool, order.id, token, quote.id),
-      acceptGuestShippingQuote(pool, order.id, token, quote.id),
-    ]);
-    assert.deepEqual(results.map((result) => result.replayed).sort(), [false, true]);
-    const window = (await admin.query(
-      `SELECT w.accepted_at, w.expires_at, r.expires_at AS reservation_expires,
-              (SELECT count(*)::int FROM payment_reservation_windows WHERE order_id = $1) AS count
-       FROM payment_reservation_windows w JOIN inventory_reservations r ON r.id = w.reservation_id
-       WHERE w.order_id = $1`, [order.id],
-    )).rows[0];
-    assert.equal(window.count, 1);
-    assert.equal(window.expires_at.getTime() - window.accepted_at.getTime(), 30 * 60 * 1000);
-    assert.ok(window.expires_at > before);
-    assert.equal(window.reservation_expires.getTime(), window.expires_at.getTime());
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
-    assert.equal((await admin.query(
-      "SELECT expires_at FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0].expires_at.getTime(), window.expires_at.getTime());
-    await assert.rejects(tx((client) => client.query(
-      "UPDATE inventory_reservations SET expires_at = expires_at + interval '1 minute' WHERE order_id = $1",
-      [order.id],
-    )), (error) => error.code === "42501");
-  } finally { await pool.end(); }
-});
-
-test("payment window preserves a longer active reservation", async () => {
-  const pool = appPool();
-  try {
-    const { token, order, quote } = await paymentFixture(pool);
-    const before = (await admin.query(
-      "SELECT expires_at FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0].expires_at;
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
-    const row = (await admin.query(
-      `SELECT w.expires_at, r.expires_at AS reservation_expires
-       FROM payment_reservation_windows w JOIN inventory_reservations r ON r.id = w.reservation_id
-       WHERE w.order_id = $1`, [order.id],
-    )).rows[0];
-    assert.equal(row.expires_at.getTime(), before.getTime());
-    assert.equal(row.reservation_expires.getTime(), before.getTime());
-  } finally { await pool.end(); }
-});
-
-test("payment window rejects a reservation that expires while waiting for the quote lock", async () => {
-  const pool = appPool();
-  let blocker;
-  let payment;
-  try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await tx(async (client) => {
-      const attempt = (await client.query(
-        "SELECT id FROM payment_attempts WHERE order_id = $1", [order.id],
-      )).rows[0].id;
-      await finaliseShippingQuoteInTransaction(client, order.id, attempt, "47.20");
-      await client.query("UPDATE order_shipping_quotes SET accepted_at = clock_timestamp() WHERE id = $1", [quote.id]);
-    });
-    const expiry = (await admin.query(
-      `UPDATE inventory_reservations SET expires_at = clock_timestamp() + interval '5 seconds'
-       WHERE order_id = $1 RETURNING expires_at`, [order.id],
-    )).rows[0].expires_at;
-    blocker = await connect();
-    payment = await connect(true);
-    await blocker.query("BEGIN");
-    await blocker.query("SELECT id FROM order_shipping_quotes WHERE id = $1 FOR UPDATE", [quote.id]);
-    await payment.query("BEGIN");
-    const pending = settled(payment.query(
-      "SELECT public.begin_payment_reservation_window($1, $2)",
-      [order.id, createHash("sha256").update(token).digest("hex")],
-    ));
-    await waitForBlock(payment, blocker);
-    assert.equal((await admin.query(
-      "SELECT expires_at > clock_timestamp() AS active FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0].active, true);
-    await admin.query(
-      `SELECT pg_sleep(GREATEST(0, EXTRACT(EPOCH FROM (expires_at - clock_timestamp()))) + 0.1)
-       FROM inventory_reservations WHERE order_id = $1`, [order.id],
-    );
-    assert.equal((await admin.query(
-      "SELECT expires_at <= clock_timestamp() AS expired FROM inventory_reservations WHERE order_id = $1", [order.id],
-    )).rows[0].expired, true);
-    await blocker.query("COMMIT");
-    const result = await pending;
-    assert.match(result.error?.message ?? "", /reservation is not active/i);
-    await payment.query("ROLLBACK");
-    const state = (await admin.query(
-      `SELECT r.expires_at, r.status,
-              (SELECT count(*)::int FROM payment_reservation_windows WHERE order_id = $1) AS windows
-       FROM inventory_reservations r WHERE r.order_id = $1`, [order.id],
-    )).rows[0];
-    assert.equal(state.expires_at.getTime(), expiry.getTime());
-    assert.equal(state.status, "active");
-    assert.equal(state.windows, 0);
-  } finally {
-    if (blocker) await blocker.end();
-    if (payment) await payment.end();
-    await pool.end();
-  }
-});
-
 test("failed payment retries require a current quote and provider reconciliation", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let creates = 0;
     let payments = [];
@@ -949,16 +533,7 @@ test("failed payment retries require a current quote and provider reconciliation
     assert.equal((await handleRazorpayWebhook(
       razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.failed", failed), pool, "webhook-secret",
     )).status, 200);
-    await admin.query(
-      `UPDATE order_shipping_quotes SET quoted_at = now() - interval '2 hours',
-       accepted_at = now() - interval '90 minutes', expires_at = now() - interval '1 hour' WHERE id = $1`, [quote.id],
-    );
-    const view = await readGuestShippingQuote(pool, order.id, token);
-    assert.equal(view.quote, null);
-    await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /shipping quote/i);
-    await admin.query(
-      "UPDATE order_shipping_quotes SET expires_at = clock_timestamp() + interval '10 minutes' WHERE id = $1", [quote.id],
-    );
+    assert.equal((await readGuestOrder(pool, order.id, token)).quote.total, "379.00");
     payments = [{ id: failed.id, orderId: saved.id, status: "authorized", amount: initial.amount, currency: "INR" }];
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /pending or requires reconciliation/i);
     payments[0].status = "created";
@@ -973,59 +548,23 @@ test("failed payment retries require a current quote and provider reconciliation
     provider.orderPayments = async () => { throw new Error("provider unavailable"); };
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /provider unavailable/i);
     provider.orderPayments = fetchPayments;
-    await admin.query("UPDATE order_shipping_quotes SET amount = 48.20 WHERE id = $1", [quote.id]);
-    await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /shipping quote/i);
-    await admin.query("UPDATE order_shipping_quotes SET amount = 47.20 WHERE id = $1", [quote.id]);
-    await admin.query("UPDATE order_shipping_quotes SET response = jsonb_set(response, '{amount}', '\"99.00\"') WHERE id = $1", [quote.id]);
-    await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /shipping quote/i);
-    await admin.query("UPDATE order_shipping_quotes SET response = jsonb_set(response, '{amount}', '\"47.20\"') WHERE id = $1", [quote.id]);
     assert.deepEqual(await initiateRazorpayOrder(pool, order.id, token, provider), initial);
     assert.equal(creates, 1);
     assert.equal((await admin.query("SELECT count(*)::int AS count FROM payment_attempts WHERE order_id = $1", [order.id])).rows[0].count, 1);
-    assert.equal((await admin.query("SELECT total_amount::text FROM orders WHERE id = $1", [order.id])).rows[0].total_amount, "347.20");
-  } finally { await pool.end(); }
-});
-
-test("payment capture succeeds after the original reservation deadline within the payment window", async () => {
-  const pool = appPool();
-  try {
-    const { token, order, quote } = await paymentFixture(pool, [8], 1);
-    const original = (await admin.query(
-      `UPDATE inventory_reservations SET expires_at = clock_timestamp() + interval '5 seconds'
-       WHERE order_id = $1 RETURNING expires_at`, [order.id],
-    )).rows[0].expires_at;
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
-    let saved;
-    const provider = {
-      createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
-      findOrder: async () => saved,
-      orderPayments: async () => [],
-    };
-    await initiateRazorpayOrder(pool, order.id, token, provider);
-    await new Promise((resolve) => setTimeout(resolve, Math.max(0, original.getTime() - Date.now()) + 100));
-    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 34720, currency: "INR" };
-    assert.equal((await handleRazorpayWebhook(
-      razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment), pool, "webhook-secret",
-    )).status, 200);
-    const state = (await admin.query(
-      `SELECT o.status, r.status AS reservation_status, r.expires_at > clock_timestamp() AS still_in_window
-       FROM orders o JOIN inventory_reservations r ON r.order_id = o.id WHERE o.id = $1`, [order.id],
-    )).rows[0];
-    assert.deepEqual(state, { status: "paid", reservation_status: "confirmed", still_in_window: true });
+    assert.equal((await admin.query("SELECT total_amount::text FROM orders WHERE id = $1", [order.id])).rows[0].total_amount, "379.00");
   } finally { await pool.end(); }
 });
 
 test("missed capture webhook is recovered through provider reconciliation", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     const paymentId = `pay_${randomBytes(8).toString("hex")}`;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => saved,
-      orderPayments: async () => [{ id: paymentId, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: paymentId, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /pending or requires reconciliation/i);
@@ -1050,8 +589,7 @@ test("missed capture webhook is recovered through provider reconciliation", asyn
 test("runtime role cannot forge or alter reconciliation audit outcomes", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
@@ -1116,8 +654,7 @@ test("runtime role cannot forge or alter reconciliation audit outcomes", async (
 test("reconciliation fails closed when the audit key is missing or mismatched", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let lookups = 0;
     const provider = {
@@ -1151,13 +688,12 @@ async function agePaymentInitiation(orderId) {
 test("automated reconciliation recovers a missed capture and audits the system source", async () => {
   const pool = appPool(1);
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => ({ ...saved, status: "paid" }),
-      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     assert.deepEqual(await runPaymentReconciliationBatch(pool, provider), { processed: 0, failed: 0 });
@@ -1183,8 +719,7 @@ test("automated reconciliation recovers a missed capture and audits the system s
 test("automated reconciliation recovers a lost order-creation response by receipt", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let found = false;
     let creates = 0;
@@ -1195,7 +730,7 @@ test("automated reconciliation recovers a lost order-creation response by receip
         throw new Error("lost response");
       },
       findOrder: async () => found ? saved : null,
-      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /lost response/i);
     await agePaymentInitiation(order.id);
@@ -1214,8 +749,7 @@ test("automated reconciliation recovers a lost order-creation response by receip
 test("an interrupted reconciliation is audited and retried only after its backoff", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
@@ -1247,8 +781,7 @@ test("an interrupted reconciliation is audited and retried only after its backof
 test("automated reconciliation bounds failures and unresolved checks without releasing stock", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     let available = false;
     const provider = {
@@ -1291,8 +824,7 @@ test("automated reconciliation bounds failures and unresolved checks without rel
 test("automated reconciliation escalates mismatched captures and preserves stock", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
@@ -1313,8 +845,7 @@ test("automated reconciliation escalates mismatched captures and preserves stock
 test("automated reconciliation escalates a capture alongside another pending payment", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     let pending = true;
     const capturedId = `pay_${randomBytes(8).toString("hex")}`;
@@ -1323,8 +854,8 @@ test("automated reconciliation escalates a capture alongside another pending pay
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => saved,
       orderPayments: async () => [
-        { id: capturedId, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" },
-        ...(pending ? [{ id: authorizedId, orderId: saved.id, amount: 34720, currency: "INR", status: "authorized" }] : []),
+        { id: capturedId, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" },
+        ...(pending ? [{ id: authorizedId, orderId: saved.id, amount: 37900, currency: "INR", status: "authorized" }] : []),
       ],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
@@ -1341,7 +872,7 @@ test("automated reconciliation escalates a capture alongside another pending pay
       [order.id],
     )).rows[0].escalated);
     assert.equal(await escalated(), true);
-    const payment = { id: capturedId, order_id: saved.id, amount: 34720, currency: "INR", status: "captured" };
+    const payment = { id: capturedId, order_id: saved.id, amount: 37900, currency: "INR", status: "captured" };
     assert.equal((await handleRazorpayWebhook(razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment), pool, "webhook-secret")).status, 200);
     assert.equal(await escalated(), true);
     pending = false;
@@ -1353,13 +884,12 @@ test("automated reconciliation escalates a capture alongside another pending pay
 test("automated late capture goes to existing manual stock review", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => saved,
-      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     await agePaymentInitiation(order.id);
@@ -1381,8 +911,7 @@ test("automated late capture goes to existing manual stock review", async () => 
 test("automated, admin and webhook reconciliation cannot process the same payment concurrently", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let startLookup;
     let finishLookup;
@@ -1392,7 +921,7 @@ test("automated, admin and webhook reconciliation cannot process the same paymen
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => { startLookup(); await gate; return saved; },
-      orderPayments: async () => [{ id: paymentId, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: paymentId, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     await agePaymentInitiation(order.id);
@@ -1401,7 +930,7 @@ test("automated, admin and webhook reconciliation cannot process the same paymen
     try {
       assert.equal(await reconcilePaymentAutomatically(pool, order.id, provider), null);
       await assert.rejects(reconcilePayment(pool, order.id, adminId, provider), /already in progress/i);
-      const payment = { id: paymentId, order_id: saved.id, amount: 34720, currency: "INR", status: "captured" };
+      const payment = { id: paymentId, order_id: saved.id, amount: 37900, currency: "INR", status: "captured" };
       const webhook = razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment);
       const body = await webhook.clone().text();
       const replay = () => new Request(webhook.url, { method: "POST", headers: webhook.headers, body });
@@ -1425,8 +954,7 @@ test("provider lookup runs without holding a database transaction or pool connec
     },
   };
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let startLookup;
     let finishLookup;
@@ -1457,8 +985,7 @@ test("provider lookup runs without holding a database transaction or pool connec
 test("expired reconciliation claims recover and stale provider responses cannot overwrite newer results", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let startLookup;
     let finishLookup;
@@ -1469,7 +996,7 @@ test("expired reconciliation claims recover and stale provider responses cannot 
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => { startLookup(); await gate; return saved; },
-      orderPayments: async () => [{ id: oldPaymentId, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: oldPaymentId, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     await agePaymentInitiation(order.id);
@@ -1488,7 +1015,7 @@ test("expired reconciliation claims recover and stale provider responses cannot 
       );
       const newer = {
         findOrder: async () => saved,
-        orderPayments: async () => [{ id: newPaymentId, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+        orderPayments: async () => [{ id: newPaymentId, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
       };
       assert.equal((await reconcilePayment(pool, order.id, adminId, newer)).outcome, "captured");
     } finally { finishLookup(); }
@@ -1509,8 +1036,7 @@ test("a stale reconciliation failure cannot release a replacement claim", async 
   let releaseOld;
   let releaseNew;
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let oldStarted;
     let newStarted;
@@ -1563,8 +1089,7 @@ test("reconciliation rolls back if its claim expires while waiting for the order
   let blocker;
   let finishLookup;
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let startLookup;
     const started = new Promise((resolve) => { startLookup = resolve; });
@@ -1572,7 +1097,7 @@ test("reconciliation rolls back if its claim expires while waiting for the order
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => { startLookup(); await gate; return saved; },
-      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     await agePaymentInitiation(order.id);
@@ -1609,8 +1134,7 @@ test("reconciliation rolls back if its claim expires while waiting for the order
 test("lost provider creation response recovers the original order and checks its payments", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool, [8], 1);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     let creates = 0;
     let checks = 0;
@@ -1629,7 +1153,8 @@ test("lost provider creation response recovers the original order and checks its
     assert.equal(creates, 1);
     lookupAvailable = true;
     const result = await initiateRazorpayOrder(pool, order.id, token, provider);
-    assert.deepEqual(result, { providerOrderId: saved.id, amount: 34720 });
+    assert.equal(result.providerOrderId, saved.id);
+    assert.equal(result.amount, 37900);
     assert.equal(creates, 1);
     assert.equal(checks, 1);
     assert.equal((await admin.query("SELECT provider_order_id FROM payment_attempts WHERE order_id = $1", [order.id])).rows[0].provider_order_id, saved.id);
@@ -1639,7 +1164,7 @@ test("lost provider creation response recovers the original order and checks its
 test("Razorpay initiation and captured webhook are idempotent and use server totals", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
+    const { f, token, order } = await paymentFixture(pool);
     let calls = 0;
     let saved;
     const provider = {
@@ -1651,8 +1176,6 @@ test("Razorpay initiation and captured webhook are idempotent and use server tot
       findOrder: async () => saved ?? null,
       orderPayments: async () => [],
     };
-    await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /accept a current shipping quote/i);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
     const request = new Request("https://store.example.test/api/public/checkout/payment", {
       method: "POST", headers: { "content-type": "application/json", authorization: `Bearer ${token}` },
       body: JSON.stringify({ action: "initiate", orderId: order.id, amount: 1 }),
@@ -1660,7 +1183,7 @@ test("Razorpay initiation and captured webhook are idempotent and use server tot
     const response = await handleRazorpayGuestRequest(request, pool, true, "key_test", "key-secret", provider);
     assert.equal(response.status, 200);
     const initiated = await response.json();
-    assert.equal(initiated.amount, 34720);
+    assert.equal(initiated.amount, 37900);
     assert.equal((await initiateRazorpayOrder(pool, order.id, token, provider)).providerOrderId, saved.id);
     assert.equal(calls, 1);
     const paymentId = `pay_${randomBytes(8).toString("hex")}`;
@@ -1672,7 +1195,7 @@ test("Razorpay initiation and captured webhook are idempotent and use server tot
     assert.equal((await handleRazorpayGuestRequest(verify, pool, true, "key_test", "key-secret", provider)).status, 200);
     const beforeCapture = (await admin.query("SELECT status, paid_at FROM orders WHERE id = $1", [order.id])).rows[0];
     assert.deepEqual(beforeCapture, { status: "pending_payment", paid_at: null });
-    const payment = { id: paymentId, order_id: saved.id, status: "captured", amount: 34720, currency: "INR" };
+    const payment = { id: paymentId, order_id: saved.id, status: "captured", amount: 37900, currency: "INR" };
     const failed = { ...payment, id: `pay_${randomBytes(8).toString("hex")}`, status: "failed" };
     assert.equal((await handleRazorpayWebhook(razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.failed", failed), pool, "webhook-secret")).status, 200);
     assert.equal((await admin.query("SELECT quantity_reserved FROM inventory_balances WHERE product_id = $1", [f.product])).rows[0].quantity_reserved, 3);
@@ -1699,8 +1222,7 @@ test("Razorpay initiation and captured webhook are idempotent and use server tot
 test("uncertain provider initiation retains stock and late capture goes to manual review", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let calls = 0;
     let providerOrder;
     const provider = {
@@ -1722,7 +1244,7 @@ test("uncertain provider initiation retains stock and late capture goes to manua
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /order changed during payment setup/i);
     assert.equal((await admin.query("SELECT provider_order_id FROM payment_attempts WHERE order_id = $1", [order.id])).rows[0].provider_order_id, providerOrder.id);
     assert.equal(calls, 1);
-    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: providerOrder.id, status: "captured", amount: 34720, currency: "INR" };
+    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: providerOrder.id, status: "captured", amount: 37900, currency: "INR" };
     const [webhook, expiry] = await Promise.all([
       handleRazorpayWebhook(razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment), pool, "webhook-secret"),
       expireOrderReservation(pool, order.id, reservation).then((value) => ({ value }), (error) => ({ error })),
@@ -1748,8 +1270,7 @@ test("uncertain provider initiation retains stock and late capture goes to manua
 test("concurrent payment initiation never issues duplicate provider orders", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let started;
     let complete;
     const startedPromise = new Promise((resolve) => { started = resolve; });
@@ -1769,9 +1290,13 @@ test("concurrent payment initiation never issues duplicate provider orders", asy
     };
     const first = initiateRazorpayOrder(pool, order.id, token, provider);
     await startedPromise;
-    await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /temporarily unavailable/i);
+    // The second attempt waits on the order lock, then reuses the first one.
+    const second = settled(initiateRazorpayOrder(pool, order.id, token, provider));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal(calls, 1);
     complete();
     assert.equal((await first).providerOrderId, saved.id);
+    assert.equal((await second).value?.providerOrderId, saved.id);
     assert.equal((await initiateRazorpayOrder(pool, order.id, token, provider)).providerOrderId, saved.id);
     assert.equal(calls, 1);
   } finally { await pool.end(); }
@@ -1780,8 +1305,7 @@ test("concurrent payment initiation never issues duplicate provider orders", asy
 test("late capture does not move an already cancelled order backwards", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => {
@@ -1792,7 +1316,7 @@ test("late capture does not move an already cancelled order backwards", async ()
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     await admin.query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [order.id]);
-    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 34720, currency: "INR" };
+    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 37900, currency: "INR" };
     assert.equal((await handleRazorpayWebhook(razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment), pool, "webhook-secret")).status, 200);
     const state = (await admin.query(
       `SELECT o.status, p.status AS payment_status
@@ -1806,8 +1330,7 @@ test("late capture does not move an already cancelled order backwards", async ()
 test("separate confirmation capability survives payment but cannot authorize checkout", async () => {
   const pool = appPool();
   try {
-    const { token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
@@ -1822,7 +1345,6 @@ test("separate confirmation capability survives payment but cannot authorize che
     await assert.rejects(readPaymentConfirmation(pool, randomBytes(32).toString("hex")), /access is unavailable/i);
     await assert.rejects(initiateRazorpayOrder(pool, order.id, readToken, provider), /access is unavailable/i);
     const other = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, other.order.id, other.token, other.quote.id);
     await initiateRazorpayOrder(pool, other.order.id, other.token, {
       createOrder: async (receipt, amount) => ({ id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => { throw new Error("Unexpected provider lookup."); },
@@ -1831,14 +1353,14 @@ test("separate confirmation capability survives payment but cannot authorize che
     assert.equal(otherConfirmation.orderNumber, other.order.orderNumber);
     assert.notEqual(otherConfirmation.orderNumber, order.orderNumber);
     assert.equal((await readPaymentConfirmation(pool, readToken)).orderNumber, order.orderNumber);
-    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 34720, currency: "INR" };
+    const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 37900, currency: "INR" };
     assert.equal((await handleRazorpayWebhook(razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment), pool, "webhook-secret")).status, 200);
     assert.ok((await admin.query("SELECT revoked_at FROM guest_order_access WHERE order_id = $1", [order.id])).rows[0].revoked_at);
     const result = await readPaymentConfirmation(pool, readToken);
     assert.equal(result.orderNumber, order.orderNumber);
     assert.equal(result.status, "paid");
     assert.equal(result.paymentStatus, "captured");
-    assert.equal(result.total, "347.20");
+    assert.equal(result.total, "379.00");
     assert.equal(result.paid, true);
     assert.equal(result.items.length, 1);
     assert.equal(result.items[0].quantity, 3);
@@ -1860,17 +1382,16 @@ test("separate confirmation capability survives payment but cannot authorize che
 test("admin provider checks reconcile capture once under concurrent webhooks", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     const paymentId = `pay_${randomBytes(8).toString("hex")}`;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => saved,
-      orderPayments: async () => [{ id: paymentId, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: paymentId, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
-    const payment = { id: paymentId, order_id: saved.id, status: "captured", amount: 34720, currency: "INR" };
+    const payment = { id: paymentId, order_id: saved.id, status: "captured", amount: 37900, currency: "INR" };
     const [first, second, webhook] = await Promise.all([
       settled(reconcilePayment(pool, order.id, adminId, provider)),
       settled(reconcilePayment(pool, order.id, adminId, provider)),
@@ -1894,8 +1415,7 @@ test("admin provider checks reconcile capture once under concurrent webhooks", a
 test("uncertain, failed and mismatched provider results preserve stock and cannot release", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     let payments = [];
     const provider = {
@@ -1908,7 +1428,7 @@ test("uncertain, failed and mismatched provider results preserve stock and canno
     };
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /lost response/i);
     assert.equal((await reconcilePayment(pool, order.id, adminId, provider)).outcome, "unresolved");
-    payments = [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 34720, currency: "INR", status: "failed" }];
+    payments = [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 37900, currency: "INR", status: "failed" }];
     assert.equal((await reconcilePayment(pool, order.id, adminId, provider)).outcome, "unresolved");
     payments = [{ ...payments[0], amount: 1, status: "captured" }];
     assert.equal((await reconcilePayment(pool, order.id, adminId, provider)).outcome, "unresolved");
@@ -1921,13 +1441,12 @@ test("uncertain, failed and mismatched provider results preserve stock and canno
 test("reconciliation racing expiry retains stock for a late verified capture", async () => {
   const pool = appPool();
   try {
-    const { f, token, order, quote } = await paymentFixture(pool);
-    await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+    const { f, token, order } = await paymentFixture(pool);
     let saved;
     const provider = {
       createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
       findOrder: async () => saved,
-      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 34720, currency: "INR", status: "captured" }],
+      orderPayments: async () => [{ id: `pay_${randomBytes(8).toString("hex")}`, orderId: saved.id, amount: 37900, currency: "INR", status: "captured" }],
     };
     await initiateRazorpayOrder(pool, order.id, token, provider);
     const reservation = (await admin.query("SELECT id FROM inventory_reservations WHERE order_id = $1", [order.id])).rows[0].id;
@@ -1950,8 +1469,7 @@ test("reconciliation racing expiry retains stock for a late verified capture", a
 
 async function lateStockFixture(pool, stock, release) {
   const fixture = await paymentFixture(pool, stock);
-  const { order, token, quote } = fixture;
-  await acceptGuestShippingQuote(pool, order.id, token, quote.id);
+  const { order, token } = fixture;
   let saved;
   const provider = {
     createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
@@ -1968,7 +1486,7 @@ async function lateStockFixture(pool, stock, release) {
        WHERE b.location_id = x.location_id AND b.product_id = x.product_id`, [reservation]);
     await admin.query("UPDATE inventory_reservations SET status = 'expired', resolved_at = now() WHERE id = $1", [reservation]);
   }
-  const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 34720, currency: "INR" };
+  const payment = { id: `pay_${randomBytes(8).toString("hex")}`, order_id: saved.id, status: "captured", amount: 37900, currency: "INR" };
   assert.equal((await handleRazorpayWebhook(razorpayWebhook(`evt_${randomBytes(8).toString("hex")}`, "payment.captured", payment), pool, "webhook-secret")).status, 200);
   return { ...fixture, reservation };
 }
@@ -1977,11 +1495,11 @@ test("late capture consumes protected expired stock once without extending it", 
   const pool = appPool();
   try {
     const { f, order, reservation } = await lateStockFixture(pool, [8], false);
-    await assert.rejects(reconcilePaidOrderStock(pool, order.id, adminId, false, true), /confirm physical/i);
+    await assert.rejects(reconcilePaidOrderStock(pool, order.id, adminId, false), /confirm that you have the items/i);
     const originalExpiry = (await admin.query("SELECT expires_at FROM inventory_reservations WHERE id = $1", [reservation])).rows[0].expires_at.getTime();
     const result = await Promise.all([
-      reconcilePaidOrderStock(pool, order.id, adminId, true, true),
-      reconcilePaidOrderStock(pool, order.id, adminId, true, true),
+      reconcilePaidOrderStock(pool, order.id, adminId, true),
+      reconcilePaidOrderStock(pool, order.id, adminId, true),
     ]);
     assert.deepEqual(result.map((entry) => entry.replayed).sort(), [false, true]);
     const state = (await admin.query(
@@ -2007,13 +1525,12 @@ test("released late capture allocates split active stock and fulfilment does not
   const pool = appPool();
   try {
     const { f, order } = await lateStockFixture(pool, [1, 4], true);
-    assert.equal((await reconcilePaidOrderStock(pool, order.id, adminId, true, true)).outcome, "reconciled");
+    assert.equal((await reconcilePaidOrderStock(pool, order.id, adminId, true)).outcome, "reconciled");
     const lines = (await admin.query(
       `SELECT location_id, quantity_delta FROM inventory_movements
        WHERE order_id = $1 AND movement_type = 'order_deduction' ORDER BY location_id`, [order.id])).rows;
     assert.equal(lines.length, 2);
     assert.equal(lines.reduce((sum, line) => sum - line.quantity_delta, 0), 3);
-    assert.equal((await admin.query("SELECT status FROM order_packing WHERE order_id = $1", [order.id])).rows[0].status, "ready");
     await tx((client) => changeOrderStatus(client, {
       orderId: order.id, status: "processing", expectedStatus: "paid", reason: "Ready", adminUserId: adminId,
     }));
@@ -2033,7 +1550,7 @@ test("released late capture with insufficient stock stays in manual review", asy
   try {
     const { f, order } = await lateStockFixture(pool, [1, 4], true);
     await admin.query("UPDATE inventory_balances SET quantity_on_hand = 0 WHERE product_id = $1", [f.product]);
-    const result = await reconcilePaidOrderStock(pool, order.id, adminId, true, true);
+    const result = await reconcilePaidOrderStock(pool, order.id, adminId, true);
     assert.equal(result.outcome, "manual_resolution");
     assert.match(result.reason, /not enough stock/i);
     const state = (await admin.query(
@@ -2046,7 +1563,7 @@ test("released late capture with insufficient stock stays in manual review", asy
     assert.equal((await admin.query("SELECT count(*)::int AS n FROM inventory_movements WHERE order_id = $1 AND movement_type = 'order_deduction'", [order.id])).rows[0].n, 0);
     assert.equal((await admin.query("SELECT count(*)::int AS n FROM order_status_history WHERE order_id = $1 AND reason LIKE 'Captured payment stock reconciliation requires manual resolution:%'", [order.id])).rows[0].n, 1);
     await admin.query("UPDATE inventory_balances SET quantity_on_hand = 3 WHERE product_id = $1 AND location_id = $2", [f.product, f.locations[0]]);
-    assert.equal((await reconcilePaidOrderStock(pool, order.id, adminId, true, true)).outcome, "reconciled");
+    assert.equal((await reconcilePaidOrderStock(pool, order.id, adminId, true)).outcome, "reconciled");
     assert.equal((await admin.query("SELECT status FROM orders WHERE id = $1", [order.id])).rows[0].status, "paid");
   } finally { await pool.end(); }
 });
@@ -2057,7 +1574,7 @@ test("competing late allocation and reservation cannot oversell", async () => {
     const { f, order } = await lateStockFixture(pool, [1, 4], true);
     const other = await f.makeOrder(3, "paid");
     const [review, competing] = await Promise.all([
-      reconcilePaidOrderStock(pool, order.id, adminId, true, true),
+      reconcilePaidOrderStock(pool, order.id, adminId, true),
       tx((client) => reserveOrderStock(client, other.order)).then((value) => ({ value }), (error) => ({ error })),
     ]);
     assert.equal(review.outcome === "reconciled", Boolean(competing.error));
@@ -2066,102 +1583,6 @@ test("competing late allocation and reservation cannot oversell", async () => {
       "SELECT quantity_on_hand, quantity_reserved FROM inventory_balances WHERE product_id = $1", [f.product])).rows;
     assert.ok(balances.every((balance) => balance.quantity_on_hand >= balance.quantity_reserved && balance.quantity_reserved >= 0));
     assert.equal(balances.reduce((sum, balance) => sum + balance.quantity_on_hand - balance.quantity_reserved, 0), 2);
-  } finally { await pool.end(); }
-});
-
-test("expired packed reservations release once and require stock revalidation", async () => {
-  const f = await publishedFixture([5]);
-  const pool = appPool();
-  try {
-    const body = { details: guestDetails, items: [{ productId: f.product, quantity: 3 }] };
-    const response = await handleGuestOrderRequest(orderRequest(body, randomUUID()), pool, true);
-    const order = await response.json();
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    await startPacking(pool, order.id, { consolidated: true, extensionMinutes: 120 }, adminId);
-    await recordParcel(pool, order.id, { id: randomUUID(), lengthCm: "20", widthCm: "10", heightCm: "5", grossWeightGrams: "400" }, adminId);
-    const reservation = (await admin.query("SELECT id FROM inventory_reservations WHERE order_id = $1", [order.id])).rows[0].id;
-    await admin.query("UPDATE inventory_reservations SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 minute' WHERE id = $1", [reservation]);
-    assert.equal((await expireOrderReservation(pool, order.id, reservation)).released, true);
-    assert.equal((await expireOrderReservation(pool, order.id, reservation)).released, false);
-    assert.equal((await admin.query("SELECT status FROM order_packing WHERE order_id = $1", [order.id])).rows[0].status, "revalidation_required");
-    assert.equal((await admin.query("SELECT quantity_reserved FROM inventory_balances WHERE product_id = $1", [f.product])).rows[0].quantity_reserved, 0);
-    await assert.rejects(finishPacking(pool, order.id), /revalidation/i);
-  } finally { await pool.end(); }
-});
-
-test("expired quotes, cross-order tokens, revoked tokens and changed pickups fail closed", async () => {
-  const f = await publishedFixture([12]);
-  const pool = appPool();
-  const tokenA = randomBytes(32).toString("hex");
-  const tokenB = randomBytes(32).toString("hex");
-  try {
-    const body = { details: guestDetails, items: [{ productId: f.product, quantity: 3 }] };
-    const first = await handleGuestOrderRequest(orderRequest({ ...body, accessToken: tokenA }, randomUUID()), pool, true);
-    const second = await handleGuestOrderRequest(orderRequest({ ...body, accessToken: tokenB }, randomUUID()), pool, true);
-    assert.equal(first.status, 201);
-    assert.equal(second.status, 201);
-    const orderA = await first.json();
-    const orderB = await second.json();
-    await assert.rejects(readGuestShippingQuote(pool, orderA.id, tokenB), /access is unavailable/i);
-    await assert.rejects(readGuestShippingQuote(pool, orderB.id, tokenA), /access is unavailable/i);
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    await startPacking(pool, orderA.id, { consolidated: true, extensionMinutes: 120 }, adminId);
-    await recordParcel(pool, orderA.id, { id: randomUUID(), lengthCm: "20", widthCm: "10", heightCm: "5", grossWeightGrams: "400" }, adminId);
-    await finishPacking(pool, orderA.id);
-    const carrier = { quote: async () => ({ amount: "47.20", chargeableWeightGrams: 400 }) };
-    const old = await requestShippingQuote(pool, orderA.id, randomUUID(), carrier);
-    await admin.query(
-      "UPDATE order_shipping_quotes SET quoted_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE id = $1", [old.id],
-    );
-    assert.equal((await readGuestShippingQuote(pool, orderA.id, tokenA)).quote, null);
-    await assert.rejects(acceptGuestShippingQuote(pool, orderA.id, tokenA, old.id), /expired or changed/i);
-    const current = await requestShippingQuote(pool, orderA.id, randomUUID(), carrier);
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: false }, adminId);
-    await assert.rejects(acceptGuestShippingQuote(pool, orderA.id, tokenA, current.id), /pickup/i);
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    await admin.query("UPDATE guest_order_access SET revoked_at = clock_timestamp() WHERE order_id = $1", [orderA.id]);
-    await assert.rejects(acceptGuestShippingQuote(pool, orderA.id, tokenA, current.id), /access is unavailable/i);
-    await admin.query("UPDATE guest_order_access SET created_at = now() - interval '2 hours', expires_at = now() - interval '1 hour' WHERE order_id = $1", [orderB.id]);
-    await assert.rejects(readGuestShippingQuote(pool, orderB.id, tokenB), /access is unavailable/i);
-    await admin.query("UPDATE orders SET status = 'cancelled' WHERE id = $1", [orderB.id]);
-    assert.ok((await admin.query("SELECT revoked_at FROM guest_order_access WHERE order_id = $1", [orderB.id])).rows[0].revoked_at);
-  } finally { await pool.end(); }
-});
-
-test("multiple measured parcels and uncertain payments block automatic quoting or release", async () => {
-  const f = await publishedFixture([8]);
-  const pool = appPool();
-  try {
-    const body = { details: guestDetails, items: [{ productId: f.product, quantity: 3 }] };
-    const response = await handleGuestOrderRequest(orderRequest(body, randomUUID()), pool, true);
-    const order = await response.json();
-    await saveDelhiveryPickup(pool, { name: "Central", pincode: "110017", active: true }, adminId);
-    await startPacking(pool, order.id, { consolidated: true, extensionMinutes: 120 }, adminId);
-    const parcel = { lengthCm: "20", widthCm: "10", heightCm: "5", grossWeightGrams: "400" };
-    await recordParcel(pool, order.id, { ...parcel, id: randomUUID() }, adminId);
-    const extra = randomUUID();
-    await recordParcel(pool, order.id, { ...parcel, id: extra }, adminId);
-    await finishPacking(pool, order.id);
-    let called = false;
-    await assert.rejects(requestShippingQuote(pool, order.id, randomUUID(), {
-      quote: async () => { called = true; return { amount: "47.20", chargeableWeightGrams: 400 }; },
-    }), /exactly one measured parcel/i);
-    assert.equal(called, false);
-    assert.equal((await revisePacking(pool, order.id, { action: "reopen" }, adminId)).changed, true);
-    assert.equal((await revisePacking(pool, order.id, { action: "void", parcelId: extra }, adminId)).changed, true);
-    assert.equal((await revisePacking(pool, order.id, { action: "void", parcelId: extra }, adminId)).changed, false);
-    await finishPacking(pool, order.id);
-    assert.equal((await requestShippingQuote(pool, order.id, randomUUID(), {
-      quote: async () => ({ amount: "47.20", chargeableWeightGrams: 400 }),
-    })).amount, "47.20");
-    await assert.rejects(revisePacking(pool, order.id, { action: "reopen" }, adminId), /after a quote/i);
-    await admin.query("UPDATE orders SET status = 'pending_payment', shipping_amount = 10, total_amount = 310 WHERE id = $1", [order.id]);
-    await admin.query("UPDATE payment_attempts SET status = 'created', amount = 310, provider_order_id = $2 WHERE order_id = $1", [order.id, `provider-${randomUUID()}`]);
-    const reservation = (await admin.query("SELECT id FROM inventory_reservations WHERE order_id = $1", [order.id])).rows[0].id;
-    await admin.query("UPDATE inventory_reservations SET created_at = now() - interval '3 hours', expires_at = now() - interval '1 minute' WHERE id = $1", [reservation]);
-    await assert.rejects(expireOrderReservation(pool, order.id, reservation), /reconciled/i);
-    assert.equal((await admin.query("SELECT status FROM inventory_reservations WHERE id = $1", [reservation])).rows[0].status, "active");
-    assert.equal((await admin.query("SELECT quantity_reserved FROM inventory_balances WHERE product_id = $1", [f.product])).rows[0].quantity_reserved, 3);
   } finally { await pool.end(); }
 });
 
@@ -2204,7 +1625,7 @@ test("guest bulk pricing is server-calculated, snapshotted and rejects stale or 
       expectedPrices: { [f.product]: "90.00" }, subtotal: "0.05" };
     const missing = new Request("https://store.example.test/api/public/checkout/orders", {
       method: "POST", headers: { "content-type": "application/json", "idempotency-key": randomUUID() },
-      body: JSON.stringify({ details: guestDetails, items: body.items, accessToken: "a".repeat(64) }),
+      body: JSON.stringify({ details: guestDetails, items: body.items, accessToken: "a".repeat(64), expectedShipping: "79.00" }),
     });
     assert.equal((await handleGuestOrderRequest(missing, pool, true)).status, 400);
     const stale = await handleGuestOrderRequest(orderRequest({
@@ -2256,8 +1677,8 @@ test("guest endpoint creates snapshots and split reservation, safely replays, an
     const response = await handleGuestOrderRequest(orderRequest(body, key), pool, true);
     assert.equal(response.status, 201);
     const created = await response.json();
-    assert.equal(created.status, "pending_shipping");
-    assert.equal(created.paymentStatus, "awaiting_shipping");
+    assert.equal(created.status, "pending_payment");
+    assert.equal(created.paymentStatus, "created");
     const row = (await admin.query(
       `SELECT o.items_subtotal::text, o.shipping_amount, o.total_amount,
               p.amount, p.status AS payment_status, r.payment_attempt_id,
@@ -2267,8 +1688,8 @@ test("guest endpoint creates snapshots and split reservation, safely replays, an
        JOIN inventory_reservations r ON r.order_id = o.id JOIN order_items i ON i.order_id = o.id
        WHERE o.id = $1`, [created.id],
     )).rows[0];
-    assert.deepEqual(row, { items_subtotal: "500.00", shipping_amount: null, total_amount: null,
-      amount: null, payment_status: "awaiting_shipping", payment_attempt_id: row.payment_id,
+    assert.deepEqual(row, { items_subtotal: "500.00", shipping_amount: "79.00", total_amount: "579.00",
+      amount: "579.00", payment_status: "created", payment_attempt_id: row.payment_id,
       payment_id: row.payment_id, unit_price_snapshot: "100.00", line_total_snapshot: "500.00",
       customisation_snapshot: { fragrance } });
     const lines = (await admin.query(
@@ -2352,8 +1773,8 @@ test("admin fulfilment deducts a guest reservation once after an isolated paymen
     const response = await handleGuestOrderRequest(orderRequest(body, randomUUID()), pool, true);
     assert.equal(response.status, 201);
     const order = await response.json();
-    await admin.query("UPDATE orders SET status = 'pending_payment', shipping_amount = 10, total_amount = 510 WHERE id = $1", [order.id]);
-    await admin.query("UPDATE payment_attempts SET status = 'created', amount = 510 WHERE order_id = $1", [order.id]);
+    await admin.query("UPDATE orders SET status = 'pending_payment' WHERE id = $1", [order.id]);
+    await admin.query("UPDATE payment_attempts SET status = 'created' WHERE order_id = $1", [order.id]);
     await admin.query("UPDATE payment_attempts SET status = 'captured', captured_at = now() WHERE order_id = $1", [order.id]);
     await admin.query("UPDATE orders SET status = 'paid', paid_at = now() WHERE id = $1", [order.id]);
     const input = { orderId: order.id, status: "processing", expectedStatus: "paid", reason: "Test", adminUserId: adminId };
@@ -2719,8 +2140,8 @@ test("expiry skips a locked order while a payment transaction records capture", 
   const payment = await connect();
   try {
     const f = await expiredGuest(pool);
-    await admin.query("UPDATE orders SET status = 'pending_payment', shipping_amount = 10, total_amount = 510 WHERE id = $1", [f.order]);
-    await admin.query("UPDATE payment_attempts SET status = 'created', amount = 510 WHERE order_id = $1", [f.order]);
+    await admin.query("UPDATE orders SET status = 'pending_payment' WHERE id = $1", [f.order]);
+    await admin.query("UPDATE payment_attempts SET status = 'created' WHERE order_id = $1", [f.order]);
     await payment.query("BEGIN");
     await payment.query("SELECT id FROM orders WHERE id = $1 FOR UPDATE", [f.order]);
     await payment.query("UPDATE payment_attempts SET status = 'captured', captured_at = now() WHERE order_id = $1", [f.order]);
@@ -2742,8 +2163,8 @@ test("expiry retains reservations when payment evidence exists despite a pending
   const pool = appPool();
   try {
     const captured = await expiredGuest(pool);
-    await admin.query("UPDATE orders SET status = 'pending_payment', shipping_amount = 10, total_amount = 510 WHERE id = $1", [captured.order]);
-    await admin.query("UPDATE payment_attempts SET status = 'created', amount = 510 WHERE order_id = $1", [captured.order]);
+    await admin.query("UPDATE orders SET status = 'pending_payment' WHERE id = $1", [captured.order]);
+    await admin.query("UPDATE payment_attempts SET status = 'created' WHERE order_id = $1", [captured.order]);
     await admin.query("UPDATE payment_attempts SET status = 'captured', captured_at = now() WHERE order_id = $1", [captured.order]);
     const paidAt = await expiredGuest(pool);
     await admin.query("UPDATE orders SET paid_at = now() WHERE id = $1", [paidAt.order]);
@@ -2777,8 +2198,8 @@ test("unsafe payment state is retained and expiry failure is recorded for retry"
   const pool = appPool();
   try {
     const f = await expiredGuest(pool);
-    await admin.query("UPDATE orders SET status = 'pending_payment', shipping_amount = 10, total_amount = 510 WHERE id = $1", [f.order]);
-    await admin.query("UPDATE payment_attempts SET status = 'created', amount = 510 WHERE order_id = $1", [f.order]);
+    await admin.query("UPDATE orders SET status = 'pending_payment' WHERE id = $1", [f.order]);
+    await admin.query("UPDATE payment_attempts SET status = 'created' WHERE order_id = $1", [f.order]);
     await admin.query("UPDATE payment_attempts SET provider_order_id = $2 WHERE order_id = $1", [f.order, `provider-${randomUUID()}`]);
     await runCheckoutExpiryBatch(pool);
     await runCheckoutExpiryBatch(pool);

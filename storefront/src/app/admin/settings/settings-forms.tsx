@@ -130,7 +130,7 @@ function StorefrontForm({
     <section className="settings-card" aria-labelledby="settings-storefront-title">
       <header className="settings-card-header">
         <h2 id="settings-storefront-title">Storefront settings</h2>
-        <p>Announcement bar, timezone and social links. Currency is INR.</p>
+        <p>Delivery charge, announcement bar, timezone and social links. Currency is INR.</p>
       </header>
       <form
         className="settings-form"
@@ -140,6 +140,11 @@ function StorefrontForm({
         }}
       >
         <Feedback error={error} message={message} />
+        <div className="settings-field">
+          <label htmlFor="storefront-delivery-fee">Delivery charge per order (₹)</label>
+          <input aria-describedby="storefront-delivery-fee-note" disabled={!canManage} id="storefront-delivery-fee" inputMode="decimal" maxLength={8} onChange={(e) => set("deliveryFee")(e.target.value)} required value={values.deliveryFee} />
+          <small id="storefront-delivery-fee-note">Added once to every order. Enter 0 for free delivery.</small>
+        </div>
         <div className="settings-field">
           <label htmlFor="storefront-timezone">Store timezone</label>
           <input disabled={!canManage} id="storefront-timezone" onChange={(e) => set("timezone")(e.target.value)} required value={values.timezone} />

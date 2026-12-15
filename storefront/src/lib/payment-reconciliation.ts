@@ -130,7 +130,7 @@ async function checkPayment(
       outcome = "conflict";
       throw new RazorpayUnavailable();
     }
-    const external = await provider.findOrder(initial.receipt, initial.amount);
+    const external = await provider.findOrder(initial.receipt, initial.amount, initial.providerOrderId);
     if (external && (external.receipt !== initial.receipt || external.amount !== initial.amount ||
         external.currency !== "INR" || !/^order_[A-Za-z0-9]+$/.test(external.id) ||
         (external.status != null && !["created", "attempted", "paid"].includes(external.status)) ||

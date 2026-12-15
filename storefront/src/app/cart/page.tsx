@@ -5,6 +5,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
 import { getPublicCategories } from "@/lib/public-catalog";
+import { getStoreSettings } from "@/lib/public-content";
 
 export const metadata: Metadata = {
   title: "Shopping Cart | BeaulaKrafts",
@@ -15,12 +16,12 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function CartRoutePage() {
-  const categories = await getPublicCategories();
+  const [categories, { storefront }] = await Promise.all([getPublicCategories(), getStoreSettings()]);
   return (
     <>
       <Announcement />
       <Header categories={categories} />
-      <CartPage onlineCheckout={isOnlineCheckoutEnabled()} />
+      <CartPage deliveryFee={storefront.deliveryFee} onlineCheckout={isOnlineCheckoutEnabled()} />
       <Footer categories={categories} />
     </>
   );

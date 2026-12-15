@@ -458,11 +458,11 @@ async function validateCompleteDeductions(client: Client, orderId: string) {
 }
 
 export async function reconcilePaidOrderStock(
-  pool: CheckoutPool, orderId: string, adminUserId: string, consolidated: boolean, parcelVerified: boolean,
+  pool: CheckoutPool, orderId: string, adminUserId: string, stockChecked: boolean,
 ) {
   if (!isUuid(orderId) || !isUuid(adminUserId)) throw new OrderValidationError("Order not found.", 404);
-  if (!consolidated || !parcelVerified) {
-    throw new OrderValidationError("Confirm physical consolidation and the measured parcel before reconciling stock.", 400);
+  if (!stockChecked) {
+    throw new OrderValidationError("Confirm that you have the items before reconciling stock.", 400);
   }
   return checkoutTransaction(pool, async (client) => {
     const order = await lockOrder(client, orderId);
@@ -501,18 +501,6 @@ export async function reconcilePaidOrderStock(
     if (providerRefunds.length) conflict("Provider refund activity requires manual reconciliation before allocating stock.");
     await client.query("SAVEPOINT paid_stock_reconciliation");
     try {
-      const packing = await rows(client,
-        `SELECT p.status FROM order_packing p
-         JOIN delhivery_pickup_settings s ON s.singleton AND s.is_active
-           AND s.pickup_name = p.pickup_name AND s.pickup_pincode = p.pickup_pincode
-         WHERE p.order_id = $1 AND p.status IN ('ready', 'revalidation_required')
-         FOR UPDATE OF p FOR SHARE OF s`, [orderId]);
-      const parcels = await rows(client,
-        "SELECT id FROM order_parcels WHERE order_id = $1 AND voided_at IS NULL", [orderId]);
-      const upfront = await rows(client, "SELECT 1 FROM order_upfront_shipping WHERE order_id = $1", [orderId]);
-      if (!upfront.length && (packing.length !== 1 || parcels.length !== 1)) {
-        conflict("The pickup or measured parcel requires manual review.");
-      }
       const reservation = await getOrderReservation(client, orderId);
       if (reservation?.status === "active") {
         await deductReservedStock(client, orderId, adminUserId, { paymentAttemptId: attempt.id as string });
@@ -550,9 +538,6 @@ export async function reconcilePaidOrderStock(
         `INSERT INTO paid_stock_reconciliations (order_id, payment_attempt_id, admin_user_id)
          VALUES ($1, $2, $3)`, [orderId, attempt.id, adminUserId],
       );
-      if (packing[0]?.status === "revalidation_required") {
-        await client.query("UPDATE order_packing SET status = 'ready' WHERE order_id = $1", [orderId]);
-      }
     } catch (error) {
       await client.query("ROLLBACK TO SAVEPOINT paid_stock_reconciliation");
       if (!(error instanceof OrderValidationError)) throw error;
@@ -577,7 +562,7 @@ export async function reconcilePaidOrderStock(
     );
     await setOrderStatus(client, orderId, "paid", true);
     await recordHistory(client, orderId, order.status, "paid", adminUserId,
-      "Verified capture stock reconciled; central pickup and measured parcel confirmed.");
+      "Verified capture stock reconciled.");
     return { outcome: "reconciled", replayed: false };
   });
 }

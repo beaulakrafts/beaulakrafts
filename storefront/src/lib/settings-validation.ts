@@ -7,6 +7,7 @@ export type StoreSettings = {
   };
   storefront: {
     timezone: string;
+    deliveryFee: string;
     announcementVisible: boolean;
     announcementText: string;
     contactUrl: string;
@@ -24,6 +25,7 @@ export const DEFAULT_SETTINGS: StoreSettings = {
   store: { name: "BeaulaKrafts", email: "", phone: "", address: "" },
   storefront: {
     timezone: "Asia/Kolkata",
+    deliveryFee: "79.00",
     announcementVisible: true,
     announcementText: "Handmade with care, for the moments that matter",
     contactUrl: "",
@@ -99,6 +101,13 @@ function url(source: Record<string, unknown>, key: string, label: string) {
   return value;
 }
 
+// Rupees as "79.00", or null when the value is not a usable amount. Zero means free delivery.
+export function parseDeliveryFee(value: unknown): string | null {
+  if (typeof value !== "string" || !/^\d{1,5}(?:\.\d{1,2})?$/.test(value.trim())) return null;
+  const [rupees, paise = ""] = value.trim().split(".");
+  return `${Number(rupees)}.${paise.padEnd(2, "0")}`;
+}
+
 export function isValidTimezone(value: string) {
   try {
     new Intl.DateTimeFormat("en", { timeZone: value });
@@ -144,6 +153,10 @@ export function parseSettingsSection(
     if (typeof source.announcementVisible !== "boolean") {
       throw new SettingsValidationError("The announcement setting is invalid.");
     }
+    const deliveryFee = parseDeliveryFee(source.deliveryFee);
+    if (deliveryFee === null) {
+      throw new SettingsValidationError("Enter the delivery charge in rupees, for example 79.");
+    }
     const announcementText = text(source, "announcementText", "Announcement", 160);
     if (source.announcementVisible && !announcementText) {
       throw new SettingsValidationError(
@@ -154,6 +167,7 @@ export function parseSettingsSection(
       section: "storefront",
       values: {
         timezone,
+        deliveryFee,
         announcementVisible: source.announcementVisible,
         announcementText,
         contactUrl: url(source, "contactUrl", "Contact link"),

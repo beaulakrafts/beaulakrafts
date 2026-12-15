@@ -198,6 +198,27 @@ test("conflicting receipt matches are distinguished from provider outages", asyn
   await assert.rejects(client.findOrder("receipt-1", 34720));
 });
 
+test("an order with a saved ID is read directly, not through the delayed receipt search", async () => {
+  let order = { id: "order_123", receipt: "receipt-1", amount: 34720, currency: "INR", status: "attempted" };
+  const urls = [];
+  const client = new RazorpayClient("key_test", "secret", async (url) => {
+    urls.push(String(url));
+    return Response.json(order);
+  });
+  assert.equal((await client.findOrder("receipt-1", 34720, "order_123")).id, "order_123");
+  assert.deepEqual(urls, ["https://api.razorpay.com/v1/orders/order_123"]);
+  for (const change of [{ id: "order_456" }, { receipt: "other" }, { amount: 1 }, { currency: "USD" }]) {
+    const saved = order;
+    order = { ...order, ...change };
+    await assert.rejects(client.findOrder("receipt-1", 34720, "order_123"), RazorpayConflict);
+    order = saved;
+  }
+  order = { ...order, status: "unknown" };
+  await assert.rejects(client.findOrder("receipt-1", 34720, "order_123"));
+  await assert.rejects(client.findOrder("receipt-1", 34720, "../payments"));
+  assert.equal(urls.length, 6);
+});
+
 function webhookPool(active = true) {
   const state = {
     order: { status: "pending_payment", paid_at: null },

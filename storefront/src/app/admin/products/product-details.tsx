@@ -101,14 +101,6 @@ export function ProductDetails({
             />
           </DetailSection>
 
-          <DetailSection title="Packed size for delivery">
-            <DetailValue label="Packed weight (grams)" value={product.packedWeight} />
-            <DetailValue
-              label="Packed size (cm)"
-              value={product.packedLength && `${product.packedLength} × ${product.packedWidth} × ${product.packedHeight}`}
-            />
-          </DetailSection>
-
           <DetailSection title="Product weight">
             <DetailValue label="Product weight" value={product.productWeight} />
             <DetailValue

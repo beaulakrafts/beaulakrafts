@@ -15,7 +15,7 @@ const product = {
   customisations: { fragrance: false, colour: false, personalisedLabels: false, packaging: false, customQuantities: false },
 };
 
-function harness({ checkoutEnabled = true, integrity = null, initialProductState = { ids: id, products: [product], error: "" }, fetchCheckoutJson = () => new Promise(() => {}), shippingRate = { ok: true, status: 200, data: { amount: "47.20" } }, payForOrder = async () => "closed" } = {}) {
+function harness({ checkoutEnabled = true, integrity = null, initialProductState = { ids: id, products: [product], error: "" }, fetchCheckoutJson = () => new Promise(() => {}), payForOrder = async () => "closed" } = {}) {
   const state = [];
   const refs = [];
   let stateIndex = 0;
@@ -51,8 +51,7 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
       useCart: () => ({ items: currentItems, hydrated: true, integrity, updateCustomisation() {}, clearCustomisation() {} }),
     },
     "@/lib/cart": { readCartState: () => ({ items: currentItems, integrity }) },
-    "@/lib/checkout-fetch": { CheckoutFetchError, fetchCheckoutJson: (url, ...rest) =>
-      url.endsWith("/shipping-rate") ? Promise.resolve(shippingRate) : fetchCheckoutJson(url, ...rest) },
+    "@/lib/checkout-fetch": { CheckoutFetchError, fetchCheckoutJson },
     "@/lib/razorpay-checkout": { PAYMENT_SUBMITTED_KEY: "submitted", PaymentStartError,
       payForOrder: async (token, contact) => { payments.push({ token, contact }); return payForOrder(PaymentStartError); } },
     "@/lib/checkout-attempt": {
@@ -87,7 +86,7 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
     stateIndex = 0;
     refIndex = 0;
     effects = [];
-    return exports.CheckoutPage({ checkoutEnabled });
+    return exports.CheckoutPage({ checkoutEnabled, deliveryFee: "79.00" });
   }
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
@@ -101,14 +100,6 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
     payments,
     navigations,
     removed,
-    // Types the delivery PIN and lets the delivery price load.
-    async enterPin() {
-      nodes(render()).find((node) => node.type === "form").props.onChange({ target: { name: "deliveryPin", value: "411001" } });
-      render();
-      effects.at(-1).callback();
-      await new Promise((resolve) => setImmediate(resolve));
-      return render();
-    },
     effects: () => effects,
     setItems: (items) => { currentItems = items; },
     setCheckoutEnabled: (enabled) => { checkoutEnabled = enabled; },
@@ -137,6 +128,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
     "@/components/header": { Header: "header" },
     "@/components/guest-shipping": { GuestShipping },
     "@/lib/public-catalog": { getPublicCategories: async () => [] },
+    "@/lib/public-content": { getStoreSettings: async () => ({ storefront: { deliveryFee: "79.00" } }) },
   };
   function load(path) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
@@ -320,7 +312,7 @@ test("a stale checkout response cannot replace newer cart state and checking res
   const ui = harness({ fetchCheckoutJson: () => new Promise((done) => { resolve = done; }) });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   const form = ui.nodes(tree).find((node) => node.type === "form");
   const values = {
     name: "Customer", mobile: "9876543210", email: "customer@example.test",
@@ -348,7 +340,7 @@ test("product loading timeout shows an error and retry control", async () => {
   });
 
   ui.render();
-  ui.effects().at(-2).callback();
+  ui.effects().at(-1).callback();
   await new Promise((resolve) => setImmediate(resolve));
   const nodes = ui.nodes(ui.render());
   const alert = nodes.find((node) => node.props?.role === "alert");
@@ -360,7 +352,7 @@ test("checkout timeout restores the submit button and announces the error", asyn
   const ui = harness({ fetchCheckoutJson: async () => { throw new CheckoutFetchError("timeout"); } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   const form = ui.nodes(tree).find((node) => node.type === "form");
   await form.props.onSubmit({ preventDefault() {}, currentTarget: { values: {
     name: "Customer", mobile: "9876543210", email: "customer@example.test",
@@ -381,12 +373,12 @@ test("a superseded product lookup cannot overwrite the latest lookup", async () 
     fetchCheckoutJson: () => new Promise((resolve) => { pending.push(resolve); }),
   });
   ui.render();
-  const cleanup = ui.effects().at(-2).callback();
+  const cleanup = ui.effects().at(-1).callback();
   const otherId = "b1561f37-f273-4a43-91d2-8ebd67352e3b";
   ui.setItems([{ ...item, productId: otherId }]);
   cleanup();
   ui.render();
-  ui.effects().at(-2).callback();
+  ui.effects().at(-1).callback();
   pending[1]({ ok: true, data: [{ ...product, id: otherId, name: "New candle" }] });
   await new Promise((resolve) => setImmediate(resolve));
   pending[0]({ ok: true, data: [product] });
@@ -413,7 +405,7 @@ test("disabled checkout validates details but never submits an order or changes 
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   assert.match(JSON.stringify(ui.nodes(tree)), /Checkout is not yet available/);
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   tree = ui.render();
@@ -432,7 +424,7 @@ test("checkout refuses an inconsistent server price breakdown", async () => {
   }) });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   tree = ui.render();
   assert.doesNotMatch(JSON.stringify(ui.nodes(tree)), /Validated subtotal/);
@@ -448,7 +440,7 @@ test("successful guest checkout submits the cart and displays its order referenc
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   tree = ui.render();
   assert.equal(calls.length, 2);
@@ -457,7 +449,7 @@ test("successful guest checkout submits the cart and displays its order referenc
   assert.equal(JSON.parse(calls[1].init.body).items[0].productId, id);
   const token = JSON.parse(calls[1].init.body).accessToken;
   assert.match(token, /^[0-9a-f]{64}$/);
-  assert.equal(JSON.parse(calls[1].init.body).expectedShipping, "47.20");
+  assert.equal(JSON.parse(calls[1].init.body).expectedShipping, "79.00");
   assert.deepEqual(ui.payments.map((payment) => payment.token), [token]);
   assert.equal(ui.payments[0].contact.email, "customer@example.test");
   assert.ok(ui.nodes(tree).some((node) => node.type === "button" && node.props.children === "Pay now"));
@@ -481,7 +473,7 @@ test("uncertain submission retries the same key without creating another attempt
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getItems().length, 1);
   assert.equal(ui.getAttempt().state, "pending");
@@ -502,7 +494,7 @@ test("disabled checkout preserves an uncertain attempt without retrying order cr
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   const key = ui.getAttempt().key;
   ui.setCheckoutEnabled(false);
@@ -518,7 +510,7 @@ test("stock conflicts preserve the cart and permit correcting the request", asyn
     { ok: false, status: 409, data: { error: "Not enough stock." } } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getItems().length, 1);
   assert.equal(ui.getAttempt(), null);
@@ -534,7 +526,7 @@ test("a changed payload cannot start a second order after an uncertain request",
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   const key = ui.getAttempt().key;
   tree = ui.render();
@@ -550,7 +542,7 @@ test("a disabled endpoint leaves the cart intact and does not strand a new attem
     { ok: false, status: 503, data: { code: "checkout_disabled", error: "Order creation is not available yet." } } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getAttempt(), null);
   assert.equal(ui.getItems().length, 1);
@@ -562,7 +554,7 @@ test("an ambiguous server error retains the attempt and cart", async () => {
     { ok: false, status: 503, data: { error: "Please try again." } } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getAttempt().state, "pending");
   assert.equal(ui.getItems().length, 1);
@@ -574,7 +566,7 @@ test("an idempotency conflict retains the attempt instead of starting another or
     { ok: false, status: 409, data: { code: "idempotency_conflict", error: "This checkout key conflicts." } } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getAttempt().state, "pending");
   assert.equal(ui.getItems().length, 1);
@@ -590,7 +582,7 @@ test("double submission while a request is pending sends only one order", async 
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
-  tree = await ui.enterPin();
+  tree = ui.render();
   const form = ui.nodes(tree).find((node) => node.type === "form");
   const first = submitForm(form);
   await new Promise((resolve) => setImmediate(resolve));
@@ -636,23 +628,16 @@ test("a paid checkout clears the bought items and opens the order page", async (
     : { ok: true, status: 201, data: { orderNumber: "BK-PAID", status: "pending_payment", paymentStatus: "created" } } });
   ui.render();
   ui.effects()[0].callback();
-  const tree = await ui.enterPin();
-  assert.match(JSON.stringify(ui.nodes(tree)), /Pay ₹247\.10/);
+  const tree = ui.render();
+  assert.match(JSON.stringify(ui.nodes(tree)), /Pay ₹278\.90/);
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.removed[0][0].productId, id);
   assert.equal(ui.getAttempt(), null);
   assert.deepEqual(ui.navigations, [`/checkout/order#${ui.payments[0].token}`]);
 });
 
-test("no order is created until the delivery price is known", async () => {
-  const calls = [];
-  const ui = harness({ shippingRate: { ok: false, status: 409, data: { error: "Delhivery does not deliver there." } },
-    fetchCheckoutJson: async (url) => { calls.push(url); return validationResponse; } });
-  ui.render();
-  ui.effects()[0].callback();
-  const tree = await ui.enterPin();
-  await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
-  assert.deepEqual(calls, []);
-  assert.deepEqual(ui.payments, []);
-  assert.match(JSON.stringify(ui.nodes(ui.render())), /does not deliver there/);
+test("the flat delivery charge and full total show before any address is typed", () => {
+  const rendered = JSON.stringify(harness().nodes(harness().render()));
+  assert.match(rendered, /₹79\.00/);
+  assert.match(rendered, /Pay ₹278\.90/);
 });

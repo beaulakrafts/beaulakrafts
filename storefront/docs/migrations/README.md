@@ -447,6 +447,21 @@ payment it expires the order and releases the stock. A payment captured later
 goes to manual review. The earlier pack-then-quote flow remains only for orders
 created without a carrier.
 
+## Flat delivery fee (replaces the courier integration)
+
+`20261216150000_flat_delivery_fee.js` lets `order_upfront_shipping` hold only
+an amount. Checkout charges the `deliveryFee` from the `storefront` store
+setting (default ₹79.00, set in admin Settings) and the server rejects an order
+whose total was shown with a different fee. The site no longer contacts
+Delhivery: packing, parcel measurement and pickup screens are gone, the owner
+books the courier and records its tracking number on the order. 
+
+`20261216160000_remove_delhivery.js` then deletes the packing, parcel, quote,
+carrier-invoice and pickup tables, their functions and the packed product
+measurements. Apply it only once the matching application is live: older
+deploys read those columns. It has no rollback; restore from a backup. Sections
+above about packing and Delhivery quotes describe the removed flow.
+
 ## Removing products and new-order alerts
 
 `20261216120000_remove_products_and_order_alerts.js` adds `products.removed_at`.

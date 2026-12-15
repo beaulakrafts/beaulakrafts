@@ -198,13 +198,6 @@ function ProductFormSection({
   );
 }
 
-const packedFields = [
-  { key: "packedWeight", label: "Packed weight (grams)" },
-  { key: "packedLength", label: "Packed length (cm)" },
-  { key: "packedWidth", label: "Packed width (cm)" },
-  { key: "packedHeight", label: "Packed height (cm)" },
-] as const;
-
 const numericFields = [
   { key: "retailPrice", label: "Product Price", required: true, integer: false },
   {
@@ -268,14 +261,6 @@ function validateProduct(
     Number(values.productWeight) <= 0
   ) {
     errors.productWeight = "Product weight must be greater than 0.";
-  }
-
-  if (packedFields.some(({ key }) => values[key].trim())) {
-    for (const { key, label } of packedFields) {
-      if (!/^\d+(?:\.\d{1,2})?$/.test(values[key].trim()) || Number(values[key]) <= 0) {
-        errors[key] = `${label} must be more than 0. Fill in all four boxes.`;
-      }
-    }
   }
 
   const tierRanges: { id: string; minimum: number; maximum: number }[] = [];
@@ -817,12 +802,12 @@ export function ProductForm({
 
       <ProductFormSection
         title="Inventory"
-        description="Available quantity is managed through inventory records."
+        description="To change stock, save this product, then open Inventory in the admin menu and click Receive or Adjust next to it."
       >
         <TextField
           id="product-available-quantity"
           label="Available quantity"
-          hint="Derived from inventory balances; this form does not edit stock."
+          hint="What customers can buy now. Change it in Inventory."
           onChange={() => undefined}
           readOnly
           type="number"
@@ -840,26 +825,7 @@ export function ProductForm({
         />
       </ProductFormSection>
 
-      <ProductFormSection
-        title="Packed size for delivery"
-        description="Measure one item in its box, ready to post. Delhivery's price is worked out from this. Customers can't pay for this product until all four are filled in."
-      >
-        {packedFields.map(({ key, label }) => (
-          <TextField
-            error={errors[key]}
-            id={`product-${key}`}
-            key={key}
-            label={label}
-            min={0}
-            onChange={(value) => updateField(key, value)}
-            step={0.01}
-            type="number"
-            value={values[key]}
-          />
-        ))}
-      </ProductFormSection>
-
-      <ProductFormSection title="Product weight" description="Optional. Not used for delivery prices.">
+      <ProductFormSection title="Product weight" description="Optional.">
         <TextField
           error={errors.productWeight}
           id="product-weight"

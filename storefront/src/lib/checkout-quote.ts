@@ -4,8 +4,7 @@ import { validateReservationItems } from "./order-fulfilment-core.ts";
 import { formatCents, toCents } from "./order-fulfilment-validation.ts";
 import type { StockQueryClient } from "./inventory-validation.ts";
 
-// Only a future trusted shipping integration may call this with a verified
-// quote; this function does not authenticate a quote or contact a carrier.
+// Adds the delivery charge to a new order and makes it ready to pay.
 export async function finaliseShippingQuote(
   pool: CheckoutPool,
   orderId: string,
@@ -101,7 +100,7 @@ export async function finaliseShippingQuoteInTransaction(
     await client.query(
       `INSERT INTO order_status_history
          (order_id, previous_status, new_status, transition_source, reason)
-       VALUES ($1, 'pending_shipping', 'pending_payment', 'system', 'Shipping quote finalised.')`,
+       VALUES ($1, 'pending_shipping', 'pending_payment', 'system', 'Delivery charge added.')`,
       [orderId],
     );
     return { total, replayed: false };

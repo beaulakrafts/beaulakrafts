@@ -2625,7 +2625,7 @@ a.settings-button {
   font-size: 14px;
 }
 
-/* Packing, shipping pickup and payment reconciliation panels. */
+/* Payment reconciliation panel. */
 .workflow-panel {
   display: grid;
   gap: 12px;

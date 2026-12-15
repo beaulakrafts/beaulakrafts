@@ -140,7 +140,7 @@ function CartQuantityControl({
   );
 }
 
-export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean }) {
+export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee: string; onlineCheckout?: boolean }) {
   const {
     items,
     hydrated,
@@ -394,7 +394,9 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
             {onlineCheckout ? (
               <>
                 <span className="cart-summary-note">
-                  Delivery is calculated at checkout from your PIN code.
+                  {Number(deliveryFee) > 0
+                    ? `Flat ${formatCheckoutMoney(deliveryFee)} delivery per order, anywhere in India.`
+                    : "Free delivery anywhere in India."}
                 </span>
                 <p className="cart-summary-action">
                   <Link className="button button-dark" href="/checkout">Proceed to checkout</Link>

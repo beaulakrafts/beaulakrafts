@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import { checkoutTransaction, type CheckoutPool } from "./checkout-transaction.ts";
 import type { StockQueryClient } from "./inventory-validation.ts";
 import { OrderValidationError } from "./order-validation.ts";
-import { hashGuestToken } from "./shipping-workflow.ts";
+import { hashGuestToken } from "./guest-access.ts";
 
 export function confirmationToken(accessToken: unknown) {
   hashGuestToken(accessToken);

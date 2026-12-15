@@ -17,8 +17,7 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [result, setResult] = useState<Result | null>(null);
-  const [consolidated, setConsolidated] = useState(false);
-  const [parcelVerified, setParcelVerified] = useState(false);
+  const [stockChecked, setStockChecked] = useState(false);
   const [stockMessage, setStockMessage] = useState("");
 
   async function check() {
@@ -37,14 +36,14 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
   }
 
   async function reconcileStock() {
-    if (busy || !consolidated || !parcelVerified) return;
+    if (busy || !stockChecked) return;
     setBusy(true);
     setError("");
     setStockMessage("");
     try {
       const response = await fetch(`/api/admin/orders/${orderId}/stock-reconciliation`, {
         method: "POST", headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ consolidated, parcelVerified }),
+        body: JSON.stringify({ stockChecked }),
       });
       const data = await response.json() as { outcome?: string; reason?: string; error?: string };
       if (!response.ok) throw new Error(data.error || "Stock reconciliation failed.");
@@ -54,8 +53,7 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "Stock reconciliation failed.");
     } finally {
-      setConsolidated(false);
-      setParcelVerified(false);
+      setStockChecked(false);
       setBusy(false);
     }
   }
@@ -74,16 +72,11 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
           <h3>Reconcile a verified late capture</h3>
           <p>Stock is rechecked and deducted atomically. No refund is issued.</p>
           <label>
-            <input type="checkbox" checked={consolidated} onChange={(event) => setConsolidated(event.target.checked)} />
-            {" "}I have physically consolidated the ordered stock at the configured pickup.
+            <input type="checkbox" checked={stockChecked} onChange={(event) => setStockChecked(event.target.checked)} />
+            {" "}I have checked that we have the items for this order.
           </label>
           <br />
-          <label>
-            <input type="checkbox" checked={parcelVerified} onChange={(event) => setParcelVerified(event.target.checked)} />
-            {" "}I have verified the recorded parcel and measurements remain accurate.
-          </label>
-          <br />
-          <button type="button" disabled={busy || !consolidated || !parcelVerified} onClick={() => void reconcileStock()}>
+          <button type="button" disabled={busy || !stockChecked} onClick={() => void reconcileStock()}>
             Recheck and reconcile stock
           </button>
           {stockMessage && <p role="status">{stockMessage}</p>}

@@ -4,7 +4,6 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { formatAdminMoney } from "@/lib/admin-money";
 import type { OrderDetail } from "@/lib/order-catalog";
-import { PackingPanel } from "./packing-panel";
 import { PaymentReconciliation } from "./payment-reconciliation";
 
 const SHIPMENT_LABELS: Record<string, string> = {
@@ -79,13 +78,12 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
         <section className="fragrance-list-panel" aria-label="What to do next">
           <h2>Paid: what to do next</h2>
           <ol>
-            <li>Pack the order and book the pickup in Delhivery One.</li>
+            <li>Pack the order and book the delivery with your courier.</li>
             <li>Change the order status below to Processing.</li>
-            <li>Add the Delhivery tracking number under Shipment tracking, then mark the order Shipped.</li>
+            <li>Add the courier name and tracking number under Shipment tracking, then mark the order Shipped.</li>
           </ol>
         </section>
       )}
-      {capabilities.canManageShipments && <PackingPanel orderId={order.id} orderStatus={order.status} />}
       {capabilities.canReviewPayments && order.payments.some((payment) =>
         payment.hasRazorpayInitiation || (payment.status === "manual_review" && payment.capturedAt)) &&
         <PaymentReconciliation orderId={order.id} canReconcileStock={capabilities.canReconcileStock &&

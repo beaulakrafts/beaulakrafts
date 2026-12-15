@@ -199,11 +199,11 @@ test("action parsing validates input and maps permissions", () => {
   const key = randomUUID();
   const shipment = parseFulfilmentAction({
     action: "shipment.create",
-    carrierName: " Delhivery ",
+    carrierName: " BlueDart ",
     trackingNumber: "DL 12345",
     trackingUrl: "https://track.example.test/1",
   });
-  assert.equal(shipment.carrierName, "Delhivery");
+  assert.equal(shipment.carrierName, "BlueDart");
   assert.equal(shipment.status, "label_created");
   for (const patch of [
     { trackingNumber: "" },
@@ -216,7 +216,7 @@ test("action parsing validates input and maps permissions", () => {
       () =>
         parseFulfilmentAction({
           action: "shipment.create",
-          carrierName: "Delhivery",
+          carrierName: "BlueDart",
           trackingNumber: "DL12345",
           ...patch,
         }),
@@ -423,7 +423,7 @@ test("shipments require a processing order and unique tracking", async () => {
   const o = await order({ lines: [{ product: p, qty: 1 }] });
   const input = parseFulfilmentAction({
     action: "shipment.create",
-    carrierName: "Delhivery",
+    carrierName: "BlueDart",
     trackingNumber: `TRK${counter}`,
   });
   await assert.rejects(tx((c) => createShipment(c, o.id, input, adminId)), (e) => status(e, 409));

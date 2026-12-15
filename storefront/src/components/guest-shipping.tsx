@@ -161,7 +161,7 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
     <main className="checkout-page order-page">
       <header className="checkout-heading">
         <h1>{heading}</h1>
-        {paid && <p>Your payment is confirmed. We&apos;ll pack your order and send it with Delhivery.</p>}
+        {paid && <p>Your payment is confirmed. We&apos;ll pack your order and send it to you.</p>}
         {review && <p>Your payment reached us, but we need to check your order by hand. We&apos;ll contact you. Please don&apos;t pay again.</p>}
         {submitted && !paid && !review && <p role="status">This usually takes a few seconds. Please keep this page open.</p>}
       </header>

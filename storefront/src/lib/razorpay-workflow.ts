@@ -6,7 +6,7 @@ import { isUuid, type StockQueryClient } from "./inventory-validation.ts";
 import { deductReservedStock, validateReservationItems } from "./order-fulfilment-core.ts";
 import { toCents } from "./order-fulfilment-validation.ts";
 import { OrderValidationError } from "./order-validation.ts";
-import { hashGuestToken } from "./shipping-workflow.ts";
+import { hashGuestToken } from "./guest-access.ts";
 import { upfrontShipping } from "./upfront-shipping.ts";
 import { registerConfirmationAccess } from "./payment-confirmation.ts";
 import { RazorpayUnavailable, verifyCheckoutSignature, type RazorpayProvider } from "./razorpay.ts";
@@ -23,7 +23,7 @@ async function paymentContext(client: StockQueryClient, orderId: string, token: 
   const order = orders.rows[0];
   if (!order) throw new OrderValidationError("Order access is unavailable.", 403);
   if (order.status === "pending_shipping") {
-    throw new OrderValidationError("Accept a current shipping quote with an active reservation before payment.", 409);
+    throw new OrderValidationError("This payment requires reconciliation.", 409);
   }
   const attempts = await client.query(
     `SELECT id, status, amount::text, provider_order_id, provider_payment_id,
@@ -39,62 +39,24 @@ async function paymentContext(client: StockQueryClient, orderId: string, token: 
     throw new OrderValidationError("This payment requires reconciliation.", 409);
   }
   const upfront = await upfrontShipping(client, orderId);
-  if (upfront) {
-    const held = await client.query(
-      `SELECT id, EXTRACT(EPOCH FROM expires_at - clock_timestamp())::int AS seconds_left
-       FROM inventory_reservations
-       WHERE order_id = $1 AND payment_attempt_id = $2 AND status = 'active' FOR UPDATE`, [orderId, attempt.id],
-    );
-    // Razorpay's window needs at least a minute before the stock hold ends.
-    if (held.rows.length !== 1 || Number(held.rows[0].seconds_left) < 90) {
-      throw new OrderValidationError("This order has expired. Please start again from your cart.", 409);
-    }
-    if (upfront.amount !== order.shipping_amount) {
-      throw new OrderValidationError("This payment requires reconciliation.", 409);
-    }
-    await validateReservationItems(client, orderId, held.rows[0].id as string);
-    const amount = await verifiedOrderAmount(client, orderId, {
-      items_subtotal: order.items_subtotal, shipping_amount: order.shipping_amount, total_amount: order.total_amount,
-    });
-    return { attemptId: attempt.id as string, providerOrderId: attempt.provider_order_id as string | null, amount,
-      secondsLeft: Number(held.rows[0].seconds_left) };
+  const held = await client.query(
+    `SELECT id, EXTRACT(EPOCH FROM expires_at - clock_timestamp())::int AS seconds_left
+     FROM inventory_reservations
+     WHERE order_id = $1 AND payment_attempt_id = $2 AND status = 'active' FOR UPDATE`, [orderId, attempt.id],
+  );
+  // Razorpay's window needs at least a minute before the stock hold ends.
+  if (held.rows.length !== 1 || Number(held.rows[0].seconds_left) < 90) {
+    throw new OrderValidationError("This order has expired. Please start again from your cart.", 409);
   }
-  const reservations = await client.query(
-    `SELECT r.id, r.status, r.expires_at > clock_timestamp() AS active, p.status AS packing_status,
-            p.pickup_name, p.pickup_pincode
-     FROM inventory_reservations r JOIN order_packing p ON p.reservation_id = r.id
-     WHERE r.order_id = $1 AND r.payment_attempt_id = $2 FOR UPDATE OF r, p`,
-    [orderId, attempt.id],
-  );
-  const reservation = reservations.rows[0];
-  const quotes = await client.query(
-    `SELECT amount::text, parcel_id, accepted_at, expires_at > clock_timestamp() AS valid,
-            response->>'amount' = amount::text AS matches_carrier_rate
-     FROM order_shipping_quotes WHERE order_id = $1 ORDER BY quoted_at DESC, id DESC LIMIT 1 FOR UPDATE`,
-    [orderId],
-  );
-  const quote = quotes.rows[0];
-  const parcel = await client.query(
-    "SELECT id FROM order_parcels WHERE order_id = $1 AND voided_at IS NULL ORDER BY id", [orderId],
-  );
-  const pickup = await client.query(
-    `SELECT 1 FROM delhivery_pickup_settings WHERE singleton AND is_active
-     AND pickup_name = $1 AND pickup_pincode = $2 FOR SHARE`,
-    [reservation?.pickup_name, reservation?.pickup_pincode],
-  );
-  if (!reservation || reservation.status !== "active" || reservation.active !== true ||
-      reservation.packing_status !== "ready" || !quote || quote.accepted_at == null ||
-      quote.valid !== true || quote.matches_carrier_rate !== true ||
-      quote.amount !== order.shipping_amount || typeof reservation.id !== "string" ||
-      parcel.rows.length !== 1 || parcel.rows[0].id !== quote.parcel_id || pickup.rows.length !== 1) {
-    throw new OrderValidationError("Accept a current shipping quote with an active reservation before payment.", 409);
+  if (upfront?.amount !== order.shipping_amount) {
+    throw new OrderValidationError("This payment requires reconciliation.", 409);
   }
-  await validateReservationItems(client, orderId, reservation.id);
+  await validateReservationItems(client, orderId, held.rows[0].id as string);
   const amount = await verifiedOrderAmount(client, orderId, {
     items_subtotal: order.items_subtotal, shipping_amount: order.shipping_amount, total_amount: order.total_amount,
   });
   return { attemptId: attempt.id as string, providerOrderId: attempt.provider_order_id as string | null, amount,
-    secondsLeft: null };
+    secondsLeft: Number(held.rows[0].seconds_left) };
 }
 
 // Rechecks saved prices against the current catalogue and returns the total in paise.
@@ -203,7 +165,7 @@ export async function initiateRazorpayOrder(pool: CheckoutPool, orderId: string,
       }
       return provider.createOrder(initial.receipt, initial.amount);
     })
-    : await provider.findOrder(initial.receipt, initial.amount);
+    : await provider.findOrder(initial.receipt, initial.amount, initial.providerOrderId);
   if (!providerOrder || !/^order_[A-Za-z0-9]+$/.test(providerOrder.id) ||
       providerOrder.receipt !== initial.receipt || providerOrder.amount !== initial.amount ||
       providerOrder.currency !== "INR" ||

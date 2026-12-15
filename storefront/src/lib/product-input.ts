@@ -32,10 +32,6 @@ export type ProductInput = {
   minimumOrderQuantity: number;
   productWeight: string;
   productWeightUnit: "" | "g" | "kg";
-  packedWeight: string;
-  packedLength: string;
-  packedWidth: string;
-  packedHeight: string;
   fragranceNames: string[];
   customisation: ProductCustomisation;
   status: EditableProductStatus;
@@ -180,17 +176,6 @@ export function parseProductInput(formData: FormData): ProductInput {
     throw new ProductCatalogError(400, "Choose a valid unit for the product weight.");
   }
 
-  const packed = {
-    packedWeight: readDecimal(readString(data, "packedWeight", 32), "packed weight", 2, false, 1_000_000),
-    packedLength: readDecimal(readString(data, "packedLength", 32), "packed length", 2, false, 1_000),
-    packedWidth: readDecimal(readString(data, "packedWidth", 32), "packed width", 2, false, 1_000),
-    packedHeight: readDecimal(readString(data, "packedHeight", 32), "packed height", 2, false, 1_000),
-  };
-  const packedValues = Object.values(packed);
-  if (packedValues.some(Boolean) && packedValues.some((value) => Number(value) <= 0)) {
-    throw new ProductCatalogError(400, "Enter the packed weight, length, width and height together.");
-  }
-
   const status = readString(data, "status", 24, true);
   if (!PRODUCT_EDITABLE_STATUSES.includes(status as EditableProductStatus)) {
     throw new ProductCatalogError(400, "Choose a valid product status.");
@@ -324,7 +309,6 @@ export function parseProductInput(formData: FormData): ProductInput {
     minimumOrderQuantity,
     productWeight,
     productWeightUnit: weightUnit as "" | "g" | "kg",
-    ...packed,
     fragranceNames,
     customisation: readBooleanRecord(data.customisation),
     status: status as EditableProductStatus,

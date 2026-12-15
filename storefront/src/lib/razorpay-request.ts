@@ -3,7 +3,7 @@ import type { CheckoutPool } from "./checkout-transaction.ts";
 import { OrderValidationError } from "./order-validation.ts";
 import { RazorpayUnavailable, verifyWebhookSignature, type RazorpayProvider } from "./razorpay.ts";
 import { initiateRazorpayOrder, processPaymentEvent, processRefundEvent, verifyGuestPayment, type PaymentEvent } from "./razorpay-workflow.ts";
-import { resolveGuestOrderId } from "./shipping-workflow.ts";
+import { resolveGuestOrderId } from "./guest-access.ts";
 
 const headers = { "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" };
 

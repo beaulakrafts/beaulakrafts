@@ -18,7 +18,7 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
     const parsed = await readCheckoutBody(request);
     if (parsed.error) return parsed.error;
     return Response.json(await reconcilePaidOrderStock(
-      db, id, adminUserId, parsed.body.consolidated === true, parsed.body.parcelVerified === true,
+      db, id, adminUserId, parsed.body.stockChecked === true,
     ), { headers: { "Cache-Control": "no-store" } });
   } catch (error) {
     return apiError(getOrderApiError(error));

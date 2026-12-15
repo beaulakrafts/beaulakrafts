@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import { handleGuestOrderRequest } from "../src/lib/guest-order-request.ts";
-import { readGuestShippingQuote } from "../src/lib/shipping-workflow.ts";
+import { readGuestOrder } from "../src/lib/guest-access.ts";
 
 const pool = { connect: async () => { throw new Error("Invalid input must not connect."); } };
 const details = {
@@ -113,13 +113,36 @@ test("guest order snapshots server prices and replays its idempotency key withou
         state.reserved += params[2];
         return { rows: [] };
       }
+      if (q.startsWith("SELECT value->>'deliveryFee'")) return { rows: [] };
+      if (q.startsWith("INSERT INTO order_upfront_shipping")) { state.fee = params[1]; return { rows: [] }; }
+      if (q.startsWith("SELECT status, items_subtotal::text")) {
+        return { rows: [{ status: "pending_shipping", items_subtotal: state.order.subtotal, shipping_amount: null, total_amount: null }] };
+      }
+      if (q.startsWith("SELECT id, status, amount::text, provider_order_id")) {
+        return { rows: [{ id: "attempt", status: "awaiting_shipping", amount: null, provider_order_id: null,
+          provider_payment_id: null, checkout_signature_verified_at: null, captured_at: null }] };
+      }
+      if (q.startsWith("SELECT id, status, expires_at <= clock_timestamp()")) {
+        return { rows: [{ id: "reservation", status: "active", is_expired: false }] };
+      }
+      if (q.startsWith("SELECT 1 FROM inventory_reservations")) return { rows: [{}] };
+      if (q.startsWith("UPDATE orders SET status = 'pending_payment'")) { state.total = params[2]; return { rows: [] }; }
+      if (q.startsWith("UPDATE payment_attempts SET status = 'created'")) return { rows: [] };
+      if (q.includes("inventory_reservation_items")) {
+        return { rows: [{ order_item_id: "item", product_id: item.productId, location_id: "location", quantity: item.quantity }] };
+      }
       throw new Error(`Unexpected SQL: ${q}`);
     },
   };
   const orderPool = { connect: async () => client };
   const key = randomUUID();
   const body = { details, items: [{ ...item, price: "0.01" }], subtotal: "0.02",
-    accessToken: "a".repeat(64), expectedPrices: { [item.productId]: "99.95" } };
+    accessToken: "a".repeat(64), expectedPrices: { [item.productId]: "99.95" }, expectedShipping: "79.00" };
+  const tampered = await handleGuestOrderRequest(
+    request(JSON.stringify({ ...body, expectedShipping: "1.00" })), orderPool, true);
+  assert.equal(tampered.status, 409);
+  assert.match((await tampered.json()).error, /delivery charge has changed/);
+  assert.equal(state.order, null);
   const first = await handleGuestOrderRequest(request(JSON.stringify(body), key), orderPool, true);
   assert.equal(first.status, 201);
   assert.equal(Object.hasOwn(await first.json(), "id"), false);
@@ -127,6 +150,8 @@ test("guest order snapshots server prices and replays its idempotency key withou
   assert.equal(state.order.unitPrice, "99.95");
   assert.equal(state.order.lineTotal, "199.90");
   assert.equal(state.reserved, 2);
+  assert.equal(state.fee, "79.00");
+  assert.equal(state.total, "278.90");
   const replay = await handleGuestOrderRequest(request(JSON.stringify(body), key), orderPool, true);
   assert.equal(replay.status, 200);
   const replayBody = await replay.json();
@@ -151,27 +176,25 @@ test("private order summary uses saved item prices and the server shipping quote
       queries.push(q);
       if (["BEGIN", "COMMIT", "ROLLBACK"].includes(q)) return { rows: [] };
       if (q.startsWith("SELECT o.status, o.order_number")) {
-        return { rows: allowed ? [{ status: "pending_shipping", order_number: "BK1", items_subtotal: "199.90" }] : [] };
+        return { rows: allowed ? [{ status: "pending_payment", order_number: "BK1", items_subtotal: "199.90", total_amount: "278.90" }] : [] };
       }
-      if (q.startsWith("SELECT amount::text FROM order_upfront_shipping")) return { rows: [] };
+      if (q.startsWith("SELECT amount::text FROM order_upfront_shipping")) return { rows: [{ amount: "79.00" }] };
       if (q.startsWith("SELECT product_name_snapshot")) {
         return { rows: [{ id: "line", product_name_snapshot: "Candle", quantity: 2,
           unit_price_snapshot: "99.95", line_total_snapshot: "199.90" }] };
       }
-      if (q.startsWith("SELECT q.id, q.amount::text")) {
-        return { rows: [{ id: "quote", amount: "47.20", expires_at: "later", accepted_at: null, valid: true }] };
-      }
+      if (q.startsWith("SELECT expires_at FROM inventory_reservations")) return { rows: [{ expires_at: "later" }] };
       throw new Error(`Unexpected SQL: ${q}`);
     },
   };
   const summaryPool = { connect: async () => client };
-  const summary = await readGuestShippingQuote(summaryPool, item.productId, "a".repeat(64));
+  const summary = await readGuestOrder(summaryPool, item.productId, "a".repeat(64));
   assert.equal(summary.subtotal, "199.90");
   assert.deepEqual(summary.items, [{ name: "Candle", quantity: 2, unitPrice: "99.95", lineTotal: "199.90" }]);
-  assert.equal(summary.quote.amount, "47.20");
-  assert.equal(summary.quote.total, "247.10");
+  assert.equal(summary.quote.amount, "79.00");
+  assert.equal(summary.quote.total, "278.90");
   queries.length = 0;
   allowed = false;
-  await assert.rejects(readGuestShippingQuote(summaryPool, item.productId, "b".repeat(64)), /access is unavailable/i);
+  await assert.rejects(readGuestOrder(summaryPool, item.productId, "b".repeat(64)), /access is unavailable/i);
   assert.equal(queries.some((q) => q.includes("FROM order_items")), false);
 });

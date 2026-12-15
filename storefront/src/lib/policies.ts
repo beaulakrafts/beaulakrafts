@@ -25,7 +25,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Shipping charges",
         text: [
-          "Shipping is calculated at checkout from the packed weight and size of your order and your PIN code. You will see the shipping charge and the full total before you pay.",
+          "We add one flat delivery charge to each order, however many items you buy and wherever you are in India. You will see the delivery charge and the full total at checkout before you pay.",
         ],
       },
       {
@@ -105,7 +105,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Who we share it with",
         text: [
-          "We share only what is needed with the services that help us run the shop: Razorpay for payments, Delhivery for shipping quotes and delivery, and our website and database hosting providers, whose servers may be outside India. We may also share information when the law requires it.",
+          "We share only what is needed with the services that help us run the shop: Razorpay for payments, the courier that delivers your order, and our website and database hosting providers, whose servers may be outside India. We may also share information when the law requires it.",
         ],
       },
       {
@@ -142,7 +142,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Orders and prices",
         text: [
-          "Prices are in Indian rupees. Shipping is added after your order is packed and weighed. All orders depend on stock. If we cannot complete an order you have paid for, we will contact you and refund what you paid for it.",
+          "Prices are in Indian rupees. A flat delivery charge is added at checkout. All orders depend on stock. If we cannot complete an order you have paid for, we will contact you and refund what you paid for it.",
         ],
       },
       {

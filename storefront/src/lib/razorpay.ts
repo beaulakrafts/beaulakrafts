@@ -41,7 +41,7 @@ function isProviderOrder(value: unknown): value is ProviderOrder {
 
 export type RazorpayProvider = {
   createOrder: (receipt: string, amount: number) => Promise<ProviderOrder>;
-  findOrder: (receipt: string, amount: number) => Promise<ProviderOrder | null>;
+  findOrder: (receipt: string, amount: number, knownId?: string | null) => Promise<ProviderOrder | null>;
   orderPayments: (orderId: string) => Promise<ProviderPayment[]>;
 };
 export type RazorpayReconciliationProvider = Pick<RazorpayProvider, "findOrder" | "orderPayments">;
@@ -109,7 +109,20 @@ export class RazorpayClient implements RazorpayProvider {
     return result;
   }
 
-  async findOrder(receipt: string, amount: number) {
+  // Razorpay's receipt search can miss an order for many seconds after it is created,
+  // so an order whose ID is already saved is read directly.
+  async findOrder(receipt: string, amount: number, knownId?: string | null) {
+    if (knownId) {
+      if (!/^order_[A-Za-z0-9]+$/.test(knownId)) throw new RazorpayUnavailable();
+      const order = await this.request(`orders/${knownId}`);
+      if (!isProviderOrder(order) || !["created", "attempted", "paid"].includes(order.status ?? "")) {
+        throw new RazorpayUnavailable();
+      }
+      if (order.id !== knownId || order.receipt !== receipt || order.amount !== amount || order.currency !== "INR") {
+        throw new RazorpayConflict();
+      }
+      return order;
+    }
     const result = await this.request(`orders?${new URLSearchParams({ receipt, count: "100" })}`);
     if (!result || typeof result !== "object" || !Array.isArray((result as { items?: unknown }).items)) {
       throw new RazorpayUnavailable();
