@@ -80,8 +80,8 @@ export type ProductRecord = Omit<ProductFormValues, "status"> & {
   status: ProductStatus;
 };
 
-// Returns why a quantity cannot be added to stock, or "" when it can.
-export function addStockError(value: string) {
+// Returns why a stock quantity cannot be used, or "" when it can.
+export function stockQuantityError(value: string) {
   const quantity = Number(value);
   return value.trim() && Number.isInteger(quantity) && quantity >= 1 && quantity <= 1_000_000
     ? ""

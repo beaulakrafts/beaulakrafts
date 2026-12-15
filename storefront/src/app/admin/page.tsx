@@ -47,7 +47,7 @@ function StockList({
       {total > items.length && (
         <p className="settings-note">
           Showing {items.length} of {total}.{" "}
-          <Link href="/admin/inventory">View all in Inventory</Link>
+          <Link href="/admin/products">View all in Products</Link>
         </p>
       )}
     </>

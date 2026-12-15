@@ -3,7 +3,6 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import {
   AdminAuthorizationError,
-  hasPermission,
   requireAdmin,
   requirePermission,
 } from "@/lib/admin-auth";
@@ -19,18 +18,6 @@ import {
   type StockQueryClient,
 } from "@/lib/inventory-validation";
 
-export type InventoryRecord = {
-  productId: string;
-  name: string;
-  sku: string;
-  locationCode: string;
-  locationName: string;
-  quantityOnHand: number;
-  quantityReserved: number;
-  availableQuantity: number;
-  catalogStatus: string;
-};
-
 export type StockMovementRecord = {
   id: string;
   movementType: string;
@@ -40,51 +27,6 @@ export type StockMovementRecord = {
   locationCode: string;
   createdAt: string;
 };
-
-export async function getInventoryManagementData(): Promise<InventoryRecord[]> {
-  await requireAdmin();
-  await requirePermission("inventory.view");
-
-  const result = await db.query<{
-    product_id: string;
-    name: string;
-    sku: string;
-    code: string;
-    location_name: string;
-    on_hand: number | null;
-    reserved: number | null;
-    catalog_status: string;
-  }>(
-    `SELECT p.id AS product_id, p.name, p.sku,
-            l.code, l.name AS location_name,
-            b.quantity_on_hand AS on_hand,
-            b.quantity_reserved AS reserved,
-            pa.catalog_status
-     FROM products AS p
-     CROSS JOIN inventory_locations AS l
-     LEFT JOIN inventory_balances AS b
-       ON b.product_id = p.id AND b.location_id = l.id
-     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
-     WHERE l.is_default AND l.is_active AND p.removed_at IS NULL
-     ORDER BY lower(p.name), p.id`,
-  );
-
-  return result.rows.map((row) => {
-    const onHand = row.on_hand ?? 0;
-    const reserved = row.reserved ?? 0;
-    return {
-      productId: row.product_id,
-      name: row.name,
-      sku: row.sku,
-      locationCode: row.code,
-      locationName: row.location_name,
-      quantityOnHand: onHand,
-      quantityReserved: reserved,
-      availableQuantity: onHand - reserved,
-      catalogStatus: row.catalog_status ?? "draft",
-    };
-  });
-}
 
 export async function getStockMovements(
   productId: unknown,
@@ -165,14 +107,6 @@ export async function receiveStock(body: unknown) {
   await requireAdmin();
   const { adminUserId } = await requirePermission("inventory.receive");
   return recordStockMovement(parseStockReceipt(body), "receipt", adminUserId);
-}
-
-export async function getInventoryCapabilities() {
-  const [canAdjust, canReceive] = await Promise.all([
-    hasPermission("inventory.adjust"),
-    hasPermission("inventory.receive"),
-  ]);
-  return { canAdjust, canReceive };
 }
 
 export function getInventoryApiError(error: unknown) {

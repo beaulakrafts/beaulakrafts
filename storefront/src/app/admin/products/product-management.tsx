@@ -2,13 +2,12 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState } from "react";
 import { ProductDetails } from "./product-details";
 import { ProductForm } from "./product-form";
 import { ProductList } from "./product-list";
 import {
   PRODUCT_STATUSES,
-  addStockError,
   createEmptyProductForm,
   type ProductFormValues,
   type ProductImageFile,
@@ -16,6 +15,7 @@ import {
   type ProductStatus,
 } from "./product-types";
 import { ProductSearchSelect } from "./product-search-select";
+import { ProductStockPanel, addStock } from "./product-stock-panel";
 
 type ActivePanel =
   | { type: "list" }
@@ -32,21 +32,6 @@ function getDistinctOptions(values: string[]) {
   return [...options.values()].sort((left, right) =>
     left.localeCompare(right),
   );
-}
-
-async function receiveStock(productId: string, quantity: number, requestKey: string) {
-  const response = await fetch("/api/admin/inventory/receipts", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      productId,
-      quantityDelta: quantity,
-      reason: "Stock added from Products",
-      idempotencyKey: requestKey,
-    }),
-  });
-  const result = (await response.json().catch(() => ({}))) as { error?: string };
-  if (!response.ok) throw new Error(result.error || "The stock could not be added. Please try again.");
 }
 
 export function ProductManagement({
@@ -67,10 +52,7 @@ export function ProductManagement({
   const [view, setView] = useState<"table" | "grid">("table");
   const [removingId, setRemovingId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
-  const [stockFor, setStockFor] = useState<{ id: string; requestKey: string } | null>(null);
-  const [stockInput, setStockInput] = useState("");
-  const [stockError, setStockError] = useState("");
-  const [savingStock, setSavingStock] = useState(false);
+  const [stockProductId, setStockProductId] = useState<string | null>(null);
   const previewUrls = useRef(new Set<string>());
 
   useEffect(
@@ -127,7 +109,7 @@ export function ProductManagement({
   async function saveProduct(
     values: ProductFormValues,
     originalBulkPricingTierIds: string[],
-    addStock: number,
+    quantityToAdd: number,
   ) {
     if (activePanel.type !== "form") return;
     setNotice(null);
@@ -164,11 +146,11 @@ export function ProductManagement({
     // The product is already saved, so a stock problem is reported on the list
     // instead of keeping the form open and risking a second copy of the product.
     const productId = activePanel.productId ?? result.id;
-    if (addStock > 0) {
+    if (quantityToAdd > 0) {
       try {
-        if (!productId) throw new Error("Use Add stock next to the product.");
-        await receiveStock(productId, addStock, crypto.randomUUID());
-        setNotice({ text: `"${values.name.trim()}" was saved and ${addStock} added to stock.`, failed: false });
+        if (!productId) throw new Error("Use the Stock button next to the product.");
+        await addStock(productId, quantityToAdd, crypto.randomUUID());
+        setNotice({ text: `"${values.name.trim()}" was saved and ${quantityToAdd} added to stock.`, failed: false });
       } catch (error) {
         setNotice({
           text: `"${values.name.trim()}" was saved, but its stock may not have been added. Check its available quantity below before trying again. ${error instanceof Error ? error.message : ""}`.trim(),
@@ -207,34 +189,7 @@ export function ProductManagement({
     }
   }
 
-  function openStock(product: ProductRecord) {
-    setStockFor({ id: product.id, requestKey: crypto.randomUUID() });
-    setStockInput("");
-    setStockError("");
-    setNotice(null);
-  }
-
-  async function submitStock(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!stockFor || savingStock) return;
-    const problem = addStockError(stockInput);
-    setStockError(problem);
-    if (problem) return;
-    const name = products.find((product) => product.id === stockFor.id)?.name ?? "The product";
-    setSavingStock(true);
-    try {
-      await receiveStock(stockFor.id, Number(stockInput), stockFor.requestKey);
-      setNotice({ text: `${Number(stockInput)} added to stock for "${name}".`, failed: false });
-      setStockFor(null);
-      router.refresh();
-    } catch (error) {
-      setStockError((error instanceof Error && error.message) || "The stock could not be added. Please try again.");
-    } finally {
-      setSavingStock(false);
-    }
-  }
-
-  const stockProduct = stockFor ? products.find((product) => product.id === stockFor.id) : undefined;
+  const stockProduct = products.find((product) => product.id === stockProductId);
   const normalizedSearch = search.trim().toLowerCase();
   const filterCategories = getDistinctOptions([
     ...categories,
@@ -396,39 +351,16 @@ export function ProductManagement({
       )}
 
       {stockProduct && (
-        <form aria-label={`Add stock for ${stockProduct.name}`} className="product-stock-panel" key={stockProduct.id} noValidate onSubmit={submitStock}>
-          <div className="product-stock-about">
-            <h2>Add stock: {stockProduct.name}</h2>
-            <p>
-              {stockProduct.stockQuantity} available now. Minimum order is {stockProduct.minimumOrderQuantity}.
-              To reduce stock, use Adjust in <Link href="/admin/inventory">Inventory</Link>.
-            </p>
-          </div>
-          <div className="product-search-field">
-            <label htmlFor="product-stock-quantity">Quantity to add</label>
-            <input
-              aria-describedby={stockError ? "product-stock-error" : undefined}
-              aria-invalid={stockError ? true : undefined}
-              autoFocus
-              id="product-stock-quantity"
-              inputMode="numeric"
-              min={1}
-              onChange={(event) => setStockInput(event.target.value)}
-              step={1}
-              type="number"
-              value={stockInput}
-            />
-            {stockError && <span className="product-field-error" id="product-stock-error" role="alert">{stockError}</span>}
-          </div>
-          <div className="product-stock-actions">
-            <button className="product-button product-button-primary" disabled={savingStock} type="submit">
-              {savingStock ? "Saving…" : "Add stock"}
-            </button>
-            <button className="product-button product-button-secondary" disabled={savingStock} onClick={() => setStockFor(null)} type="button">
-              Cancel
-            </button>
-          </div>
-        </form>
+        <ProductStockPanel
+          key={stockProduct.id}
+          onClose={() => setStockProductId(null)}
+          onSaved={(text) => {
+            setNotice({ text, failed: false });
+            setStockProductId(null);
+            router.refresh();
+          }}
+          product={stockProduct}
+        />
       )}
 
       <section aria-label="Product list controls" className="product-list-panel">
@@ -501,7 +433,10 @@ export function ProductManagement({
         )}
         <ProductList
           emptyState={emptyState}
-          onAddStock={openStock}
+          onStock={(product) => {
+            setNotice(null);
+            setStockProductId(product.id);
+          }}
           onEdit={(productId) => openForm(productId)}
           onRemove={removeProduct}
           onView={(productId) => setActivePanel({ type: "view", productId })}

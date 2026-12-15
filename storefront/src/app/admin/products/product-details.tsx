@@ -93,7 +93,7 @@ export function ProductDetails({
             <DetailValue label="Product Price" value={product.retailPrice} />
           </DetailSection>
 
-          <DetailSection title="Inventory">
+          <DetailSection title="Stock">
             <DetailValue label="Available quantity" value={product.stockQuantity} />
             <DetailValue
               label="Minimum order quantity"

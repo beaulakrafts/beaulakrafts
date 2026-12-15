@@ -652,32 +652,58 @@
 
 .product-stock-panel {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) minmax(160px, 220px) auto;
-  align-items: end;
   margin-bottom: 18px;
   padding: 18px;
   border: 1px solid var(--admin-line);
   background: var(--admin-white);
-  gap: 14px;
+  gap: 16px;
 }
 
-.product-stock-about h2 {
-  margin: 0 0 6px;
+.product-stock-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.product-stock-heading > div:first-child {
+  flex: 1 1 220px;
+  min-width: 0;
+}
+
+.product-stock-panel h2,
+.product-stock-panel h3 {
+  margin: 0 0 4px;
   overflow-wrap: anywhere;
 }
 
-.product-stock-about p {
-  margin: 0;
-  color: var(--admin-muted);
-  line-height: 1.5;
+.product-stock-panel h3 {
+  font-size: 13px;
+  font-weight: 600;
 }
 
-.product-stock-about a {
-  text-decoration: underline;
+.product-stock-panel p {
+  margin: 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+  line-height: 1.5;
 }
 
 .product-stock-panel .product-field-error {
   color: #a3302b;
+}
+
+.product-stock-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+
+.product-stock-form .product-search-field {
+  flex: 1 1 180px;
+  max-width: 320px;
 }
 
 .product-stock-actions {
@@ -685,10 +711,53 @@
   gap: 8px;
 }
 
+.product-stock-history {
+  padding-top: 14px;
+  border-top: 1px solid var(--admin-line);
+}
+
+.product-stock-history ul {
+  max-height: 260px;
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  font-size: 13px;
+  list-style: none;
+}
+
+.product-stock-history li {
+  display: grid;
+  grid-template-columns: 56px minmax(0, 1fr) auto;
+  padding: 9px 0;
+  border-bottom: 1px solid var(--admin-line);
+  gap: 10px;
+}
+
+.product-stock-history small {
+  display: block;
+  color: var(--admin-muted);
+  overflow-wrap: anywhere;
+}
+
+.product-stock-history time {
+  color: var(--admin-muted);
+  font-size: 12px;
+  text-align: right;
+}
+
 @media (max-width: 760px) {
-  .product-stock-panel {
-    grid-template-columns: minmax(0, 1fr);
-    align-items: stretch;
+  .product-stock-form .product-search-field {
+    flex-basis: 100%;
+    max-width: none;
+  }
+
+  .product-stock-history li {
+    grid-template-columns: 44px minmax(0, 1fr);
+  }
+
+  .product-stock-history time {
+    grid-column: 2;
+    text-align: left;
   }
 }
 

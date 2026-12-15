@@ -41,13 +41,6 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
           <path d="M3.5 9h17" />
         </>
       );
-    case "inventory":
-      return (
-        <>
-          <path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z" />
-          <path d="M8 5.3 16 10v4M4.5 8 12 12.5 19.5 8" />
-        </>
-      );
     case "orders":
       return (
         <>

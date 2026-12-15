@@ -11,7 +11,7 @@ import {
 import {
   PRODUCT_EDITABLE_STATUSES,
   PRODUCT_UNITS,
-  addStockError,
+  stockQuantityError,
   PRODUCT_WEIGHT_UNITS,
   type BulkPricingTier,
   type CustomisationKey,
@@ -529,7 +529,7 @@ export function ProductForm({
     event.preventDefault();
     if (submitLock.current) return;
     const validationErrors = validateProduct(values, existingSkus);
-    const stockError = addStock.trim() ? addStockError(addStock) : "";
+    const stockError = addStock.trim() ? stockQuantityError(addStock) : "";
     if (stockError) validationErrors.addStock = stockError;
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length) {
@@ -805,7 +805,7 @@ export function ProductForm({
       </ProductFormSection>
 
       <ProductFormSection
-        title="Inventory"
+        title="Stock"
         description="Products with no stock are hidden from your shop."
       >
         <TextField
@@ -821,7 +821,7 @@ export function ProductForm({
           error={errors.addStock}
           id="product-add-stock"
           label="Add stock"
-          hint="How many more you have ready to sell. Added when you save. To reduce stock, use Adjust in Inventory."
+          hint="How many more you have ready to sell. Added when you save. To reduce stock, use the Stock button in the product list."
           min={1}
           onChange={(value) => {
             setAddStock(value);

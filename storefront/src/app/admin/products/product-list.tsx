@@ -6,7 +6,7 @@ type ProductListProps = {
   emptyState: ReactNode;
   products: ProductRecord[];
   view: "table" | "grid";
-  onAddStock: (product: ProductRecord) => void;
+  onStock: (product: ProductRecord) => void;
   onEdit: (productId: string) => void;
   onRemove: (product: ProductRecord) => void;
   onView: (productId: string) => void;
@@ -50,12 +50,12 @@ function ProductStatus({ status }: { status: ProductRecord["status"] }) {
 
 function ProductActions({
   product,
-  onAddStock,
+  onStock,
   onEdit,
   onRemove,
   onView,
   removingId,
-}: Pick<ProductListProps, "onAddStock" | "onEdit" | "onRemove" | "onView" | "removingId"> & {
+}: Pick<ProductListProps, "onStock" | "onEdit" | "onRemove" | "onView" | "removingId"> & {
   product: ProductRecord;
 }) {
   return (
@@ -75,11 +75,11 @@ function ProductActions({
         Edit
       </button>
       <button
-        aria-label={`Add stock for ${product.name}`}
-        onClick={() => onAddStock(product)}
+        aria-label={`Change stock for ${product.name}`}
+        onClick={() => onStock(product)}
         type="button"
       >
-        Add stock
+        Stock
       </button>
       <button
         aria-label={`Remove ${product.name}`}
@@ -98,7 +98,7 @@ export function ProductList({
   emptyState,
   products,
   view,
-  onAddStock,
+  onStock,
   onEdit,
   onRemove,
   onView,
@@ -138,7 +138,7 @@ export function ProductList({
                     </div>
                   </dl>
                   <ProductActions
-                    onAddStock={onAddStock}
+                    onStock={onStock}
 
                     onEdit={onEdit}
                     onRemove={onRemove}
@@ -191,7 +191,7 @@ export function ProductList({
                 </td>
                 <td>
                   <ProductActions
-                    onAddStock={onAddStock}
+                    onStock={onStock}
 
                     onEdit={onEdit}
                     onRemove={onRemove}
