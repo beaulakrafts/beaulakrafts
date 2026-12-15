@@ -8,5 +8,6 @@
 [functions."payment-reconciliation"]
   schedule = "* * * * *"
 
-[[context.deploy-preview.plugins]]
+# The Next.js runtime must run for production as well as previews.
+[[plugins]]
   package = "@netlify/plugin-nextjs"
