@@ -1,8 +1,10 @@
 "use client";
 
+import Link from "next/link";
 import { useEffect, useState } from "react";
 import { fetchCheckoutJson } from "@/lib/checkout-fetch";
 import { formatCheckoutMoney } from "@/lib/checkout-validation";
+import { PAYMENT_SUBMITTED_KEY, payForOrder } from "@/lib/razorpay-checkout";
 
 type Quote = { id: string; amount: string; total: string; expiresAt: string; accepted: boolean };
 type Order = {
@@ -14,29 +16,31 @@ type Confirmation = {
   orderNumber: string; status: string; paymentStatus: string; total: string | null; paid: boolean;
   items: Order["items"];
 };
-type CheckoutResult = { razorpay_payment_id: string; razorpay_order_id: string; razorpay_signature: string };
-type RazorpayCheckout = { open: () => void; on: (event: string, handler: () => void) => void };
-type RazorpayWindow = Window & { Razorpay?: new (options: Record<string, unknown>) => RazorpayCheckout };
 
-async function loadRazorpay() {
-  const page = window as RazorpayWindow;
-  if (page.Razorpay) return page.Razorpay;
-  await new Promise<void>((resolve, reject) => {
-    const script = document.createElement("script");
-    script.src = "https://checkout.razorpay.com/v1/checkout.js";
-    script.onload = () => resolve();
-    script.onerror = () => reject(new Error("Payment checkout could not be loaded."));
-    document.head.appendChild(script);
-  });
-  if (!page.Razorpay) throw new Error("Payment checkout could not be loaded.");
-  return page.Razorpay;
-}
+const ACCESS_KEY = "beaulakrafts-order-access";
+const READ_KEY = "beaulakrafts-confirmation";
+const POLL_MS = 3_000;
+const POLL_LIMIT = 30;
 
 async function deriveConfirmationToken(token: string) {
   const bytes = new TextEncoder().encode(`beaulakrafts-confirmation-v1:${token}`);
   const digest = await crypto.subtle.digest("SHA-256", bytes);
   return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
 }
+
+async function fetchConfirmation(readToken: string, signal: AbortSignal) {
+  const response = await fetchCheckoutJson("/api/public/checkout/payment/confirmation", {
+    method: "POST", cache: "no-store",
+    headers: { "Content-Type": "application/json", Authorization: `Bearer ${readToken}` },
+    body: JSON.stringify({}),
+  }, signal);
+  const result = response.data as Confirmation & { error?: string };
+  if (!response.ok) throw new Error(result.error || "Order access is unavailable.");
+  return result;
+}
+
+const needsReview = (confirmation: Confirmation) =>
+  !confirmation.paid && (confirmation.paymentStatus === "manual_review" || confirmation.status === "manual_payment_review");
 
 export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean }) {
   const [token, setToken] = useState("");
@@ -45,35 +49,39 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
   const [order, setOrder] = useState<Order | null>(null);
   const [message, setMessage] = useState("Loading your order…");
   const [busy, setBusy] = useState(false);
+  const [submitted, setSubmitted] = useState(false);
 
   useEffect(() => {
     const controller = new AbortController();
     void Promise.resolve().then(async () => {
-      const key = "beaulakrafts-order-access";
-      const readKey = "beaulakrafts-confirmation";
       const fromLink = window.location.hash.slice(1);
       let value = "";
-      let readValue = window.sessionStorage.getItem(readKey) ?? "";
+      let readValue = window.sessionStorage.getItem(READ_KEY) ?? "";
       if (/^[0-9a-f]{64}$/.test(fromLink)) {
         value = fromLink;
-        window.sessionStorage.setItem(key, fromLink);
+        window.sessionStorage.setItem(ACCESS_KEY, fromLink);
         window.history.replaceState(null, "", window.location.pathname);
       } else if (/^confirmation-[0-9a-f]{64}$/.test(fromLink)) {
         readValue = fromLink.slice("confirmation-".length);
-        window.sessionStorage.removeItem(key);
-        window.sessionStorage.setItem(readKey, readValue);
+        window.sessionStorage.removeItem(ACCESS_KEY);
+        window.sessionStorage.setItem(READ_KEY, readValue);
         window.history.replaceState(null, "", window.location.pathname);
       } else {
-        value = window.sessionStorage.getItem(key) ?? "";
+        value = window.sessionStorage.getItem(ACCESS_KEY) ?? "";
       }
       if (value) {
         readValue = await deriveConfirmationToken(value);
-        window.sessionStorage.setItem(readKey, readValue);
+        window.sessionStorage.setItem(READ_KEY, readValue);
       }
-      if (!/^[0-9a-f]{64}$/.test(readValue)) throw new Error("Use the private order link saved after checkout.");
+      if (!/^[0-9a-f]{64}$/.test(readValue)) throw new Error("Open this page from the private order link you saved.");
       if (controller.signal.aborted) return;
       setToken(value);
       setReadToken(readValue);
+      if (value && window.sessionStorage.getItem(PAYMENT_SUBMITTED_KEY) === value) {
+        setSubmitted(true);
+        setMessage("");
+        return;
+      }
       if (value) {
         const view = await fetchCheckoutJson("/api/public/checkout/order-access", {
           method: "POST", cache: "no-store",
@@ -87,13 +95,7 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
         }
         if (view.status !== 403 && view.status !== 503) throw new Error(result.error || "Order access is unavailable.");
       }
-      const response = await fetchCheckoutJson("/api/public/checkout/payment/confirmation", {
-        method: "POST", cache: "no-store",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${readValue}` },
-        body: JSON.stringify({}),
-      }, controller.signal);
-      const result = response.data as Confirmation & { error?: string };
-      if (!response.ok) throw new Error(result.error || "Order access is unavailable.");
+      const result = await fetchConfirmation(readValue, controller.signal);
       if (controller.signal.aborted) return;
       setConfirmation(result);
       setMessage("");
@@ -103,156 +105,98 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
     return () => controller.abort();
   }, []);
 
-  async function checkConfirmation() {
-    if (busy || !readToken) return;
-    setBusy(true);
-    try {
-      const response = await fetchCheckoutJson("/api/public/checkout/payment/confirmation", {
-        method: "POST", cache: "no-store",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${readToken}` },
-        body: JSON.stringify({}),
-      }, new AbortController().signal);
-      const result = response.data as Confirmation & { error?: string };
-      if (!response.ok) throw new Error(result.error || "Payment confirmation is unavailable.");
-      setConfirmation(result);
-      if (result.paid) setOrder(null);
-      setMessage(result.paymentStatus === "captured" ? "Payment confirmed." :
-        result.paid ? "Payment status updated." : "Payment confirmation is pending.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Payment confirmation is unavailable.");
-    } finally { setBusy(false); }
-  }
-
-  async function accept() {
-    if (!checkoutEnabled || busy || !order?.quote) return;
-    setBusy(true);
-    try {
-      const response = await fetchCheckoutJson("/api/public/checkout/order-access", {
-        method: "POST", cache: "no-store",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: "accept", quoteId: order.quote.id }),
-      }, new AbortController().signal);
-      const result = response.data as { error?: string };
-      if (!response.ok) throw new Error(result.error || "The quote could not be accepted.");
-      setOrder({ ...order, status: "pending_payment", quote: { ...order.quote, accepted: true } });
-      setMessage("Shipping accepted. Review the payment option below.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The quote could not be accepted.");
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function refresh() {
-    if (!checkoutEnabled || busy) return;
-    setBusy(true);
-    try {
-      const headers = { "Content-Type": "application/json", Authorization: `Bearer ${token}` };
-      const response = await fetchCheckoutJson("/api/public/checkout/order-access", {
-        method: "POST", cache: "no-store", headers,
-        body: JSON.stringify({ action: "refresh", requestId: crypto.randomUUID() }),
-      }, new AbortController().signal);
-      const result = response.data as { error?: string };
-      if (!response.ok) throw new Error(result.error || "The quote could not be refreshed.");
-      const view = await fetchCheckoutJson("/api/public/checkout/order-access", {
-        method: "POST", cache: "no-store", headers, body: JSON.stringify({ action: "view" }),
-      }, new AbortController().signal);
-      const updated = view.data as Order & { error?: string };
-      if (!view.ok) throw new Error(updated.error || "Order access is unavailable.");
-      setOrder(updated);
-      setMessage(updated.quote ? "Shipping quote updated." : "A current shipping quote is unavailable.");
-    } catch (error) {
-      setMessage(error instanceof Error ? error.message : "The quote could not be refreshed.");
-    } finally {
-      setBusy(false);
-    }
-  }
+  // After Razorpay reports a payment, wait for our server to confirm it.
+  useEffect(() => {
+    if (!submitted || !readToken) return;
+    const controller = new AbortController();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let tries = 0;
+    const check = async () => {
+      tries++;
+      try {
+        const result = await fetchConfirmation(readToken, controller.signal);
+        if (controller.signal.aborted) return;
+        setConfirmation(result);
+        if (result.paid || needsReview(result)) {
+          window.sessionStorage.removeItem(PAYMENT_SUBMITTED_KEY);
+          return;
+        }
+      } catch {
+        if (controller.signal.aborted) return;
+      }
+      if (tries < POLL_LIMIT) timer = setTimeout(() => void check(), POLL_MS);
+      else setMessage("Your bank is taking longer than usual. Please don't pay again. Open this page later, or contact us with your order reference.");
+    };
+    void check();
+    return () => { controller.abort(); clearTimeout(timer); };
+  }, [submitted, readToken]);
 
   async function pay() {
     if (!checkoutEnabled || busy || !order?.quote?.accepted) return;
     setBusy(true);
+    setMessage("");
     try {
-      const response = await fetchCheckoutJson("/api/public/checkout/payment", {
-        method: "POST", cache: "no-store",
-        headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ action: "initiate" }),
-      }, new AbortController().signal, 25_000);
-      const result = response.data as { error?: string; keyId: string; providerOrderId: string; amount: number; currency: string };
-      if (!response.ok) throw new Error(result.error || "Payment could not be started.");
-      const Checkout = await loadRazorpay();
-      const checkout = new Checkout({
-        key: result.keyId, order_id: result.providerOrderId, amount: result.amount, currency: result.currency,
-        handler: (payment: CheckoutResult) => {
-          void fetchCheckoutJson("/api/public/checkout/payment", {
-            method: "POST", cache: "no-store",
-            headers: { "Content-Type": "application/json", Authorization: `Bearer ${token}` },
-            body: JSON.stringify({ action: "verify", paymentId: payment.razorpay_payment_id,
-              providerOrderId: payment.razorpay_order_id, signature: payment.razorpay_signature }),
-          }, new AbortController().signal).then(({ ok }) => {
-            setMessage(ok ? "Payment submitted. Confirmation is pending." :
-              "Payment confirmation is pending. Please contact support before retrying.");
-          }).catch(() => setMessage("Payment confirmation is pending. Please contact support before retrying."))
-            .finally(() => setBusy(false));
-        },
-        modal: { ondismiss: () => { setBusy(false); setMessage("Payment was closed. Its status may need confirmation."); } },
-      });
-      checkout.on("payment.failed", () => {
-        setBusy(false);
-        setMessage("Payment was not completed. Its status may need confirmation before retrying.");
-      });
-      checkout.open();
+      if (await payForOrder(token) === "submitted") {
+        window.sessionStorage.setItem(PAYMENT_SUBMITTED_KEY, token);
+        setOrder(null);
+        setSubmitted(true);
+      } else {
+        setMessage("Payment was not completed. You can try again.");
+      }
     } catch (error) {
-      setBusy(false);
       setMessage(error instanceof Error ? error.message : "Payment could not be started.");
+    } finally {
+      setBusy(false);
     }
   }
 
+  const paid = confirmation?.paid === true;
+  const review = confirmation !== null && needsReview(confirmation);
+  const shown = confirmation ?? order;
+  const total = confirmation ? confirmation.total : order?.quote?.total;
+  const heading = paid ? "Thank you for your order" : review ? "We're checking your order"
+    : submitted ? "Confirming your payment…" : "Your order";
+
   return (
-    <main className="checkout-page">
-      <h1>Your order</h1>
-      {!checkoutEnabled && <p role="status">Checkout and payment are not available yet. Existing payment confirmations remain accessible.</p>}
-      {message && <p role="status">{message}</p>}
-      {confirmation && (
-        <section>
-          <p>Order reference: <strong>{confirmation.orderNumber}</strong></p>
-          <p>Order status: {confirmation.status}</p>
-          <p>Payment: {confirmation.paymentStatus === "captured" ? "Confirmed" : confirmation.paymentStatus}</p>
-          <h2>Order summary</h2>
-          {confirmation.items.map((item, index) => (
-            <p key={index}>{item.name} · {item.quantity} × {formatCheckoutMoney(item.unitPrice)} = {formatCheckoutMoney(item.lineTotal)}</p>
+    <main className="checkout-page order-page">
+      <header className="checkout-heading">
+        <h1>{heading}</h1>
+        {paid && <p>Your payment is confirmed. We&apos;ll pack your order and send it with Delhivery.</p>}
+        {review && <p>Your payment reached us, but we need to check your order by hand. We&apos;ll contact you. Please don&apos;t pay again.</p>}
+        {submitted && !paid && !review && <p role="status">This usually takes a few seconds. Please keep this page open.</p>}
+      </header>
+      {!checkoutEnabled && !paid && <p role="status">Online payment is not available at the moment.</p>}
+      {message && <p role="status" className="order-message">{message}</p>}
+      {shown && (
+        <section className="checkout-summary">
+          <p>Order reference<br /><strong className="order-reference">{shown.orderNumber}</strong></p>
+          <div className="checkout-totals">
+            {shown.items.map((item, index) => (
+              <p key={index}>{item.name} × {item.quantity}<span>{formatCheckoutMoney(item.lineTotal)}</span></p>
+            ))}
+            {!confirmation && order?.quote && <p>Delivery<span>{formatCheckoutMoney(order.quote.amount)}</span></p>}
+            {total && (
+              <p className="checkout-grand-total">
+                <strong>{paid ? "Total paid, including delivery" : "Total"}</strong><span>{formatCheckoutMoney(total)}</span>
+              </p>
+            )}
+          </div>
+          {!confirmation && order && (order.quote?.accepted ? (
+            <button className="button button-dark checkout-submit" type="button" disabled={!checkoutEnabled || busy} onClick={() => void pay()}>
+              {busy ? "Opening payment…" : "Pay now"}
+            </button>
+          ) : (
+            <p>This order has expired and was not paid. <Link href="/cart">Go to your cart</Link> to order again.</p>
           ))}
-          {confirmation.total !== null && <p>Total: {formatCheckoutMoney(confirmation.total)}</p>}
         </section>
       )}
-      {order && (
-        <section>
-          <p>Order reference: <strong>{order.orderNumber}</strong></p>
-          <h2>Order summary</h2>
-          {order.items.map((item, index) => (
-            <p key={index}>{item.name} · {item.quantity} × {formatCheckoutMoney(item.unitPrice)} = {formatCheckoutMoney(item.lineTotal)}</p>
-          ))}
-          <p>Subtotal: {formatCheckoutMoney(order.subtotal)}</p>
-          {order.quote ? (
-            <>
-              <p>Shipping: {formatCheckoutMoney(order.quote.amount)}</p>
-              <p>Total: {formatCheckoutMoney(order.quote.total)}</p>
-              <p>{order.quote.accepted ? "Reservation expires" : "Quote expires"}: {new Date(order.quote.expiresAt).toLocaleString("en-IN")}</p>
-              <p>This shipping charge is fixed for you; the carrier&apos;s final invoice may differ.</p>
-              {order.quote.accepted
-                ? <button className="button button-dark" type="button" disabled={!checkoutEnabled || busy} onClick={() => void pay()}>Pay securely</button>
-                : <button className="button button-dark" type="button" disabled={!checkoutEnabled || busy} onClick={() => void accept()}>Accept shipping quote</button>}
-            </>
-          ) : <p>A current shipping quote is not available. The order may still need packing or stock revalidation.</p>}
-          <button className="button checkout-secondary" type="button" disabled={!checkoutEnabled || busy} onClick={() => void refresh()}>Refresh shipping quote</button>
-          <p>Keep your private link safe; anyone with it can access this order.</p>
-        </section>
+      {readToken && (paid || submitted) && (
+        <p className="order-link">
+          <a href={`/checkout/order#confirmation-${readToken}`} rel="noreferrer">Link to this order</a>.{" "}
+          Save it to check your order later, and keep it private.
+        </p>
       )}
-      {readToken && (
-        <section>
-          <button className="button checkout-secondary" type="button" disabled={busy} onClick={() => void checkConfirmation()}>Check payment status</button>
-          <p><a href={`/checkout/order#confirmation-${readToken}`} rel="noreferrer">Read-only confirmation link</a>. It becomes available when payment is started; keep it private.</p>
-        </section>
-      )}
+      {(paid || review) && <p><Link className="button button-dark" href="/shop">Continue shopping</Link></p>}
     </main>
   );
 }

@@ -509,7 +509,8 @@ export async function reconcilePaidOrderStock(
          FOR UPDATE OF p FOR SHARE OF s`, [orderId]);
       const parcels = await rows(client,
         "SELECT id FROM order_parcels WHERE order_id = $1 AND voided_at IS NULL", [orderId]);
-      if (packing.length !== 1 || parcels.length !== 1) {
+      const upfront = await rows(client, "SELECT 1 FROM order_upfront_shipping WHERE order_id = $1", [orderId]);
+      if (!upfront.length && (packing.length !== 1 || parcels.length !== 1)) {
         conflict("The pickup or measured parcel requires manual review.");
       }
       const reservation = await getOrderReservation(client, orderId);
@@ -549,7 +550,7 @@ export async function reconcilePaidOrderStock(
         `INSERT INTO paid_stock_reconciliations (order_id, payment_attempt_id, admin_user_id)
          VALUES ($1, $2, $3)`, [orderId, attempt.id, adminUserId],
       );
-      if (packing[0].status === "revalidation_required") {
+      if (packing[0]?.status === "revalidation_required") {
         await client.query("UPDATE order_packing SET status = 'ready' WHERE order_id = $1", [orderId]);
       }
     } catch (error) {
@@ -703,7 +704,11 @@ export async function releaseOrderStock(
 }
 
 // The order lock serializes expiry with all paths using the same lock order.
-export async function expireOrderReservationInTransaction(client: Client, orderId: string, reservationId: string) {
+// providerConfirmedUnpaid is only for callers that have just asked Razorpay and
+// found no payment for this order, so a started payment no longer blocks release.
+export async function expireOrderReservationInTransaction(
+  client: Client, orderId: string, reservationId: string, options: { providerConfirmedUnpaid?: boolean } = {},
+) {
   const order = await lockOrder(client, orderId);
   const reservations = await rows(
     client,
@@ -733,12 +738,12 @@ export async function expireOrderReservationInTransaction(client: Client, orderI
     `SELECT 1 FROM razorpay_order_initiations WHERE payment_attempt_id = $1`,
     [reservation.payment_attempt_id],
   );
-  if (initiation.length) conflict("The payment must be reconciled before releasing its reservation.");
+  if (initiation.length && !options.providerConfirmedUnpaid) conflict("The payment must be reconciled before releasing its reservation.");
   if (attempts.some((row) =>
     !["awaiting_shipping", "created", "failed", "expired"].includes(row.status as string) ||
     (row.id !== reservation.payment_attempt_id &&
       !["failed", "expired"].includes(row.status as string)) ||
-    row.provider_order_id != null || row.provider_payment_id != null ||
+    (row.provider_order_id != null && !options.providerConfirmedUnpaid) || row.provider_payment_id != null ||
     row.checkout_signature_verified_at != null || row.captured_at != null)) {
     conflict("The payment must be reconciled before releasing its reservation.");
   }

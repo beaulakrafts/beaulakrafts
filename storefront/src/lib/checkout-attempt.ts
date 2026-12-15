@@ -17,6 +17,7 @@ type ConfirmedAttempt = {
   paymentStatus: string;
   cartCleared: boolean;
   accessToken?: string;
+  items?: CheckoutItem[];
 };
 export type CheckoutAttempt = PendingAttempt | ConfirmedAttempt;
 
@@ -34,6 +35,7 @@ export function readCheckoutAttempt(): CheckoutAttempt | null {
   const attempt = value as Record<string, unknown>;
   if (attempt.state === "confirmed" && typeof attempt.orderNumber === "string" && attempt.orderNumber.length > 0 &&
       typeof attempt.status === "string" && typeof attempt.paymentStatus === "string" && typeof attempt.cartCleared === "boolean" &&
+      (attempt.items === undefined || Array.isArray(attempt.items)) &&
       (attempt.accessToken === undefined ||
        (typeof attempt.accessToken === "string" && /^[0-9a-f]{64}$/.test(attempt.accessToken)))) {
     return attempt as ConfirmedAttempt;

@@ -75,6 +75,16 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
 
   return (
     <>
+      {order.status === "paid" && (
+        <section className="fragrance-list-panel" aria-label="What to do next">
+          <h2>Paid: what to do next</h2>
+          <ol>
+            <li>Pack the order and book the pickup in Delhivery One.</li>
+            <li>Change the order status below to Processing.</li>
+            <li>Add the Delhivery tracking number under Shipment tracking, then mark the order Shipped.</li>
+          </ol>
+        </section>
+      )}
       {capabilities.canManageShipments && <PackingPanel orderId={order.id} orderStatus={order.status} />}
       {capabilities.canReviewPayments && order.payments.some((payment) =>
         payment.hasRazorpayInitiation || (payment.status === "manual_review" && payment.capturedAt)) &&

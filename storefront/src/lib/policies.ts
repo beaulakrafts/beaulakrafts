@@ -25,7 +25,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Shipping charges",
         text: [
-          "Shipping is calculated after we pack and weigh your order, using the weight of the parcel and your PIN code. You will see the shipping charge and the full total before you pay.",
+          "Shipping is calculated at checkout from the packed weight and size of your order and your PIN code. You will see the shipping charge and the full total before you pay.",
         ],
       },
       {

@@ -2247,3 +2247,59 @@ summary:active {
   font-size: 12px;
   line-height: 1.7;
 }
+
+/* Checkout total, payment step and order confirmation. */
+.checkout-totals .checkout-grand-total {
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+  font-size: 15px;
+}
+
+.checkout-totals .checkout-grand-total span {
+  color: var(--charcoal);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.checkout-payment {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 14px;
+}
+
+.checkout-payment .button {
+  width: min(100%, 320px);
+}
+
+.checkout-payment .button + .button {
+  margin: 0;
+}
+
+.order-page {
+  max-width: 640px;
+}
+
+.order-page .checkout-summary {
+  margin: 0 0 24px;
+}
+
+.order-reference {
+  overflow-wrap: anywhere;
+}
+
+.order-message,
+.order-link {
+  margin: 0 0 20px;
+  line-height: 1.7;
+}
+
+.order-page a:not(.button) {
+  color: var(--plum);
+  text-decoration: underline;
+}
+
+/* The floating button would cover form fields while customers check out. */
+body:has(.checkout-page) .whatsapp-float {
+  display: none;
+}

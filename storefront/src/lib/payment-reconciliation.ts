@@ -2,6 +2,7 @@ import { createHmac, randomUUID } from "node:crypto";
 import { checkoutTransaction, type CheckoutPool } from "./checkout-transaction.ts";
 import { isUuid, type StockQueryClient } from "./inventory-validation.ts";
 import { toCents } from "./order-fulfilment-validation.ts";
+import { expireOrderReservationInTransaction } from "./order-fulfilment-core.ts";
 import { OrderValidationError } from "./order-validation.ts";
 import { applyVerifiedCapture } from "./razorpay-workflow.ts";
 import { RazorpayConflict, RazorpayUnavailable, type RazorpayReconciliationProvider } from "./razorpay.ts";
@@ -24,7 +25,7 @@ export const PAYMENT_RECONCILIATION_ESCALATED_SQL = `EXISTS (
   SELECT 1 FROM payment_reconciliation_runs r
   WHERE r.payment_attempt_id = p.id AND r.source = 'system'
   GROUP BY r.payment_attempt_id
-  HAVING ((p.captured_at IS NULL AND count(*) >= 6) OR bool_or(r.outcome = 'conflict'))
+  HAVING ((p.captured_at IS NULL AND p.status <> 'expired' AND count(*) >= 6) OR bool_or(r.outcome = 'conflict'))
      AND NOT EXISTS (
        SELECT 1 FROM payment_reconciliation_runs a
        WHERE a.payment_attempt_id = p.id AND a.source = 'admin' AND a.outcome = 'captured'
@@ -160,7 +161,7 @@ async function checkPayment(
       if (!active.rows.length) throw new OrderValidationError("Payment reconciliation lease expired. Retry.", 409);
       const orders = await client.query("SELECT status, paid_at FROM orders WHERE id = $1 FOR UPDATE", [orderId]);
       const attempts = await client.query(
-        `SELECT provider_order_id, provider_payment_id, captured_at, amount::text
+        `SELECT provider_order_id, provider_payment_id, captured_at, checkout_signature_verified_at, amount::text
          FROM payment_attempts WHERE id = $1 AND order_id = $2 FOR UPDATE`, [initial.id, orderId],
       );
       const attempt = attempts.rows[0];
@@ -187,6 +188,19 @@ async function checkPayment(
         ? "conflict" : checked;
       await recordAudit(client, { operation: "finish", runId: initial.runId, orderId, token: initial.token,
         outcome: finalOutcome, checked, orderStatus, paymentStatuses, providerOrderId: external?.id ?? null });
+      // Razorpay has no live payment for this order, so an abandoned checkout can give its stock back.
+      if (finalOutcome === "unresolved" && payments.every((payment) => payment.status === "failed") &&
+          attempt.captured_at == null && attempt.provider_payment_id == null &&
+          attempt.checkout_signature_verified_at == null) {
+        const held = await client.query(
+          `SELECT id FROM inventory_reservations WHERE order_id = $1 AND payment_attempt_id = $2
+           AND status = 'active' AND expires_at <= clock_timestamp() - interval '5 minutes'`, [orderId, initial.id],
+        );
+        if (held.rows.length === 1) {
+          await expireOrderReservationInTransaction(client, orderId, held.rows[0].id as string,
+            { providerConfirmedUnpaid: true });
+        }
+      }
       const released = await client.query(
         `DELETE FROM payment_reconciliation_claims
          WHERE order_id = $1 AND token = $2 AND expires_at > clock_timestamp() RETURNING order_id`,

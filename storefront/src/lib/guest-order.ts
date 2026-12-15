@@ -7,6 +7,8 @@ import { OrderValidationError } from "./order-validation.ts";
 import type { CartCustomisation } from "./cart.ts";
 import type { PublicProduct } from "./public-catalog.ts";
 import { hashGuestToken } from "./shipping-workflow.ts";
+import { finaliseShippingQuoteInTransaction } from "./checkout-quote.ts";
+import { packedOrder, quoteUpfrontShipping, type RateCarrier, type UpfrontQuote } from "./upfront-shipping.ts";
 
 type GuestItem = { productId: string; quantity: number; customisation: CartCustomisation };
 export class GuestOrderKeyConflictError extends OrderValidationError {}
@@ -56,7 +58,11 @@ function parseInput(body: Record<string, unknown>) {
   return { details, items };
 }
 
-export async function createGuestOrder(pool: CheckoutPool, body: Record<string, unknown>, idempotencyKey: string) {
+// With a carrier, shipping is charged now and the order is ready to pay. Without
+// one, the order waits for staff to pack it and request a quote.
+export async function createGuestOrder(
+  pool: CheckoutPool, body: Record<string, unknown>, idempotencyKey: string, getCarrier?: () => RateCarrier,
+) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
     throw new OrderValidationError("A valid idempotency key is required.", 400);
   }
@@ -68,6 +74,21 @@ export async function createGuestOrder(pool: CheckoutPool, body: Record<string, 
   }
   const hash = createHash("sha256").update(JSON.stringify({ details, items })).digest("hex");
   const key = `guest-checkout:${idempotencyKey.toLowerCase()}`;
+  let shipping: UpfrontQuote | null = null;
+  if (getCarrier) {
+    const replay = await checkoutTransaction(pool, async (client) =>
+      (await client.query("SELECT 1 FROM payment_attempts WHERE idempotency_key = $1", [key])).rows.length > 0);
+    if (!replay) {
+      if (typeof body.expectedShipping !== "string" || !/^\d+\.\d{2}$/.test(body.expectedShipping)) {
+        throw new OrderValidationError("Shipping could not be verified. Enter your PIN code again.", 400);
+      }
+      // Asked for before the transaction so a slow courier never holds stock locks.
+      shipping = await quoteUpfrontShipping(pool, items, details.delivery.pin, getCarrier());
+      if (shipping.amount !== body.expectedShipping) {
+        throw new OrderValidationError("The shipping charge has changed. Review the new total and try again.", 409);
+      }
+    }
+  }
   return checkoutTransaction(pool, async (client) => {
     await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [key]);
     const previous = await client.query(
@@ -99,6 +120,9 @@ export async function createGuestOrder(pool: CheckoutPool, body: Record<string, 
     }
     const ids = items.map((item) => item.productId);
     await lockCheckoutCatalog(client, ids);
+    if (shipping && (await packedOrder(client, items)).chargeableWeightGrams !== shipping.chargeableWeightGrams) {
+      throw new OrderValidationError("The shipping charge has changed. Review the new total and try again.", 409);
+    }
     const products = await getCheckoutCatalog(client, ids);
     const validationProducts: PublicProduct[] = products.map((product) => ({ ...product, images: [] }));
     const cart = validateCheckoutCart(items, validationProducts);
@@ -181,6 +205,17 @@ export async function createGuestOrder(pool: CheckoutPool, body: Record<string, 
        VALUES ($1, NULL, 'pending_shipping', 'checkout', 'Guest checkout created.')`,
       [orderId],
     );
+    if (shipping) {
+      await client.query(
+        `INSERT INTO order_upfront_shipping
+           (order_id, amount, chargeable_weight_g, pickup_pincode, destination_pincode, items)
+         VALUES ($1, $2::numeric, $3, $4, $5, $6::jsonb)`,
+        [orderId, shipping.amount, shipping.chargeableWeightGrams, shipping.pickupPin, shipping.destinationPin,
+          JSON.stringify(shipping.lines)],
+      );
+      await finaliseShippingQuoteInTransaction(client, orderId, attempts.rows[0].id as string, shipping.amount);
+      return { id: orderId, orderNumber, status: "pending_payment", paymentStatus: "created", replayed: false };
+    }
     return { id: orderId, orderNumber, status: "pending_shipping", paymentStatus: "awaiting_shipping", replayed: false };
   });
 }

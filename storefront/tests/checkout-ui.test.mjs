@@ -15,7 +15,7 @@ const product = {
   customisations: { fragrance: false, colour: false, personalisedLabels: false, packaging: false, customQuantities: false },
 };
 
-function harness({ checkoutEnabled = true, integrity = null, initialProductState = { ids: id, products: [product], error: "" }, fetchCheckoutJson = () => new Promise(() => {}) } = {}) {
+function harness({ checkoutEnabled = true, integrity = null, initialProductState = { ids: id, products: [product], error: "" }, fetchCheckoutJson = () => new Promise(() => {}), shippingRate = { ok: true, status: 200, data: { amount: "47.20" } }, payForOrder = async () => "closed" } = {}) {
   const state = [];
   const refs = [];
   let stateIndex = 0;
@@ -23,6 +23,10 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
   let effects = [];
   let currentItems = [item];
   let savedAttempt = null;
+  const payments = [];
+  const navigations = [];
+  const removed = [];
+  class PaymentStartError extends Error { constructor(message, status) { super(message); this.status = status; } }
   const hooks = {
     useState(initial) {
       const index = stateIndex++;
@@ -47,13 +51,17 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
       useCart: () => ({ items: currentItems, hydrated: true, integrity, updateCustomisation() {}, clearCustomisation() {} }),
     },
     "@/lib/cart": { readCartState: () => ({ items: currentItems, integrity }) },
-    "@/lib/checkout-fetch": { CheckoutFetchError, fetchCheckoutJson },
+    "@/lib/checkout-fetch": { CheckoutFetchError, fetchCheckoutJson: (url, ...rest) =>
+      url.endsWith("/shipping-rate") ? Promise.resolve(shippingRate) : fetchCheckoutJson(url, ...rest) },
+    "@/lib/razorpay-checkout": { PAYMENT_SUBMITTED_KEY: "submitted", PaymentStartError,
+      payForOrder: async (token, contact) => { payments.push({ token, contact }); return payForOrder(PaymentStartError); } },
     "@/lib/checkout-attempt": {
       CHECKOUT_ATTEMPT_KEY: "checkout-attempt",
       checkoutFingerprint: async (body) => createHash("sha256").update(body).digest("hex"),
       readCheckoutAttempt: () => savedAttempt,
       saveCheckoutAttempt: (attempt) => { savedAttempt = attempt; },
       clearCheckoutAttempt: () => { savedAttempt = null; },
+      removePurchasedItems: (items) => { removed.push(items); return true; },
       withCheckoutLock: (work) => work(),
     },
     "@/lib/checkout-validation": validation,
@@ -72,6 +80,8 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
       if (!(name in mocks)) throw new Error(`Unexpected dependency: ${name}`);
       return mocks[name];
     }, FormData: FormDataMock, AbortController, crypto: webcrypto, console,
+    setTimeout: (callback) => { callback(); return 0; }, clearTimeout() {},
+    window: { sessionStorage: { setItem() {} }, location: { assign: (url) => navigations.push(url) } },
   });
   function render() {
     stateIndex = 0;
@@ -88,6 +98,17 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
   return {
     render,
     nodes,
+    payments,
+    navigations,
+    removed,
+    // Types the delivery PIN and lets the delivery price load.
+    async enterPin() {
+      nodes(render()).find((node) => node.type === "form").props.onChange({ target: { name: "deliveryPin", value: "411001" } });
+      render();
+      effects.at(-1).callback();
+      await new Promise((resolve) => setImmediate(resolve));
+      return render();
+    },
     effects: () => effects,
     setItems: (items) => { currentItems = items; },
     setCheckoutEnabled: (enabled) => { checkoutEnabled = enabled; },
@@ -132,8 +153,9 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   assert.equal(page.props.children.some((child) => child.type === CheckoutPage), false);
   assert.match(rendered, /https:\/\/wa\.me\/919000460042/);
   assert.match(rendered, /tel:\+919000460042/);
-  const order = await load("../src/app/checkout/order/page.tsx")();
-  assert.equal(order.type, GuestShipping);
+  const orderView = async () => (await load("../src/app/checkout/order/page.tsx")()).props.children
+    .find((child) => child.type === GuestShipping);
+  const order = await orderView();
   assert.equal(order.props.checkoutEnabled, false);
   assert.equal("orderId" in order.props, false);
 
@@ -141,78 +163,17 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   const enabledPage = await load("../src/app/checkout/page.tsx")();
   const checkout = enabledPage.props.children.find((child) => child.type === CheckoutPage);
   assert.equal(checkout.props.checkoutEnabled, true);
-  assert.equal((await load("../src/app/checkout/order/page.tsx")()).props.checkoutEnabled, true);
+  assert.equal((await orderView()).props.checkoutEnabled, true);
 });
 
-test("guest can refresh an expired shipping quote and see the updated charge", async () => {
-  const token = "a".repeat(64);
+function orderPage({ hash, saved = new Map(), respond, checkoutEnabled = true, payForOrder = async () => "closed" }) {
   const state = [];
-  let index = 0;
-  let effect;
+  const payments = [];
   const calls = [];
-  const quote = { id, amount: "47.20", total: "247.10", expiresAt: "2099-01-01T00:00:00Z", accepted: false };
-  const jsx = (type, props) => ({ type, props: props ?? {} });
-  const mocks = {
-    react: {
-      useState(initial) {
-        const i = index++;
-        if (!(i in state)) state[i] = initial;
-        return [state[i], (value) => { state[i] = value; }];
-      },
-      useEffect(callback) { effect = callback; },
-    },
-    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "@/lib/checkout-fetch": { fetchCheckoutJson: async (_url, options) => {
-      const body = JSON.parse(options.body);
-      calls.push({ body, authorization: options.headers.Authorization });
-      if (body.action === "refresh") return { ok: true, data: { id } };
-      return { ok: true, data: { orderNumber: "BK1", status: "pending_shipping", subtotal: "199.90",
-        items: [{ id, name: "Candle", quantity: 2, unitPrice: "99.95", lineTotal: "199.90" }],
-        quote: calls.length > 1 ? quote : null } };
-    } },
-    "@/lib/checkout-validation": validation,
-  };
-  const source = readFileSync(new URL("../src/components/guest-shipping.tsx", import.meta.url), "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const exports = {};
-  vm.runInNewContext(code, {
-    exports, require: (name) => mocks[name], AbortController, crypto: webcrypto, TextEncoder,
-    window: { location: { hash: `#${token}`, pathname: "/checkout/order/test" },
-      sessionStorage: { setItem() {}, getItem() { return null; } }, history: { replaceState() {} } },
-  });
-  function render() { index = 0; return exports.GuestShipping({ orderId: id, checkoutEnabled: true }); }
-  function nodes(node) {
-    if (!node || typeof node !== "object") return [];
-    if (Array.isArray(node)) return node.flatMap(nodes);
-    return [node, ...nodes(node.props?.children)];
-  }
-  render();
-  effect();
-  for (let i = 0; i < 100 && calls.length === 0; i++) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
-  }
-  const button = nodes(render()).find((node) => node.type === "button" && node.props.children === "Refresh shipping quote");
-  assert.ok(button, JSON.stringify(state));
-  const confirmationLink = nodes(render()).find((node) => node.type === "a" && node.props.href?.includes("#confirmation-"));
-  const derived = createHash("sha256").update(`beaulakrafts-confirmation-v1:${token}`).digest("hex");
-  assert.equal(confirmationLink.props.href, `/checkout/order#confirmation-${derived}`);
-  button.props.onClick();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(calls.map((call) => call.body.action), ["view", "refresh", "view"]);
-  assert.equal(calls[1].authorization, `Bearer ${token}`);
-  assert.match(calls[1].body.requestId, /^[0-9a-f-]{36}$/);
-  assert.ok(nodes(render()).some((node) => node.type === "button" && node.props.children === "Accept shipping quote"));
-  const summary = JSON.stringify(nodes(render()));
-  assert.match(summary, /Candle/);
-  assert.match(summary, /Subtotal/);
-  assert.match(summary, /Shipping/);
-});
-
-test("read-only confirmation link shows paid status without the checkout capability", async () => {
-  const token = "b".repeat(64);
-  const saved = new Map([["beaulakrafts-order-access", "a".repeat(64)]]);
+  let index = 0;
+  let effects = [];
   const browser = {
-    location: { hash: `#confirmation-${token}`, pathname: "/checkout/order" },
+    location: { hash, pathname: "/checkout/order" },
     sessionStorage: {
       setItem(key, value) { saved.set(key, value); },
       getItem(key) { return saved.get(key) ?? null; },
@@ -220,10 +181,6 @@ test("read-only confirmation link shows paid status without the checkout capabil
     },
     history: { replaceState() { browser.location.hash = ""; } },
   };
-  const state = [];
-  let index = 0;
-  let effect;
-  const calls = [];
   const jsx = (type, props) => ({ type, props: props ?? {} });
   const mocks = {
     react: {
@@ -232,102 +189,96 @@ test("read-only confirmation link shows paid status without the checkout capabil
         if (!(i in state)) state[i] = initial;
         return [state[i], (value) => { state[i] = value; }];
       },
-      useEffect(callback) { effect = callback; },
+      useEffect(callback) { effects.push(callback); },
     },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
+    "next/link": { __esModule: true, default: "a" },
     "@/lib/checkout-fetch": { fetchCheckoutJson: async (url, options) => {
       calls.push({ url, authorization: options.headers.Authorization });
-      return { ok: true, data: { orderNumber: "BK1", status: "paid", paymentStatus: "captured", total: "247.20", paid: true,
-        items: [{ name: "Candle", quantity: 2, unitPrice: "100.00", lineTotal: "200.00" }] } };
+      return respond(url);
     } },
     "@/lib/checkout-validation": validation,
+    "@/lib/razorpay-checkout": { PAYMENT_SUBMITTED_KEY: "submitted",
+      payForOrder: (token) => { payments.push(token); return payForOrder(); } },
   };
   const source = readFileSync(new URL("../src/components/guest-shipping.tsx", import.meta.url), "utf8");
   const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
   const exports = {};
   vm.runInNewContext(code, {
     exports, require: (name) => mocks[name], AbortController, crypto: webcrypto, TextEncoder,
-    window: browser,
+    setTimeout: () => 0, clearTimeout() {}, window: browser,
   });
-  function render() { index = 0; return exports.GuestShipping({ orderId: id, checkoutEnabled: true }); }
-  function nodes(node) {
-    if (!node || typeof node !== "object") return [];
-    if (Array.isArray(node)) return node.flatMap(nodes);
-    return [node, ...nodes(node.props?.children)];
-  }
-  render();
-  effect();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].url, "/api/public/checkout/payment/confirmation");
-  assert.equal(calls[0].authorization, `Bearer ${token}`);
-  assert.equal(saved.has("beaulakrafts-order-access"), false);
-  render();
-  effect();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.equal(calls[1].url, "/api/public/checkout/payment/confirmation");
-  assert.equal(calls[1].authorization, `Bearer ${token}`);
-  const all = JSON.stringify(nodes(render()));
-  assert.match(all, /Confirmed/);
-  assert.match(all, /Candle/);
-  assert.doesNotMatch(all, /Pay securely/);
+  const render = () => { index = 0; effects = []; return exports.GuestShipping({ checkoutEnabled }); };
+  const nodes = (node) => !node || typeof node !== "object" ? [] :
+    Array.isArray(node) ? node.flatMap(nodes) : [node, ...nodes(node.props?.children)];
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 30));
+  return { saved, payments, calls, settle, nodes: () => nodes(render()),
+    async load() { render(); effects[0](); await settle(); },
+    async poll() { render(); effects[1](); await settle(); } };
+}
+
+const paidOrder = { orderNumber: "BK1", status: "paid", paymentStatus: "captured", total: "247.20", paid: true,
+  items: [{ name: "Candle", quantity: 2, unitPrice: "100.00", lineTotal: "200.00" }] };
+const unpaidOrder = { orderNumber: "BK1", status: "pending_payment", subtotal: "199.90",
+  items: [{ name: "Candle", quantity: 2, unitPrice: "99.95", lineTotal: "199.90" }],
+  quote: { id, amount: "47.20", total: "247.10", expiresAt: "2099-01-01T00:00:00Z", accepted: true } };
+
+test("read-only confirmation link shows paid status without the checkout capability", async () => {
+  const token = "b".repeat(64);
+  const page = orderPage({ hash: `#confirmation-${token}`, saved: new Map([["beaulakrafts-order-access", "a".repeat(64)]]),
+    respond: () => ({ ok: true, data: paidOrder }) });
+  await page.load();
+  assert.equal(page.calls.length, 1);
+  assert.equal(page.calls[0].url, "/api/public/checkout/payment/confirmation");
+  assert.equal(page.calls[0].authorization, `Bearer ${token}`);
+  assert.equal(page.saved.has("beaulakrafts-order-access"), false);
+  const text = JSON.stringify(page.nodes());
+  assert.match(text, /Thank you for your order/);
+  assert.match(text, /Candle/);
+  assert.doesNotMatch(text, /Pay now/);
 });
 
-test("disabled order page cannot accept, refresh, or pay even if handlers are invoked", async () => {
-  const state = [];
-  let index = 0;
-  let effect;
-  const calls = [];
-  const jsx = (type, props) => ({ type, props: props ?? {} });
-  const mocks = {
-    react: {
-      useState(initial) {
-        const i = index++;
-        if (!(i in state)) state[i] = initial;
-        return [state[i], (value) => { state[i] = value; }];
-      },
-      useEffect(callback) { effect = callback; },
-    },
-    "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
-    "@/lib/checkout-fetch": { fetchCheckoutJson: async (url) => {
-      calls.push(url);
-      return { ok: true, data: { orderNumber: "BK1", status: "pending_payment", subtotal: "199.90",
-        items: [{ id, name: "Candle", quantity: 2, unitPrice: "99.95", lineTotal: "199.90" }], quote: {
-        id, amount: "47.20", total: "247.10", expiresAt: "2099-01-01T00:00:00Z", accepted: true,
-      } } };
-    } },
-    "@/lib/checkout-validation": validation,
-  };
-  const source = readFileSync(new URL("../src/components/guest-shipping.tsx", import.meta.url), "utf8");
-  const code = ts.transpileModule(source, { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } }).outputText;
-  const exports = {};
-  vm.runInNewContext(code, {
-    exports, require: (name) => mocks[name], AbortController, crypto: webcrypto, TextEncoder,
-    window: { location: { hash: `#${"a".repeat(64)}`, pathname: "/checkout/order/test" },
-      sessionStorage: { setItem() {}, getItem() { return null; } }, history: { replaceState() {} } },
-  });
-  function render() { index = 0; return exports.GuestShipping({ orderId: id, checkoutEnabled: false }); }
-  function nodes(node) {
-    if (!node || typeof node !== "object") return [];
-    if (Array.isArray(node)) return node.flatMap(nodes);
-    return [node, ...nodes(node.props?.children)];
-  }
-  render();
-  effect();
-  for (let i = 0; i < 100 && calls.length === 0; i++) await new Promise((resolve) => setTimeout(resolve, 10));
-  const buttons = nodes(render()).filter((node) => node.type === "button");
-  const pay = buttons.find((node) => node.props.children === "Pay securely");
-  const refresh = buttons.find((node) => node.props.children === "Refresh shipping quote");
-  assert.equal(pay.props.disabled, true);
-  assert.equal(refresh.props.disabled, true);
-  pay.props.onClick();
-  refresh.props.onClick();
-  state[3] = { ...state[3], quote: { ...state[3].quote, accepted: false } };
-  const accept = nodes(render()).find((node) => node.type === "button" && node.props.children === "Accept shipping quote");
-  assert.equal(accept.props.disabled, true);
-  accept.props.onClick();
-  await new Promise((resolve) => setImmediate(resolve));
-  assert.deepEqual(calls, ["/api/public/checkout/order-access"]);
+test("an unpaid order can be paid, and then waits for the server instead of offering to pay again", async () => {
+  const token = "a".repeat(64);
+  let confirmation = { ok: true, data: { ...paidOrder, paid: false, status: "pending_payment", paymentStatus: "created" } };
+  const page = orderPage({ hash: `#${token}`, payForOrder: async () => "submitted",
+    respond: (url) => url.endsWith("/confirmation") ? confirmation : { ok: true, data: unpaidOrder } });
+  await page.load();
+  const button = page.nodes().find((node) => node.type === "button" && node.props.children === "Pay now");
+  button.props.onClick();
+  await page.settle();
+  assert.deepEqual(page.payments, [token]);
+  await page.poll();
+  let text = JSON.stringify(page.nodes());
+  assert.match(text, /Confirming your payment/);
+  assert.doesNotMatch(text, /Pay now/);
+  confirmation = { ok: true, data: paidOrder };
+  await page.poll();
+  text = JSON.stringify(page.nodes());
+  assert.match(text, /Thank you for your order/);
+  assert.equal(page.saved.has("submitted"), false);
+});
+
+test("an expired order offers the cart, and a payment under review never offers to pay", async () => {
+  const expired = orderPage({ hash: `#${"a".repeat(64)}`, respond: () => ({ ok: true, data: { ...unpaidOrder, quote: null } }) });
+  await expired.load();
+  assert.match(JSON.stringify(expired.nodes()), /expired and was not paid/);
+  assert.doesNotMatch(JSON.stringify(expired.nodes()), /Pay now/);
+  const review = orderPage({ hash: `#confirmation-${"b".repeat(64)}`, respond: () => ({ ok: true,
+    data: { ...paidOrder, paid: false, status: "manual_payment_review", paymentStatus: "manual_review" } }) });
+  await review.load();
+  assert.match(JSON.stringify(review.nodes()), /check your order by hand/);
+  assert.doesNotMatch(JSON.stringify(review.nodes()), /Pay now/);
+});
+
+test("disabled order page cannot pay even if the handler is invoked", async () => {
+  const page = orderPage({ hash: `#${"a".repeat(64)}`, checkoutEnabled: false, respond: () => ({ ok: true, data: unpaidOrder }) });
+  await page.load();
+  const button = page.nodes().find((node) => node.type === "button" && node.props.children === "Pay now");
+  assert.equal(button.props.disabled, true);
+  button.props.onClick();
+  await page.settle();
+  assert.deepEqual(page.payments, []);
 });
 
 test("invalid submission focuses an announced error summary and marks required fields", async () => {
@@ -369,6 +320,7 @@ test("a stale checkout response cannot replace newer cart state and checking res
   const ui = harness({ fetchCheckoutJson: () => new Promise((done) => { resolve = done; }) });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   const form = ui.nodes(tree).find((node) => node.type === "form");
   const values = {
     name: "Customer", mobile: "9876543210", email: "customer@example.test",
@@ -396,7 +348,7 @@ test("product loading timeout shows an error and retry control", async () => {
   });
 
   ui.render();
-  ui.effects().at(-1).callback();
+  ui.effects().at(-2).callback();
   await new Promise((resolve) => setImmediate(resolve));
   const nodes = ui.nodes(ui.render());
   const alert = nodes.find((node) => node.props?.role === "alert");
@@ -408,6 +360,7 @@ test("checkout timeout restores the submit button and announces the error", asyn
   const ui = harness({ fetchCheckoutJson: async () => { throw new CheckoutFetchError("timeout"); } });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   const form = ui.nodes(tree).find((node) => node.type === "form");
   await form.props.onSubmit({ preventDefault() {}, currentTarget: { values: {
     name: "Customer", mobile: "9876543210", email: "customer@example.test",
@@ -428,12 +381,12 @@ test("a superseded product lookup cannot overwrite the latest lookup", async () 
     fetchCheckoutJson: () => new Promise((resolve) => { pending.push(resolve); }),
   });
   ui.render();
-  const cleanup = ui.effects().at(-1).callback();
+  const cleanup = ui.effects().at(-2).callback();
   const otherId = "b1561f37-f273-4a43-91d2-8ebd67352e3b";
   ui.setItems([{ ...item, productId: otherId }]);
   cleanup();
   ui.render();
-  ui.effects().at(-1).callback();
+  ui.effects().at(-2).callback();
   pending[1]({ ok: true, data: [{ ...product, id: otherId, name: "New candle" }] });
   await new Promise((resolve) => setImmediate(resolve));
   pending[0]({ ok: true, data: [product] });
@@ -460,6 +413,7 @@ test("disabled checkout validates details but never submits an order or changes 
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   assert.match(JSON.stringify(ui.nodes(tree)), /Checkout is not yet available/);
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   tree = ui.render();
@@ -478,6 +432,7 @@ test("checkout refuses an inconsistent server price breakdown", async () => {
   }) });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   tree = ui.render();
   assert.doesNotMatch(JSON.stringify(ui.nodes(tree)), /Validated subtotal/);
@@ -489,10 +444,11 @@ test("successful guest checkout submits the cart and displays its order referenc
   const ui = harness({ fetchCheckoutJson: async (url, init) => {
     calls.push({ url, init });
     if (url.endsWith("/validate")) return validationResponse;
-    return { ok: true, status: 201, data: { orderNumber: "BK-TEST", status: "pending_shipping", paymentStatus: "awaiting_shipping" } };
+    return { ok: true, status: 201, data: { orderNumber: "BK-TEST", status: "pending_payment", paymentStatus: "created" } };
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   tree = ui.render();
   assert.equal(calls.length, 2);
@@ -501,7 +457,12 @@ test("successful guest checkout submits the cart and displays its order referenc
   assert.equal(JSON.parse(calls[1].init.body).items[0].productId, id);
   const token = JSON.parse(calls[1].init.body).accessToken;
   assert.match(token, /^[0-9a-f]{64}$/);
-  assert.ok(ui.nodes(tree).some((node) => node.type === "a" && node.props.href === `/checkout/order#${token}`));
+  assert.equal(JSON.parse(calls[1].init.body).expectedShipping, "47.20");
+  assert.deepEqual(ui.payments.map((payment) => payment.token), [token]);
+  assert.equal(ui.payments[0].contact.email, "customer@example.test");
+  assert.ok(ui.nodes(tree).some((node) => node.type === "button" && node.props.children === "Pay now"));
+  assert.match(JSON.stringify(ui.nodes(tree)), /Payment was not completed/);
+  assert.equal(ui.navigations.length, 0);
   assert.equal(ui.getItems().length, 1);
   assert.ok(ui.nodes(tree).some((node) => node.type === "strong" && node.props.children === "BK-TEST"));
   assert.equal(ui.getAttempt().state, "confirmed");
@@ -516,10 +477,11 @@ test("uncertain submission retries the same key without creating another attempt
     keys.push(init.headers["Idempotency-Key"]);
     tokens.push(JSON.parse(init.body).accessToken);
     if (first) { first = false; throw new CheckoutFetchError("timeout"); }
-    return { ok: true, status: 200, data: { id: "11111111-1111-4111-8111-111111111111", orderNumber: "BK-REPLAY", status: "pending_shipping", paymentStatus: "awaiting_shipping" } };
+    return { ok: true, status: 200, data: { id: "11111111-1111-4111-8111-111111111111", orderNumber: "BK-REPLAY", status: "pending_payment", paymentStatus: "created" } };
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getItems().length, 1);
   assert.equal(ui.getAttempt().state, "pending");
@@ -540,6 +502,7 @@ test("disabled checkout preserves an uncertain attempt without retrying order cr
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   const key = ui.getAttempt().key;
   ui.setCheckoutEnabled(false);
@@ -553,8 +516,9 @@ test("disabled checkout preserves an uncertain attempt without retrying order cr
 test("stock conflicts preserve the cart and permit correcting the request", async () => {
   const ui = harness({ fetchCheckoutJson: async (url) => url.endsWith("/validate") ? validationResponse :
     { ok: false, status: 409, data: { error: "Not enough stock." } } });
-  const tree = ui.render();
+  let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getItems().length, 1);
   assert.equal(ui.getAttempt(), null);
@@ -570,6 +534,7 @@ test("a changed payload cannot start a second order after an uncertain request",
   } });
   let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   const key = ui.getAttempt().key;
   tree = ui.render();
@@ -583,8 +548,9 @@ test("a changed payload cannot start a second order after an uncertain request",
 test("a disabled endpoint leaves the cart intact and does not strand a new attempt", async () => {
   const ui = harness({ fetchCheckoutJson: async (url) => url.endsWith("/validate") ? validationResponse :
     { ok: false, status: 503, data: { code: "checkout_disabled", error: "Order creation is not available yet." } } });
-  const tree = ui.render();
+  let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getAttempt(), null);
   assert.equal(ui.getItems().length, 1);
@@ -594,8 +560,9 @@ test("a disabled endpoint leaves the cart intact and does not strand a new attem
 test("an ambiguous server error retains the attempt and cart", async () => {
   const ui = harness({ fetchCheckoutJson: async (url) => url.endsWith("/validate") ? validationResponse :
     { ok: false, status: 503, data: { error: "Please try again." } } });
-  const tree = ui.render();
+  let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getAttempt().state, "pending");
   assert.equal(ui.getItems().length, 1);
@@ -605,8 +572,9 @@ test("an ambiguous server error retains the attempt and cart", async () => {
 test("an idempotency conflict retains the attempt instead of starting another order", async () => {
   const ui = harness({ fetchCheckoutJson: async (url) => url.endsWith("/validate") ? validationResponse :
     { ok: false, status: 409, data: { code: "idempotency_conflict", error: "This checkout key conflicts." } } });
-  const tree = ui.render();
+  let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
   assert.equal(ui.getAttempt().state, "pending");
   assert.equal(ui.getItems().length, 1);
@@ -620,14 +588,15 @@ test("double submission while a request is pending sends only one order", async 
     orderCalls++;
     return new Promise((resolve) => { finish = resolve; });
   } });
-  const tree = ui.render();
+  let tree = ui.render();
   ui.effects()[0].callback();
+  tree = await ui.enterPin();
   const form = ui.nodes(tree).find((node) => node.type === "form");
   const first = submitForm(form);
   await new Promise((resolve) => setImmediate(resolve));
   await submitForm(form);
   assert.equal(orderCalls, 1);
-  finish({ ok: true, status: 201, data: { id: "11111111-1111-4111-8111-111111111111", orderNumber: "BK-ONCE", status: "pending_shipping", paymentStatus: "awaiting_shipping" } });
+  finish({ ok: true, status: 201, data: { id: "11111111-1111-4111-8111-111111111111", orderNumber: "BK-ONCE", status: "pending_payment", paymentStatus: "created" } });
   await first;
   assert.equal(ui.getItems().length, 1);
 });
@@ -659,4 +628,31 @@ test("product controls enforce the minimum and disable adding when stock is belo
   assert.equal(added, 3);
   rendered = nodes(exports.ProductCartControls({ ...props, availableQuantity: 2 }));
   assert.equal(rendered.find((node) => node.type === "button" && node.props.className === "product-cart-button").props.disabled, true);
+});
+
+test("a paid checkout clears the bought items and opens the order page", async () => {
+  const ui = harness({ payForOrder: async () => "submitted", fetchCheckoutJson: async (url) => url.endsWith("/validate")
+    ? validationResponse
+    : { ok: true, status: 201, data: { orderNumber: "BK-PAID", status: "pending_payment", paymentStatus: "created" } } });
+  ui.render();
+  ui.effects()[0].callback();
+  const tree = await ui.enterPin();
+  assert.match(JSON.stringify(ui.nodes(tree)), /Pay ₹247\.10/);
+  await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
+  assert.equal(ui.removed[0][0].productId, id);
+  assert.equal(ui.getAttempt(), null);
+  assert.deepEqual(ui.navigations, [`/checkout/order#${ui.payments[0].token}`]);
+});
+
+test("no order is created until the delivery price is known", async () => {
+  const calls = [];
+  const ui = harness({ shippingRate: { ok: false, status: 409, data: { error: "Delhivery does not deliver there." } },
+    fetchCheckoutJson: async (url) => { calls.push(url); return validationResponse; } });
+  ui.render();
+  ui.effects()[0].callback();
+  const tree = await ui.enterPin();
+  await submitForm(ui.nodes(tree).find((node) => node.type === "form"));
+  assert.deepEqual(calls, []);
+  assert.deepEqual(ui.payments, []);
+  assert.match(JSON.stringify(ui.nodes(ui.render())), /does not deliver there/);
 });

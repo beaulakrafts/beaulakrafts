@@ -394,7 +394,7 @@ export function CartPage({ onlineCheckout = false }: { onlineCheckout?: boolean 
             {onlineCheckout ? (
               <>
                 <span className="cart-summary-note">
-                  Shipping is calculated after we pack and weigh your order.
+                  Delivery is calculated at checkout from your PIN code.
                 </span>
                 <p className="cart-summary-action">
                   <Link className="button button-dark" href="/checkout">Proceed to checkout</Link>

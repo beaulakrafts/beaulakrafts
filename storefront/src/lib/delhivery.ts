@@ -136,10 +136,18 @@ export class DelhiveryClient {
   }
 
   async quote(input: { pickupPin: string; destinationPin: string; parcel: MeasuredParcel }) {
+    return this.rate({ pickupPin: input.pickupPin, destinationPin: input.destinationPin,
+      chargeableWeightGrams: chargeableWeightGrams(input.parcel) });
+  }
+
+  async rate(input: { pickupPin: string; destinationPin: string; chargeableWeightGrams: number }) {
     if (!/^[1-9]\d{5}$/.test(input.pickupPin) || !/^[1-9]\d{5}$/.test(input.destinationPin)) {
       throw new DelhiveryError("configuration");
     }
-    const weight = chargeableWeightGrams(input.parcel);
+    const weight = input.chargeableWeightGrams;
+    if (!Number.isSafeInteger(weight) || weight < 1 || weight > 2_147_483_647) {
+      throw new DelhiveryError("invalid_parcel");
+    }
     if (!await this.serviceable(input.pickupPin, "pickup") ||
         !await this.serviceable(input.destinationPin, "pre_paid")) {
       throw new DelhiveryError("unavailable");

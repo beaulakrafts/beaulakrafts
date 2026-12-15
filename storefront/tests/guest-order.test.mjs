@@ -153,6 +153,7 @@ test("private order summary uses saved item prices and the server shipping quote
       if (q.startsWith("SELECT o.status, o.order_number")) {
         return { rows: allowed ? [{ status: "pending_shipping", order_number: "BK1", items_subtotal: "199.90" }] : [] };
       }
+      if (q.startsWith("SELECT amount::text FROM order_upfront_shipping")) return { rows: [] };
       if (q.startsWith("SELECT product_name_snapshot")) {
         return { rows: [{ id: "line", product_name_snapshot: "Candle", quantity: 2,
           unit_price_snapshot: "99.95", line_total_snapshot: "199.90" }] };

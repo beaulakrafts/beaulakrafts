@@ -7,14 +7,17 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useCart } from "@/components/cart-provider";
 import { readCartState, type CartCustomisation } from "@/lib/cart";
 import { CheckoutFetchError, fetchCheckoutJson } from "@/lib/checkout-fetch";
+import { PAYMENT_SUBMITTED_KEY, payForOrder, PaymentStartError, type PaymentContact } from "@/lib/razorpay-checkout";
 import {
   CHECKOUT_ATTEMPT_KEY,
   checkoutFingerprint,
   clearCheckoutAttempt,
   readCheckoutAttempt,
+  removePurchasedItems,
   saveCheckoutAttempt,
   withCheckoutLock,
   type CheckoutAttempt,
+  type CheckoutItem,
 } from "@/lib/checkout-attempt";
 import {
   checkoutProductIds,
@@ -84,6 +87,10 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
   const [summaryMessage, setSummaryMessage] = useState("");
   const [focusRevision, setFocusRevision] = useState(0);
   const [attempt, setAttempt] = useState<CheckoutAttempt | null | "loading" | "unavailable">("loading");
+  const [pin, setPin] = useState("");
+  const [shipping, setShipping] = useState<{ key: string; amount: string; error: string }>({ key: "", amount: "", error: "" });
+  const [shippingRetry, setShippingRetry] = useState(0);
+  const [paying, setPaying] = useState(false);
   const summaryRef = useRef<HTMLDivElement>(null);
   const postController = useRef<AbortController | null>(null);
   const productRevision = useRef(0);
@@ -93,6 +100,11 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
   const validIds = Boolean(checkoutProductIds(items));
   const cartKey = JSON.stringify(items.map(({ productId, quantity, customisation }) =>
     ({ productId, quantity, customisation })));
+  const shippingKey = /^[1-9]\d{5}$/.test(pin) && validIds && !integrity
+    ? `${pin}|${items.map((item) => `${item.productId}:${item.quantity}`).join(",")}` : "";
+  const shippingReady = shippingKey !== "" && shipping.key === shippingKey && shipping.amount !== "";
+  const shippingError = shippingKey !== "" && shipping.key === shippingKey ? shipping.error : "";
+  const confirmed = typeof attempt === "object" && attempt?.state === "confirmed";
   const pendingAttempt = typeof attempt === "object" && attempt?.state === "pending";
 
   useEffect(() => {
@@ -102,7 +114,16 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
 
   useEffect(() => {
     const sync = () => {
-      try { setAttempt(readCheckoutAttempt()); }
+      try {
+        const saved = readCheckoutAttempt();
+        // Orders saved before delivery was charged at checkout can't be paid here.
+        if (saved?.state === "confirmed" && saved.status === "pending_shipping") {
+          clearCheckoutAttempt();
+          setAttempt(null);
+        } else {
+          setAttempt(saved);
+        }
+      }
       catch { setAttempt("unavailable"); }
     };
     sync();
@@ -146,10 +167,76 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
     return () => { cancelled = true; controller.abort(); };
   }, [hydrated, integrity, ids, validIds, refresh]);
 
+  // Ask Delhivery for the price as soon as the PIN code is complete.
+  useEffect(() => {
+    if (!checkoutEnabled || !hydrated || !shippingKey) return;
+    const controller = new AbortController();
+    const timer = setTimeout(() => {
+      const [requestedPin, requestedItems] = shippingKey.split("|");
+      fetchCheckoutJson("/api/public/checkout/shipping-rate", {
+        method: "POST", headers: { "Content-Type": "application/json" }, cache: "no-store",
+        body: JSON.stringify({ pin: requestedPin, items: requestedItems.split(",").map((entry) => {
+          const [productId, quantity] = entry.split(":");
+          return { productId, quantity: Number(quantity) };
+        }) }),
+      }, controller.signal, 20_000).then(({ ok, data }) => {
+        const result = data as { amount?: unknown; error?: unknown };
+        if (ok && typeof result.amount === "string" && /^\d+\.\d{2}$/.test(result.amount)) {
+          setShipping({ key: shippingKey, amount: result.amount, error: "" });
+        } else {
+          setShipping({ key: shippingKey, amount: "",
+            error: typeof result.error === "string" ? result.error : "Delivery could not be calculated." });
+        }
+      }).catch(() => {
+        if (!controller.signal.aborted) {
+          setShipping({ key: shippingKey, amount: "", error: "Delivery could not be calculated. Please try again." });
+        }
+      });
+    }, 300);
+    return () => { clearTimeout(timer); controller.abort(); };
+  }, [checkoutEnabled, hydrated, shippingKey, shippingRetry]);
+
   const loaded = productState?.ids === ids;
   const products = loaded ? productState.products : [];
   const cart = validateCheckoutCart(items, products);
   const byId = new Map(products.map((product) => [product.id.toLowerCase(), product]));
+
+  const grandTotal = shippingReady && cart.subtotal
+    ? (BigInt(cart.subtotal.replace(".", "")) + BigInt(shipping.amount.replace(".", ""))).toString()
+      .padStart(3, "0").replace(/(\d{2})$/, ".$1")
+    : "";
+
+  async function startPayment(token: string, purchased: CheckoutItem[] | undefined, contact?: PaymentContact) {
+    setPaying(true);
+    setMessage("");
+    try {
+      if (await payForOrder(token, contact) === "closed") {
+        if (mounted.current) setMessage("Payment was not completed. You can try again.");
+        return;
+      }
+      window.sessionStorage.setItem(PAYMENT_SUBMITTED_KEY, token);
+      clearCheckoutAttempt();
+      // These are full page loads on purpose: the order link carries its token in the hash.
+      try {
+        if (purchased) removePurchasedItems(purchased);
+      } catch {
+        // Showing the confirmation matters more than tidying the cart.
+      }
+      // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+      window.location.assign(`/checkout/order#${token}`);
+    } catch (error) {
+      // The server closes access once an order is paid, so show its confirmation instead.
+      if (error instanceof PaymentStartError && error.status === 403) {
+        clearCheckoutAttempt();
+        // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+        window.location.assign(`/checkout/order#${token}`);
+        return;
+      }
+      if (mounted.current) setMessage(error instanceof Error ? error.message : "Payment could not be started.");
+    } finally {
+      if (mounted.current) setPaying(false);
+    }
+  }
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -181,6 +268,14 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
       return;
     }
 
+    if (checkoutEnabled && !pendingAttempt && !shippingReady) {
+      setSummaryMessage(shippingError || "Delivery is still being calculated. Check the total, then try again.");
+      if (shippingError) setShippingRetry((n) => n + 1);
+      setFocusRevision((n) => n + 1);
+      return;
+    }
+
+    let payable: { token: string; items: CheckoutItem[] } | undefined;
     setChecking(true);
     const controller = new AbortController();
     postController.current = controller;
@@ -273,8 +368,9 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
         try {
           response = await fetchCheckoutJson("/api/public/checkout/orders", {
             method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": pending.key },
-            cache: "no-store", body: JSON.stringify({ details, items: requestItems, expectedPrices: pending.expectedPrices, accessToken }),
-          }, controller.signal);
+            cache: "no-store", body: JSON.stringify({ details, items: requestItems, expectedPrices: pending.expectedPrices, accessToken,
+              expectedShipping: shippingReady ? shipping.amount : undefined }),
+          }, controller.signal, 25_000);
         } catch {
           throw new Error("We could not confirm whether your order was created. Retry with the same details and cart; do not start another order.");
         }
@@ -285,10 +381,14 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
           const rejected = response.status >= 400 && response.status < 500 && response.status !== 429 &&
             result?.code !== "idempotency_conflict" &&
             text !== "This idempotency key was used for a different checkout.";
-          if (!previous?.uncertain && (rejected || (response.status === 503 && result?.code === "checkout_disabled"))) {
+          if (!previous?.uncertain && (rejected || (response.status === 503 &&
+              (result?.code === "checkout_disabled" || result?.code === "shipping_unavailable")))) {
             clearCheckoutAttempt();
             setAttempt(null);
-            if (response.status === 409) setRefresh((n) => n + 1);
+            if (response.status === 409) {
+              setRefresh((n) => n + 1);
+              setShippingRetry((n) => n + 1);
+            }
             throw new Error(text);
           }
           throw new Error(`${text} Your order may have been created. Retry with the same details and cart, or contact us.`);
@@ -300,7 +400,9 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
         const confirmation = {
           state: "confirmed" as const, orderNumber: result.orderNumber,
           accessToken, status: result.status, paymentStatus: result.paymentStatus, cartCleared: false,
+          items: requestItems,
         };
+        payable = { token: accessToken, items: requestItems };
         setAttempt(confirmation);
         try {
           saveCheckoutAttempt(confirmation);
@@ -322,6 +424,12 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
         postController.current = null;
         if (mounted.current) setChecking(false);
       }
+    }
+    if (payable && mounted.current) {
+      await startPayment(payable.token, payable.items, {
+        name: String(details.name).trim(), email: String(details.email).trim(),
+        contact: String(details.mobile).replace(/[\s-]/g, ""),
+      });
     }
   }
 
@@ -349,35 +457,23 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
     <main className="checkout-page">
       <header className="checkout-heading">
         <p className="eyebrow">Guest checkout</p>
-        <h1 className="serif">Your details</h1>
-        <p>No account is required.</p>
+        <h1 className="serif">{confirmed ? "Payment" : "Your details"}</h1>
+        {!confirmed && <p>No account is required.</p>}
         {!checkoutEnabled && <p role="status">Checkout is not yet available. You can check your details and current prices, but cannot place an order or pay.</p>}
       </header>
       {pendingAttempt && <p role="status">A previous order may have been created. Retry with the same details and cart to confirm it, or contact us.</p>}
       {attempt === "loading" || !hydrated ? <p role="status">Loading checkout…</p> : attempt === "unavailable" ? (
         <div role="alert">Saved checkout information is unavailable. Contact us before placing an order.</div>
       ) : attempt?.state === "confirmed" ? (
-        <section className="cart-empty" aria-live="polite">
-          <h2>{attempt.status === "pending_shipping" ? "Order received" : "Order status"}</h2>
+        <section className="cart-empty checkout-payment" aria-live="polite">
+          <h2>{paying ? "Opening secure payment…" : "Complete your payment"}</h2>
           <p>Order reference: <strong>{attempt.orderNumber}</strong></p>
-          {attempt.accessToken && (
-            <>
-              <p><a className="button button-dark" href={`/checkout/order#${attempt.accessToken}`} rel="noreferrer">View your order and shipping quote</a></p>
-              <p>Bookmark that page to come back to your shipping quote and payment; anyone with the link can access the order.</p>
-            </>
-          )}
-          {attempt.status === "pending_shipping" && attempt.paymentStatus === "awaiting_shipping" ? (
-            <>
-              <p>Shipping is pending and payment has not been initiated. Your final total will be available after shipping is calculated.</p>
-              <p>The initial stock reservation lasts 15 minutes and may be extended once during packing. Use your private order link to check the latest status.</p>
-            </>
-          ) : (
-            <p>Order status: {attempt.status.replaceAll("_", " ")}. Payment status: {attempt.paymentStatus.replaceAll("_", " ")}.</p>
-          )}
-          {!attempt.cartCleared && <p>Your cart remains unchanged. Review it before starting another order.</p>}
           {message && <p role="status">{message}</p>}
-          <Link className="button checkout-secondary" href="/shop">Continue shopping</Link>
-          <button className="button checkout-secondary" type="button" onClick={async () => {
+          {attempt.accessToken && (
+            <button className="button button-dark" type="button" disabled={paying}
+              onClick={() => void startPayment(attempt.accessToken as string, attempt.items)}>Pay now</button>
+          )}
+          <button className="button checkout-secondary" type="button" disabled={paying} onClick={async () => {
             try {
               await withCheckoutLock(async () => {
                 const current = readCheckoutAttempt();
@@ -391,7 +487,7 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
             } catch (error) {
               setMessage(error instanceof Error ? error.message : "The saved confirmation could not be cleared. Please try again.");
             }
-          }}>Start a new order</button>
+          }}>Change my order</button>
         </section>
       ) : integrity ? (
         <div role="alert">
@@ -413,7 +509,10 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
           {" "}<Link href="/cart">Return to cart</Link>
         </div>
       ) : (
-        <form className="checkout-layout" noValidate onSubmit={submit} onChange={() => { setMessage(""); setCheckedCart(""); setServerCartErrors([]); }}>
+        <form className="checkout-layout" noValidate onSubmit={submit} onChange={(event) => {
+          const field = event.target as unknown as HTMLInputElement;
+          if (field.name === "deliveryPin") setPin(field.value.trim());
+          setMessage(""); setCheckedCart(""); setServerCartErrors([]); }}>
           {summaryMessage && (
             <div className="checkout-error-summary" ref={summaryRef} role="alert" tabIndex={-1}>
               <h2>{summaryMessage}</h2>
@@ -524,8 +623,15 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
             {[...new Set([...cart.errors, ...(serverErrorCart === cartKey ? serverCartErrors : [])])].map((error) => <p className="checkout-error" role="alert" key={error}>{error}</p>)}
             <div className="checkout-totals">
               <p><strong>{checkedCart === cartKey ? "Validated subtotal" : "Estimated subtotal"}</strong><span>{cart.subtotal ? formatCheckoutMoney(cart.subtotal) : "Unavailable"}</span></p>
-              <p><strong>Shipping</strong><span>Quoted after your order is packed</span></p>
-              <p><strong>Total</strong><span>Available after shipping is calculated</span></p>
+              <p><strong>Delivery</strong><span>{shippingReady ? formatCheckoutMoney(shipping.amount) : shippingError ? "Unavailable"
+                : shippingKey ? "Calculating…" : "Enter your PIN code"}</span></p>
+              {shippingError && (
+                <div className="checkout-error" role="alert">
+                  {shippingError}{" "}
+                  <button className="checkout-clear" type="button" onClick={() => setShippingRetry((n) => n + 1)}>Try again</button>
+                </div>
+              )}
+              <p className="checkout-grand-total"><strong>Total</strong><span>{grandTotal ? formatCheckoutMoney(grandTotal) : "—"}</span></p>
             </div>
             <p className="checkout-policies">
               By ordering you agree to our <Link href="/policies/terms">terms</Link> and{" "}
@@ -533,7 +639,8 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
               your parcel arrives: we need it for any damage or return request.
             </p>
             <button className="button button-dark checkout-submit" disabled={checking || (attempt?.state !== "pending" && cart.errors.length > 0)} type="submit">
-              {checking ? "Checking…" : !checkoutEnabled ? "Check details and prices" : attempt?.state === "pending" ? "Retry order" : "Place order"}
+              {checking ? "Please wait…" : !checkoutEnabled ? "Check details and prices" : attempt?.state === "pending" ? "Retry order"
+                : grandTotal ? `Pay ${formatCheckoutMoney(grandTotal)}` : "Pay now"}
             </button>
             {message && (!checkedCart || checkedCart === cartKey) && <p role="status">{message}</p>}
           </aside>

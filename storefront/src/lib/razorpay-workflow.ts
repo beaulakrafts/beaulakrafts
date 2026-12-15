@@ -7,6 +7,7 @@ import { deductReservedStock, validateReservationItems } from "./order-fulfilmen
 import { toCents } from "./order-fulfilment-validation.ts";
 import { OrderValidationError } from "./order-validation.ts";
 import { hashGuestToken } from "./shipping-workflow.ts";
+import { upfrontShipping } from "./upfront-shipping.ts";
 import { registerConfirmationAccess } from "./payment-confirmation.ts";
 import { RazorpayUnavailable, verifyCheckoutSignature, type RazorpayProvider } from "./razorpay.ts";
 
@@ -36,6 +37,27 @@ async function paymentContext(client: StockQueryClient, orderId: string, token: 
       typeof order.total_amount !== "string" || attempt.amount !== order.total_amount ||
       typeof order.shipping_amount !== "string" || typeof order.items_subtotal !== "string") {
     throw new OrderValidationError("This payment requires reconciliation.", 409);
+  }
+  const upfront = await upfrontShipping(client, orderId);
+  if (upfront) {
+    const held = await client.query(
+      `SELECT id, EXTRACT(EPOCH FROM expires_at - clock_timestamp())::int AS seconds_left
+       FROM inventory_reservations
+       WHERE order_id = $1 AND payment_attempt_id = $2 AND status = 'active' FOR UPDATE`, [orderId, attempt.id],
+    );
+    // Razorpay's window needs at least a minute before the stock hold ends.
+    if (held.rows.length !== 1 || Number(held.rows[0].seconds_left) < 90) {
+      throw new OrderValidationError("This order has expired. Please start again from your cart.", 409);
+    }
+    if (upfront.amount !== order.shipping_amount) {
+      throw new OrderValidationError("This payment requires reconciliation.", 409);
+    }
+    await validateReservationItems(client, orderId, held.rows[0].id as string);
+    const amount = await verifiedOrderAmount(client, orderId, {
+      items_subtotal: order.items_subtotal, shipping_amount: order.shipping_amount, total_amount: order.total_amount,
+    });
+    return { attemptId: attempt.id as string, providerOrderId: attempt.provider_order_id as string | null, amount,
+      secondsLeft: Number(held.rows[0].seconds_left) };
   }
   const reservations = await client.query(
     `SELECT r.id, r.status, r.expires_at > clock_timestamp() AS active, p.status AS packing_status,
@@ -68,6 +90,18 @@ async function paymentContext(client: StockQueryClient, orderId: string, token: 
     throw new OrderValidationError("Accept a current shipping quote with an active reservation before payment.", 409);
   }
   await validateReservationItems(client, orderId, reservation.id);
+  const amount = await verifiedOrderAmount(client, orderId, {
+    items_subtotal: order.items_subtotal, shipping_amount: order.shipping_amount, total_amount: order.total_amount,
+  });
+  return { attemptId: attempt.id as string, providerOrderId: attempt.provider_order_id as string | null, amount,
+    secondsLeft: null };
+}
+
+// Rechecks saved prices against the current catalogue and returns the total in paise.
+async function verifiedOrderAmount(
+  client: StockQueryClient, orderId: string,
+  order: { items_subtotal: string; shipping_amount: string; total_amount: string },
+) {
   const lines = await client.query(
     `SELECT product_id, quantity, pricing_source, unit_price_snapshot::text, line_total_snapshot::text,
             bulk_pricing_tier_id, bulk_tier_snapshot
@@ -119,7 +153,7 @@ async function paymentContext(client: StockQueryClient, orderId: string, token: 
   }
   const amount = toCents(order.total_amount);
   if (!Number.isSafeInteger(amount) || amount < 100) throw new OrderValidationError("The order total is invalid.", 409);
-  return { attemptId: attempt.id as string, providerOrderId: attempt.provider_order_id as string | null, amount };
+  return amount;
 }
 
 export async function initiateRazorpayOrder(pool: CheckoutPool, orderId: string, token: unknown, provider: RazorpayProvider) {
@@ -189,7 +223,7 @@ export async function initiateRazorpayOrder(pool: CheckoutPool, orderId: string,
     );
     try {
       const current = await paymentContext(client, orderId, token);
-      return { providerOrderId: providerOrder.id, amount: current.amount };
+      return { providerOrderId: providerOrder.id, amount: current.amount, secondsLeft: current.secondsLeft };
     } catch (error) {
       if (error instanceof OrderValidationError) return null;
       throw error;
@@ -208,7 +242,7 @@ export async function initiateRazorpayOrder(pool: CheckoutPool, orderId: string,
       if (current.providerOrderId !== providerOrder.id || current.amount !== initial.amount) {
         throw new OrderValidationError("The payment changed during reconciliation.", 409);
       }
-      return { providerOrderId: providerOrder.id, amount: current.amount };
+      return { providerOrderId: providerOrder.id, amount: current.amount, secondsLeft: current.secondsLeft };
     });
   }
   return result;

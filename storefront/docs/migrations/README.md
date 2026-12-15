@@ -432,3 +432,17 @@ runtime role to insert tier IDs and snapshots on order items. The checkout
 catalog requires this function; deploy the migration before the matching
 application. Rollback removes the function and those column grants but retains
 existing order snapshots. Review and approve it before applying it.
+
+## Paying at checkout
+
+`20261216090000_pay_at_checkout.js` adds packed measurements to products and
+`order_upfront_shipping`. Checkout asks Delhivery for a price from those
+measurements and the delivery PIN, then creates the order ready to pay. The
+server asks Delhivery again when the order is placed and rejects a different
+amount. A product without all four measurements cannot be bought online.
+
+Stock is held for 15 minutes while the customer pays. After that, the
+half-hourly payment reconciliation job asks Razorpay; if there is no live
+payment it expires the order and releases the stock. A payment captured later
+goes to manual review. The earlier pack-then-quote flow remains only for orders
+created without a carrier.

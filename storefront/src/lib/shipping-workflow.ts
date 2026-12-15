@@ -6,6 +6,7 @@ import { isUuid, type StockQueryClient } from "./inventory-validation.ts";
 import { validateReservationItems } from "./order-fulfilment-core.ts";
 import { formatCents, toCents } from "./order-fulfilment-validation.ts";
 import { OrderValidationError } from "./order-validation.ts";
+import { upfrontShipping } from "./upfront-shipping.ts";
 
 export type ShippingCarrier = {
   quote: (input: { pickupPin: string; destinationPin: string; parcel: MeasuredParcel }) =>
@@ -225,6 +226,17 @@ export async function readGuestShippingQuote(pool: CheckoutPool, orderId: string
       return { name: item.product_name_snapshot, quantity: item.quantity,
         unitPrice: item.unit_price_snapshot, lineTotal: item.line_total_snapshot };
     });
+    const upfront = await upfrontShipping(client, orderId);
+    if (upfront) {
+      const reservation = await client.query(
+        `SELECT expires_at FROM inventory_reservations
+         WHERE order_id = $1 AND status = 'active' AND expires_at > clock_timestamp()`, [orderId],
+      );
+      const payable = order.status === "pending_payment" && reservation.rows.length === 1;
+      return { orderNumber: order.order_number, status: order.status, subtotal: order.items_subtotal, items,
+        quote: payable ? { id: orderId, amount: upfront.amount, total: order.total_amount,
+          expiresAt: reservation.rows[0].expires_at, accepted: true } : null };
+    }
     const quotes = await client.query(
       `SELECT q.id, q.amount::text,
               q.expires_at,
