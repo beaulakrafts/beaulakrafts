@@ -4,6 +4,7 @@ import Link from "next/link";
 import { BagIcon, MenuIcon, SearchIcon } from "./icons";
 import type { PublicCategory } from "@/lib/public-catalog";
 import { useCart } from "@/components/cart-provider";
+import { NavigationProgress } from "@/components/navigation-progress";
 
 function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
   const links = [
@@ -19,7 +20,7 @@ function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
   return (
     <>
       {links.map((link) => (
-        <Link href={link.href} key={link.href}>
+        <Link href={link.href} key={link.href} prefetch>
           {link.label}
         </Link>
       ))}
@@ -31,6 +32,7 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
   const { itemCount, hydrated } = useCart();
   return (
     <header className="site-header">
+      <NavigationProgress />
       <div className="header-inner">
         <details className="mobile-menu">
           <summary aria-label="Navigation menu">
@@ -59,6 +61,7 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
           <Link
             aria-label={`Shopping cart, ${hydrated ? itemCount : 0} items`}
             href="/cart"
+            prefetch
           >
             <BagIcon className="header-icon" />
             {hydrated && itemCount > 0 ? (

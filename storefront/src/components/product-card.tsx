@@ -15,7 +15,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
 
   return (
     <article className="product-card">
-      <Link className="product-card-link" href={href}>
+      <Link className="product-card-link" href={href} prefetch>
         <span className="product-image">
           {image ? (
             <Image alt="" fill sizes={IMAGE_SIZES} src={image} unoptimized />

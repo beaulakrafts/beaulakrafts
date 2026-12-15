@@ -1,5 +1,6 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
@@ -10,6 +11,9 @@ import {
   getPublicCategoryProducts,
 } from "@/lib/public-catalog";
 
+// The page and its metadata use the same category, so read it once per request.
+const getCategory = cache(getPublicCategoryProducts);
+
 type CategoryPageProps = {
   params: Promise<{ slug: string }>;
 };
@@ -18,7 +22,7 @@ export async function generateMetadata({
   params,
 }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const data = await getPublicCategoryProducts(slug);
+  const data = await getCategory(slug);
   if (!data) return {};
   return {
     title: `${data.category.name} | BeaulaKrafts`,
@@ -32,7 +36,7 @@ export const dynamic = "force-dynamic";
 export default async function CategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
   const [data, categories] = await Promise.all([
-    getPublicCategoryProducts(slug),
+    getCategory(slug),
     getPublicCategories(),
   ]);
   if (!data) notFound();

@@ -12,7 +12,7 @@ export function CategoryNav({
   if (categories.length === 0) return null;
   return (
     <nav aria-label="Product categories" className="catalogue-categories">
-      <Link aria-current={activeSlug ? undefined : "page"} href="/shop">
+      <Link aria-current={activeSlug ? undefined : "page"} href="/shop" prefetch>
         All
       </Link>
       {categories.map((category) => (
@@ -20,6 +20,7 @@ export function CategoryNav({
           aria-current={category.slug === activeSlug ? "page" : undefined}
           href={`/category/${category.slug}`}
           key={category.id}
+          prefetch
         >
           {category.name}
         </Link>

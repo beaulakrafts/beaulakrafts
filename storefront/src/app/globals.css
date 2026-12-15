@@ -1931,3 +1931,102 @@ img {
 .desktop-nav a {
   white-space: nowrap;
 }
+
+/* Touch: respond at once, without the double-tap-to-zoom delay. */
+a,
+button,
+summary,
+label,
+input {
+  touch-action: manipulation;
+}
+
+a:active,
+button:not(:disabled):active,
+summary:active {
+  opacity: 0.6;
+}
+
+.navigation-progress {
+  position: fixed;
+  z-index: 50;
+  top: 0;
+  right: 0;
+  left: 0;
+  height: 4px;
+  overflow: hidden;
+  background: var(--white);
+}
+
+.navigation-progress::after {
+  position: absolute;
+  inset: 0;
+  background: #b5793f;
+  content: "";
+  transform-origin: left;
+  animation: navigation-progress 4s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
+}
+
+@keyframes navigation-progress {
+  from {
+    transform: scaleX(0.08);
+  }
+
+  to {
+    transform: scaleX(0.95);
+  }
+}
+
+/* Finger-sized targets on touch screens. */
+@media (pointer: coarse) {
+  .header-actions a,
+  .mobile-menu summary {
+    width: 44px;
+    height: 44px;
+  }
+
+  .site-header .wordmark,
+  .product-breadcrumb a,
+  .product-detail-help a,
+  .cart-item-name,
+  .cart-summary-alt a,
+  .cart-remove,
+  .checkout-summary > a,
+  .checkout-clear {
+    display: inline-flex;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .catalogue-categories a {
+    min-height: 44px;
+  }
+
+  .footer-column {
+    gap: 0;
+  }
+
+  .footer-column a,
+  .footer-column > span {
+    display: flex;
+    width: 100%;
+    min-height: 44px;
+    align-items: center;
+  }
+
+  .product-cart-stepper,
+  .cart-stepper {
+    width: 154px;
+    grid-template-columns: 46px 60px 46px;
+  }
+
+  .product-cart-stepper input,
+  .cart-stepper input {
+    width: 60px;
+  }
+
+  .product-cart-stepper button,
+  .cart-stepper button {
+    min-height: 46px;
+  }
+}

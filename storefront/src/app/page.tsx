@@ -157,7 +157,7 @@ export default async function Home() {
               (productImage) => productImage.url !== null,
             )?.url;
             return (
-              <div className="studio-tile" key={product.id}>
+              <Link className="studio-tile" href={`/product/${product.slug}`} key={product.id}>
                 {image ? (
                   <Image
                     src={image}
@@ -170,7 +170,7 @@ export default async function Home() {
                   <ProductArt caption={false} hint={`${product.category.name} ${product.name}`} sizes="(max-width: 600px) 80vw, 30vw" />
                 )}
                 <span>{product.name}</span>
-              </div>
+              </Link>
             );
           })}
         </div>

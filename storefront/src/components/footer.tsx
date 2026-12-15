@@ -4,11 +4,8 @@ import { WhatsAppIcon } from "./icons";
 import { getStoreSettings } from "@/lib/public-content";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 
-const supportLinks = [
-  { label: "Privacy Policy", href: "#footer" },
-  { label: "Terms and Conditions", href: "#footer" },
-  { label: "Shipping and Returns", href: "#footer" },
-];
+// Plain text until the policy pages are written, so nothing looks tappable that is not.
+const policies = ["Privacy Policy", "Terms and Conditions", "Shipping and Returns"];
 
 export async function Footer({
   categories = [],
@@ -42,10 +39,8 @@ export async function Footer({
         </div>
         <div className="footer-column">
           <h2>Customer care</h2>
-          {supportLinks.map((link) => (
-            <Link href={link.href} key={link.label}>
-              {link.label}
-            </Link>
+          {policies.map((policy) => (
+            <span key={policy}>{policy}</span>
           ))}
           <span>Policy details coming soon</span>
         </div>

@@ -18,7 +18,7 @@ export function CollectionCard({
   href,
 }: CollectionCardProps) {
   return (
-    <Link className="collection-card" href={href}>
+    <Link className="collection-card" href={href} prefetch>
       <span className="collection-image">
         {image ? (
           <Image

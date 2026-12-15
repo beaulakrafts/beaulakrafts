@@ -4,6 +4,7 @@ import { ProductArt } from "@/components/product-art";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import Link from "next/link";
 import { notFound } from "next/navigation";
+import { cache } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
@@ -14,6 +15,9 @@ import {
   getPublicProductBySlug,
 } from "@/lib/public-catalog";
 
+// The page and its metadata use the same product, so read it once per request.
+const getProduct = cache(getPublicProductBySlug);
+
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
 };
@@ -22,7 +26,7 @@ export async function generateMetadata({
   params,
 }: ProductPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const product = await getPublicProductBySlug(slug);
+  const product = await getProduct(slug);
   if (!product) return {};
   return {
     title: `${product.name} | BeaulaKrafts`,
@@ -36,7 +40,7 @@ export const dynamic = "force-dynamic";
 export default async function ProductPage({ params }: ProductPageProps) {
   const { slug } = await params;
   const [product, categories] = await Promise.all([
-    getPublicProductBySlug(slug),
+    getProduct(slug),
     getPublicCategories(),
   ]);
   if (!product) notFound();
