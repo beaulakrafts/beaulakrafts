@@ -7,10 +7,9 @@ export function normalizeSearchQuery(value: string | string[] | undefined): stri
   return (text ?? "").trim().replace(/\s+/g, " ").slice(0, MAX_QUERY_LENGTH);
 }
 
-type SearchableProduct = Pick<
-  PublicProduct,
-  "name" | "description" | "category" | "fragrances"
->;
+type SearchableProduct = Pick<PublicProduct, "name" | "description" | "fragrances"> & {
+  category: { name: string };
+};
 
 // Every word must appear somewhere in the product, so "jar lavender" narrows
 // the results. A plural also matches its singular ("candles" finds "candle").
