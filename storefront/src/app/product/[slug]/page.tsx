@@ -8,6 +8,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
 import { ProductCartControls } from "@/components/product-cart-controls";
+import { formatPrice } from "@/lib/format-price";
 import {
   getPublicCategories,
   getPublicProductBySlug,
@@ -16,14 +17,6 @@ import {
 type ProductPageProps = {
   params: Promise<{ slug: string }>;
 };
-
-function formatPrice(price: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(price));
-}
 
 export async function generateMetadata({
   params,
@@ -93,54 +86,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
           <section className="product-detail-copy">
             <p className="eyebrow">{product.category.name}</p>
-            <h1 className="serif">{product.name}</h1>
+            <h1>{product.name}</h1>
             <p className="product-detail-price">
               {formatPrice(product.price)}
             </p>
             <p className="product-detail-status">
               {product.inStock ? "Available" : "Out of stock"}
             </p>
-
-            {product.description ? (
-              <p className="product-detail-description">
-                {product.description}
-              </p>
-            ) : null}
-
-            <dl className="product-detail-specs">
-              {product.weight && product.weightUnit ? (
-                <>
-                  <dt>Weight</dt>
-                  <dd>
-                    {product.weight} {product.weightUnit}
-                  </dd>
-                </>
-              ) : null}
-              <dt>Unit</dt>
-              <dd>{product.unit}</dd>
-            </dl>
-
-            {product.fragrances.length > 0 ? (
-              <div className="product-detail-options">
-                <h2>Fragrances</h2>
-                <ul>
-                  {product.fragrances.map((fragrance) => (
-                    <li key={fragrance}>{fragrance}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
-
-            {customisationLabels.length > 0 ? (
-              <div className="product-detail-options">
-                <h2>Customisation</h2>
-                <ul>
-                  {customisationLabels.map((label) => (
-                    <li key={label}>{label}</li>
-                  ))}
-                </ul>
-              </div>
-            ) : null}
 
             <ProductCartControls
               availableQuantity={product.availableQuantity}
@@ -152,14 +104,59 @@ export default async function ProductPage({ params }: ProductPageProps) {
               slug={product.slug}
             />
 
-            <div className="product-detail-help">
-              <p>
-                Questions about fragrance, gifting or bulk orders?{" "}
-                <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">WhatsApp us</a>
-                {" "}or call <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>.
-              </p>
-              <p>Shipping is calculated after we pack and weigh your order.</p>
+            <div className="product-folds">
+              {product.description ? (
+                <details open>
+                  <summary>Description</summary>
+                  <p className="product-detail-description">{product.description}</p>
+                </details>
+              ) : null}
+              <details open={!product.description}>
+                <summary>Product details</summary>
+                <dl className="product-detail-specs">
+                  {product.weight && product.weightUnit ? (
+                    <>
+                      <dt>Weight</dt>
+                      <dd>
+                        {product.weight} {product.weightUnit}
+                      </dd>
+                    </>
+                  ) : null}
+                  <dt>Unit</dt>
+                  <dd>{product.unit}</dd>
+                </dl>
+              </details>
+              {product.fragrances.length > 0 ? (
+                <details>
+                  <summary>Fragrances</summary>
+                  <ul className="product-detail-options">
+                    {product.fragrances.map((fragrance) => (
+                      <li key={fragrance}>{fragrance}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              {customisationLabels.length > 0 ? (
+                <details>
+                  <summary>Customisation</summary>
+                  <ul className="product-detail-options">
+                    {customisationLabels.map((label) => (
+                      <li key={label}>{label}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              <details>
+                <summary>Shipping</summary>
+                <p>Shipping is calculated after we pack and weigh your order.</p>
+              </details>
             </div>
+
+            <p className="product-detail-help">
+              Questions about fragrance, gifting or bulk orders?{" "}
+              <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">WhatsApp us</a>
+              {" "}or call <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>.
+            </p>
           </section>
         </div>
       </main>

@@ -14,14 +14,6 @@ export const metadata: Metadata = {
   description: "Browse BeaulaKrafts handmade candles and gifts.",
 };
 
-function formatPrice(price: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(price));
-}
-
 // Reads the live catalogue and stock, so render on request rather than at build time.
 export const dynamic = "force-dynamic";
 
@@ -38,7 +30,7 @@ export default async function ShopPage() {
       <main className="catalogue-page">
         <header className="catalogue-heading">
           <p className="eyebrow">The collection</p>
-          <h1 className="serif">Shop BeaulaKrafts</h1>
+          <h1>Shop BeaulaKrafts</h1>
         </header>
 
         <CategoryNav categories={categories} />
@@ -46,18 +38,7 @@ export default async function ShopPage() {
         {products.length > 0 ? (
           <div className="catalogue-grid">
             {products.map((product) => (
-              <ProductCard
-                alt={product.name}
-                href={`/product/${product.slug}`}
-                image={product.images.find((image) =>
-                  image.url !== null,
-                )?.url}
-                key={product.id}
-                category={product.category.name}
-                name={product.name}
-                price={formatPrice(product.price)}
-                unavailable={!product.inStock}
-              />
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         ) : (

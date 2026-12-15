@@ -1,5 +1,6 @@
 import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
+import { WhatsAppIcon } from "./icons";
 import { getStoreSettings } from "@/lib/public-content";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 
@@ -67,6 +68,15 @@ export async function Footer({
         <span>© {new Date().getFullYear()} BeaulaKrafts</span>
         <span>Made with care, always.</span>
       </div>
+      <a
+        aria-label="Chat with us on WhatsApp"
+        className="whatsapp-float"
+        href={whatsAppOrderUrl()}
+        rel="noopener noreferrer"
+        target="_blank"
+      >
+        <WhatsAppIcon />
+      </a>
     </footer>
   );
 }

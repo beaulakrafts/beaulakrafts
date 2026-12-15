@@ -15,14 +15,6 @@ import {
 } from "@/lib/public-catalog";
 import { getHomepageContent } from "@/lib/public-content";
 
-function formatPrice(price: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(price));
-}
-
 // Reads the live catalogue and stock, so render on request rather than at build time.
 export const dynamic = "force-dynamic";
 
@@ -49,7 +41,7 @@ export default async function Home() {
       <section className="section collection-section" id="collections" key="collections">
         <div className="section-heading">
           <p className="eyebrow">{content.collections.eyebrow}</p>
-          <h2 className="serif">{content.collections.heading}</h2>
+          <h2>{content.collections.heading}</h2>
           <p className="section-intro">{content.collections.intro}</p>
         </div>
         <div className="collection-grid">
@@ -76,26 +68,15 @@ export default async function Home() {
     ),
     bestsellers: (
       <section className="section bestsellers-section" id="bestsellers" key="bestsellers">
-        <div className="section-heading section-heading-row">
-          <div>
-            <p className="eyebrow">{content.bestsellers.eyebrow}</p>
-            <h2 className="serif">{content.bestsellers.heading}</h2>
-          </div>
+        <div className="section-heading">
+          <p className="eyebrow">{content.bestsellers.eyebrow}</p>
+          <h2>{content.bestsellers.heading}</h2>
           <p className="section-intro">{content.bestsellers.intro}</p>
         </div>
         {featuredProducts.length > 0 ? (
           <div className="product-grid">
             {featuredProducts.map((product) => (
-              <ProductCard
-                alt={product.name}
-                href={`/product/${product.slug}`}
-                image={product.images.find((image) => image.url !== null)?.url}
-                key={product.id}
-                category={product.category.name}
-                name={product.name}
-                price={formatPrice(product.price)}
-                unavailable={!product.inStock}
-              />
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         ) : (
@@ -118,7 +99,7 @@ export default async function Home() {
         </div>
         <div className="story-copy">
           <p className="eyebrow">A little about us</p>
-          <h2 className="serif">Made with care. Created to be remembered.</h2>
+          <h2>Made with care. Created to be remembered.</h2>
           <p>
             BeaulaKrafts is a handmade candle and gifting brand, creating
             warm, thoughtful pieces for the everyday and the occasions you
@@ -128,8 +109,8 @@ export default async function Home() {
             Each creation begins with care and a love for making the ordinary
             feel a little more personal.
           </p>
-          <Link className="text-link" href="#story">
-            Our story <span aria-hidden="true">→</span>
+          <Link className="text-link" href="/shop">
+            Shop the collection <span aria-hidden="true">→</span>
           </Link>
         </div>
       </section>
@@ -138,7 +119,7 @@ export default async function Home() {
       <section className="gifting-section" id="gifting" key="gifting">
         <div className="gifting-inner">
           <p className="eyebrow">{content.gifting.eyebrow}</p>
-          <h2 className="serif">{content.gifting.heading}</h2>
+          <h2>{content.gifting.heading}</h2>
           <p className="gifting-intro">{content.gifting.intro}</p>
           <ul className="gifting-list">
             <li>Personalised gifting</li>
@@ -164,7 +145,7 @@ export default async function Home() {
       <section className="section instagram-section" id="instagram" key="instagram">
         <div className="section-heading">
           <p className="eyebrow">From the BeaulaKrafts studio</p>
-          <h2 className="serif">A little more, soon.</h2>
+          <h2>A little more, soon.</h2>
           <p className="section-intro">
             This space is reserved for real studio moments. Photography and
             Instagram updates are coming soon.

@@ -33,13 +33,8 @@ export function CollectionCard({
         )}
       </span>
       <span className="collection-details">
-        <span>
-          <span className="collection-title">{title}</span>
-          <span className="collection-description">{description}</span>
-        </span>
-        <span aria-hidden="true" className="collection-arrow">
-          ↗
-        </span>
+        <span className="collection-title">{title}</span>
+        <span className="collection-description">{description}</span>
       </span>
     </Link>
   );

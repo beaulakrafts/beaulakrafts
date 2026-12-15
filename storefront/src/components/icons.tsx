@@ -72,3 +72,21 @@ export function MenuIcon({ className }: IconProps) {
     </svg>
   );
 }
+
+export function WhatsAppIcon({ className }: IconProps) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill="none"
+      stroke="currentColor"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      strokeWidth="1.6"
+      viewBox="0 0 24 24"
+    >
+      <path d="M4 20l1.2-4.1A8.3 8.3 0 1 1 8.3 19L4 20Z" />
+      <path d="M9.2 8.2c-.9.6-.8 2 .5 3.7 1.5 2 3.6 3.3 5 3 .9-.2 1.3-.9 1.2-1.6l-1.9-.9-.9.9c-1.2-.5-2.1-1.4-2.6-2.5l.8-.9-.8-1.9c-.5-.1-1 0-1.3.2Z" />
+    </svg>
+  );
+}

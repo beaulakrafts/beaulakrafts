@@ -13,13 +13,13 @@ function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
       label: category.name,
       href: `/category/${category.slug}`,
     })),
-    { label: "Gifting", href: "#gifting" },
-    { label: "Our Story", href: "#story" },
+    { label: "Gifting", href: "/#gifting" },
+    { label: "Our Story", href: "/#story" },
   ];
   return (
     <>
       {links.map((link) => (
-        <Link href={link.href} key={link.label}>
+        <Link href={link.href} key={link.href}>
           {link.label}
         </Link>
       ))}
@@ -32,14 +32,28 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
   return (
     <header className="site-header">
       <div className="header-inner">
+        <details className="mobile-menu">
+          <summary aria-label="Navigation menu">
+            <MenuIcon className="header-icon" />
+          </summary>
+          <nav
+            aria-label="Mobile navigation"
+            className="mobile-nav"
+            onClick={(event) => {
+              // Links to a section of the current page do not reload it.
+              if ((event.target as HTMLElement).closest("a")) {
+                event.currentTarget.closest("details")?.removeAttribute("open");
+              }
+            }}
+          >
+            <NavigationLinks categories={categories} />
+          </nav>
+        </details>
         <Link aria-label="BeaulaKrafts home" className="wordmark serif" href="/">
           BeaulaKrafts
         </Link>
-        <nav aria-label="Main navigation" className="desktop-nav">
-          <NavigationLinks categories={categories} />
-        </nav>
         <div className="header-actions">
-          <Link aria-label="Browse products" href="/shop">
+          <Link aria-label="Browse products" className="header-browse" href="/shop">
             <SearchIcon className="header-icon" />
           </Link>
           <Link
@@ -52,15 +66,10 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
             ) : null}
           </Link>
         </div>
-        <details className="mobile-menu">
-          <summary aria-label="Open navigation menu">
-            <MenuIcon className="header-icon" />
-          </summary>
-          <nav aria-label="Mobile navigation" className="mobile-nav">
-            <NavigationLinks categories={categories} />
-          </nav>
-        </details>
       </div>
+      <nav aria-label="Main navigation" className="desktop-nav">
+        <NavigationLinks categories={categories} />
+      </nav>
     </header>
   );
 }

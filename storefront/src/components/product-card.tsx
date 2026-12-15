@@ -1,55 +1,48 @@
 import Image from "next/image";
 import Link from "next/link";
+import { CardCartButton } from "@/components/card-cart-button";
 import { ProductArt } from "@/components/product-art";
+import { formatPrice } from "@/lib/format-price";
+import type { PublicProduct } from "@/lib/public-catalog";
 
-type ProductCardProps = {
-  name: string;
-  image?: string | null;
-  alt?: string;
-  price?: string;
-  href?: string;
-  unavailable?: boolean;
-  category?: string;
-};
+const IMAGE_SIZES = "(max-width: 760px) 45vw, 24vw";
 
-export function ProductCard({
-  name,
-  image,
-  alt,
-  price,
-  href = "#",
-  unavailable = false,
-  category = "",
-}: ProductCardProps) {
+export function ProductCard({ product }: { product: PublicProduct }) {
+  const { name, slug, price, minimumOrderQuantity } = product;
+  const href = `/product/${slug}`;
+  const image = product.images.find((item) => item.url !== null)?.url ?? null;
+  const canAdd = product.availableQuantity >= minimumOrderQuantity;
+
   return (
     <article className="product-card">
-      <Link aria-label={`View ${name}`} href={href}>
+      <Link className="product-card-link" href={href}>
         <span className="product-image">
           {image ? (
-            <Image
-              src={image}
-              alt={alt ?? name}
-              fill
-              sizes="(max-width: 760px) 45vw, 24vw"
-              unoptimized
-            />
+            <Image alt="" fill sizes={IMAGE_SIZES} src={image} unoptimized />
           ) : (
-            <ProductArt hint={`${category} ${name}`} sizes="(max-width: 760px) 45vw, 24vw" />
+            <ProductArt hint={`${product.category.name} ${name}`} sizes={IMAGE_SIZES} />
           )}
-          {unavailable ? (
+          {product.inStock ? null : (
             <span className="product-tag">Out of stock</span>
-          ) : null}
+          )}
         </span>
-        <span className="product-info">
-          <span className="product-name">{name}</span>
-          <span className="product-price">
-            {price}
-          </span>
-        </span>
+        <span className="product-name">{name}</span>
+        <span className="product-price">{formatPrice(price)}</span>
       </Link>
-      <Link className="product-link" href={href}>
-        View product <span aria-hidden="true">→</span>
-      </Link>
+      {canAdd ? (
+        <CardCartButton
+          imageUrl={image}
+          minimumOrderQuantity={minimumOrderQuantity}
+          name={name}
+          price={price}
+          productId={product.id}
+          slug={slug}
+        />
+      ) : (
+        <Link aria-label={`View ${name}`} className="card-button card-button-outline" href={href}>
+          View product
+        </Link>
+      )}
     </article>
   );
 }

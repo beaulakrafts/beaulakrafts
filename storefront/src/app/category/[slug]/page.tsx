@@ -14,14 +14,6 @@ type CategoryPageProps = {
   params: Promise<{ slug: string }>;
 };
 
-function formatPrice(price: string) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency",
-    currency: "INR",
-    maximumFractionDigits: 2,
-  }).format(Number(price));
-}
-
 export async function generateMetadata({
   params,
 }: CategoryPageProps): Promise<Metadata> {
@@ -52,7 +44,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
       <main className="catalogue-page">
         <header className="catalogue-heading">
           <p className="eyebrow">The collection</p>
-          <h1 className="serif">{data.category.name}</h1>
+          <h1>{data.category.name}</h1>
         </header>
 
         <CategoryNav activeSlug={data.category.slug} categories={categories} />
@@ -60,18 +52,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         {data.products.length > 0 ? (
           <div className="catalogue-grid">
             {data.products.map((product) => (
-              <ProductCard
-                alt={product.name}
-                href={`/product/${product.slug}`}
-                image={product.images.find((image) =>
-                  image.url !== null,
-                )?.url}
-                key={product.id}
-                category={product.category.name}
-                name={product.name}
-                price={formatPrice(product.price)}
-                unavailable={!product.inStock}
-              />
+              <ProductCard key={product.id} product={product} />
             ))}
           </div>
         ) : (
