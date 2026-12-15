@@ -1,6 +1,7 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { AdminAuthorizationError, getAdminAccess } from "@/lib/admin-auth";
+import { NavigationProgress } from "@/components/navigation-progress";
 import { AdminNavigation } from "./admin-navigation";
 
 async function loadAccess() {
@@ -19,6 +20,7 @@ export async function AdminShell({ children }: { children: ReactNode }) {
 
   return (
     <div className="admin-shell">
+      <NavigationProgress />
       <aside className="admin-sidebar">
         <Link aria-label="BeaulaKrafts storefront" className="admin-brand" href="/">
           <span className="admin-brand-name">BeaulaKrafts</span>
