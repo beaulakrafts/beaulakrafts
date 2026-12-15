@@ -43,7 +43,7 @@ export default async function OrderDetailPage({
 
   return (
     <AdminShell>
-      <div className="fragrance-management category-management">
+      <div className="fragrance-management category-management order-detail">
         <header className="product-page-header">
           <div>
             <p className="admin-eyebrow">
