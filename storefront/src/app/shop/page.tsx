@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { Header } from "@/components/header";
 import { Announcement } from "@/components/announcement";
 import { CategoryNav } from "@/components/category-nav";
@@ -9,6 +10,9 @@ import {
   getPublicProducts,
 } from "@/lib/public-catalog";
 
+import { ORDER_PHONE_DISPLAY, whatsAppOrderUrl } from "@/lib/order-contact";
+import { normalizeSearchQuery, searchProducts } from "@/lib/product-search";
+
 export const metadata: Metadata = {
   title: "Shop | BeaulaKrafts",
   description: "Browse BeaulaKrafts handmade candles and gifts.",
@@ -17,11 +21,14 @@ export const metadata: Metadata = {
 // Reads the live catalogue and stock, so render on request rather than at build time.
 export const dynamic = "force-dynamic";
 
-export default async function ShopPage() {
-  const [products, categories] = await Promise.all([
+export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
+  const [allProducts, categories, { q }] = await Promise.all([
     getPublicProducts(),
     getPublicCategories(),
+    searchParams,
   ]);
+  const query = normalizeSearchQuery(q);
+  const products = searchProducts(allProducts, query);
 
   return (
     <>
@@ -29,8 +36,14 @@ export default async function ShopPage() {
       <Header categories={categories} />
       <main className="catalogue-page">
         <header className="catalogue-heading">
-          <p className="eyebrow">The collection</p>
-          <h1>Shop BeaulaKrafts</h1>
+          <p className="eyebrow">{query ? "Search results" : "The collection"}</p>
+          <h1>{query ? `“${query}”` : "Shop BeaulaKrafts"}</h1>
+          {query ? (
+            <p className="search-summary">
+              {products.length === 1 ? "1 product" : `${products.length} products`} found.{" "}
+              <Link href="/shop" prefetch>View all products</Link>
+            </p>
+          ) : null}
         </header>
 
         <CategoryNav categories={categories} />
@@ -43,8 +56,16 @@ export default async function ShopPage() {
           </div>
         ) : (
           <div className="catalogue-empty">
-            <h2>No products available</h2>
-            <p>There are currently no published products to show.</p>
+            <h2>{query ? "Nothing matched your search" : "No products available"}</h2>
+            {query ? (
+              <p>
+                Try a shorter word, or{" "}
+                <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">ask us on WhatsApp</a>
+                {" "}at {ORDER_PHONE_DISPLAY}.
+              </p>
+            ) : (
+              <p>There are currently no published products to show.</p>
+            )}
           </div>
         )}
       </main>

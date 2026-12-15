@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { BagIcon, MenuIcon, SearchIcon } from "./icons";
+import { HeaderSearch } from "./header-search";
+import { BagIcon, MenuIcon } from "./icons";
 import type { PublicCategory } from "@/lib/public-catalog";
 import { useCart } from "@/components/cart-provider";
 import { NavigationProgress } from "@/components/navigation-progress";
@@ -55,9 +56,7 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
           BeaulaKrafts
         </Link>
         <div className="header-actions">
-          <Link aria-label="Browse products" className="header-browse" href="/shop">
-            <SearchIcon className="header-icon" />
-          </Link>
+          <HeaderSearch />
           <Link
             aria-label={`Shopping cart, ${hydrated ? itemCount : 0} items`}
             href="/cart"

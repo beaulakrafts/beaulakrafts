@@ -134,12 +134,74 @@ img {
   gap: 10px;
 }
 
-.header-actions a {
+.header-actions a,
+.header-search-toggle {
   position: relative;
   display: grid;
   width: 40px;
   height: 40px;
   place-items: center;
+}
+
+.header-search-toggle {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+}
+
+.header-search-toggle:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 2px;
+}
+
+.header-search {
+  position: absolute;
+  top: 100%;
+  right: 0;
+  left: 0;
+  display: flex;
+  justify-content: center;
+  padding: 18px;
+  border-top: 1px solid var(--line);
+  background: var(--white);
+  box-shadow: 0 14px 22px rgb(41 39 37 / 8%);
+  gap: 10px;
+}
+
+.header-inner:has(.mobile-menu[open]) .header-search {
+  display: none;
+}
+
+.header-search input {
+  width: min(100%, 520px);
+  min-width: 0;
+  min-height: 50px;
+  padding: 0 14px;
+  border: 1px solid #948b90;
+  border-radius: 2px;
+  background: var(--white);
+  color: var(--charcoal);
+  font: inherit;
+  font-size: 16px;
+}
+
+.header-search input:focus-visible {
+  outline: 2px solid var(--plum);
+  outline-offset: 1px;
+}
+
+.search-summary {
+  margin: 12px 0 0;
+  color: var(--muted);
+}
+
+.search-summary a,
+.catalogue-empty a {
+  color: var(--plum);
+  text-decoration: underline;
+  text-underline-offset: 3px;
 }
 
 .header-icon {
@@ -1649,10 +1711,6 @@ img {
     margin-right: -8px;
   }
 
-  .header-actions .header-browse {
-    display: none;
-  }
-
   .hero-inner {
     width: calc(100% - 36px);
     min-height: 0;
@@ -1997,6 +2055,7 @@ summary:active {
 /* Finger-sized targets on touch screens. */
 @media (pointer: coarse) {
   .header-actions a,
+  .header-search-toggle,
   .mobile-menu summary {
     width: 44px;
     height: 44px;
