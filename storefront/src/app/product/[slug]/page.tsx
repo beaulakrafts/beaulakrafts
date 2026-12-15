@@ -151,8 +151,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 </details>
               ) : null}
               <details>
-                <summary>Shipping</summary>
-                <p>Shipping is calculated after we pack and weigh your order.</p>
+                <summary>Shipping and returns</summary>
+                <p>
+                  We deliver all over India. Shipping is calculated after we pack
+                  and weigh your order. Please record a complete unboxing video: we
+                  need it for any damage or return request.{" "}
+                  <Link href="/policies/shipping">Shipping policy</Link> ·{" "}
+                  <Link href="/policies/returns">Returns policy</Link>
+                </p>
               </details>
             </div>
 

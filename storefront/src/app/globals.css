@@ -186,8 +186,11 @@ img {
   list-style: none;
 }
 
-.search-suggestions li a {
+/* The panel sits inside .header-actions, whose links are icon-sized. */
+.header-actions .search-suggestions li a {
   display: flex;
+  width: 100%;
+  height: auto;
   align-items: center;
   padding: 8px;
   border-bottom: 1px solid var(--line);
@@ -2166,4 +2169,81 @@ summary:active {
   .cart-stepper button {
     min-height: 46px;
   }
+}
+
+/* Policy pages */
+.policy-page {
+  width: min(100% - 36px, 720px);
+  min-height: 60vh;
+  margin: 0 auto;
+  padding: 64px 0 80px;
+}
+
+.policy-page h1 {
+  margin: 0;
+  color: var(--charcoal);
+  font-size: clamp(22px, 2.4vw, 30px);
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  line-height: 1.35;
+  text-transform: uppercase;
+}
+
+.policy-page h2 {
+  margin: 34px 0 8px;
+  color: var(--charcoal);
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.policy-page p,
+.policy-page ul {
+  margin: 0 0 10px;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.8;
+}
+
+.policy-page ul {
+  padding-left: 22px;
+  list-style: disc;
+}
+
+.policy-page .policy-summary {
+  margin-top: 12px;
+}
+
+.policy-page .policy-updated {
+  margin-top: 34px;
+  font-size: 13px;
+}
+
+.policy-page a,
+.product-folds p a,
+.checkout-policies a {
+  color: var(--plum);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.policy-links {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 18px;
+  padding-top: 18px;
+  border-top: 1px solid var(--line);
+  gap: 6px 22px;
+}
+
+.policy-links a {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+}
+
+.checkout-policies {
+  margin: 14px 0 0;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.7;
 }

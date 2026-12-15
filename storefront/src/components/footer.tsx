@@ -2,10 +2,8 @@ import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
 import { WhatsAppIcon } from "./icons";
 import { getStoreSettings } from "@/lib/public-content";
-import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
-
-// Plain text until the policy pages are written, so nothing looks tappable that is not.
-const policies = ["Privacy Policy", "Terms and Conditions", "Shipping and Returns"];
+import { ORDER_EMAIL, ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
+import { POLICIES } from "@/lib/policies";
 
 export async function Footer({
   categories = [],
@@ -39,14 +37,15 @@ export async function Footer({
         </div>
         <div className="footer-column">
           <h2>Customer care</h2>
-          {policies.map((policy) => (
-            <span key={policy}>{policy}</span>
+          {POLICIES.map((policy) => (
+            <Link href={`/policies/${policy.slug}`} key={policy.slug}>
+              {policy.title}
+            </Link>
           ))}
-          <span>Policy details coming soon</span>
         </div>
         <div className="footer-column" id="contact">
           <h2>Say hello</h2>
-          {store.email && <a href={`mailto:${store.email}`}>{store.email}</a>}
+          <a href={`mailto:${store.email || ORDER_EMAIL}`}>{store.email || ORDER_EMAIL}</a>
           {store.phone ? <span>{store.phone}</span> : <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>}
           <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">WhatsApp us</a>
           {store.address && <span>{store.address}</span>}

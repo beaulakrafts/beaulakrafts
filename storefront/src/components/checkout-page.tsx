@@ -527,6 +527,11 @@ export function CheckoutPage({ checkoutEnabled }: { checkoutEnabled: boolean }) 
               <p><strong>Shipping</strong><span>Quoted after your order is packed</span></p>
               <p><strong>Total</strong><span>Available after shipping is calculated</span></p>
             </div>
+            <p className="checkout-policies">
+              By ordering you agree to our <Link href="/policies/terms">terms</Link> and{" "}
+              <Link href="/policies/returns">returns policy</Link>. Please record a complete unboxing video when
+              your parcel arrives: we need it for any damage or return request.
+            </p>
             <button className="button button-dark checkout-submit" disabled={checking || (attempt?.state !== "pending" && cart.errors.length > 0)} type="submit">
               {checking ? "Checking…" : !checkoutEnabled ? "Check details and prices" : attempt?.state === "pending" ? "Retry order" : "Place order"}
             </button>
