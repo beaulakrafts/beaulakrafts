@@ -68,7 +68,7 @@ export function ContentEditor(props: Props) {
   const dirty = JSON.stringify(content) !== saved;
   const editable = props.canUpdate;
 
-  function setText<S extends "promoBanner" | "hero" | "collections" | "bestsellers" | "gifting">(
+  function setText<S extends "promoBanner" | "hero" | "collections" | "bestsellers">(
     section: S,
     key: TextKey<HomepageContent[S]>,
     value: string,
@@ -80,7 +80,7 @@ export function ContentEditor(props: Props) {
   }
 
   function setVisible(
-    section: "promoBanner" | "collections" | "bestsellers" | "story" | "gifting" | "instagram",
+    section: "promoBanner" | "collections" | "bestsellers" | "story" | "instagram",
     visible: boolean,
   ) {
     setContent((current) => ({
@@ -195,7 +195,7 @@ export function ContentEditor(props: Props) {
   );
 
   const visibility = (
-    section: "collections" | "bestsellers" | "story" | "gifting" | "instagram",
+    section: "collections" | "bestsellers" | "story" | "instagram",
     label = "Show this section",
   ) => toggle(label, content[section].visible, (v) => setVisible(section, v));
 
@@ -345,7 +345,6 @@ export function ContentEditor(props: Props) {
             {field("hero-heading", "Heading", content.hero.heading, (v) => setText("hero", "heading", v), { max: 120 })}
             {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
             {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
-            {field("hero-link", "Link text", content.hero.secondaryCtaText, (v) => setText("hero", "secondaryCtaText", v), { max: 40 })}
           </div>
         </Card>
 
@@ -366,16 +365,6 @@ export function ContentEditor(props: Props) {
             {field("bestsellers-heading", "Heading", content.bestsellers.heading, (v) => setText("bestsellers", "heading", v), { max: 120 })}
             {field("bestsellers-intro", "Description", content.bestsellers.intro, (v) => setText("bestsellers", "intro", v), { max: 400, multiline: true, wide: true })}
             {picker("bestsellers", "productIds", "Featured products", props.products)}
-          </div>
-        </Card>
-
-        <Card id="content-gifting" title="Gifting" description="Gifting call-to-action section.">
-          <div className="settings-form">
-            {visibility("gifting")}
-            {field("gifting-eyebrow", "Eyebrow", content.gifting.eyebrow, (v) => setText("gifting", "eyebrow", v), { max: 80 })}
-            {field("gifting-heading", "Heading", content.gifting.heading, (v) => setText("gifting", "heading", v), { max: 120 })}
-            {field("gifting-intro", "Description", content.gifting.intro, (v) => setText("gifting", "intro", v), { max: 400, multiline: true, wide: true })}
-            {field("gifting-cta", "Button text", content.gifting.ctaText, (v) => setText("gifting", "ctaText", v), { max: 40 })}
           </div>
         </Card>
 
@@ -451,7 +440,7 @@ export function ContentEditor(props: Props) {
             <h3>{content.hero.heading}</h3>
             <p>{content.hero.description}</p>
             <p>
-              [{content.hero.ctaText}] · {content.hero.secondaryCtaText} →
+              [{content.hero.ctaText}]
             </p>
           </div>
           {content.sectionOrder.map((id) => {
@@ -481,16 +470,6 @@ export function ContentEditor(props: Props) {
                   <h3>{content.bestsellers.heading}</h3>
                   <p>{content.bestsellers.intro}</p>
                   <p>Products: {ids.length ? ids.map((x) => nameOf(props.products, x)).join(", ") : "automatic (first eight)"}</p>
-                </div>
-              );
-            }
-            if (id === "gifting") {
-              return (
-                <div className="content-preview-block" key={id}>
-                  <small>{content.gifting.eyebrow}</small>
-                  <h3>{content.gifting.heading}</h3>
-                  <p>{content.gifting.intro}</p>
-                  <p>[{content.gifting.ctaText}]</p>
                 </div>
               );
             }

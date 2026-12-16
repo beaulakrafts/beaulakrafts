@@ -121,32 +121,6 @@ export default async function Home() {
         </div>
       </section>
     ),
-    gifting: (
-      <section className="gifting-section" id="gifting" key="gifting">
-        <div className="gifting-inner">
-          <p className="eyebrow">{content.gifting.eyebrow}</p>
-          <h2>{content.gifting.heading}</h2>
-          <p className="gifting-intro">{content.gifting.intro}</p>
-          <ul className="gifting-list">
-            <li>Personalised gifting</li>
-            <li>Return favours</li>
-            <li>Corporate gifting</li>
-            <li>Custom hampers</li>
-          </ul>
-          <Link className="button button-light" href="#contact">
-            {content.gifting.ctaText}
-          </Link>
-        </div>
-        <div className="gifting-art">
-          <Image
-            src="/images/giftset.svg"
-            alt="Illustration of candles arranged as a gift set"
-            fill
-            sizes="(max-width: 760px) 90vw, 40vw"
-          />
-        </div>
-      </section>
-    ),
     instagram: studioProducts.length < 3 ? null : (
       <section className="section instagram-section" id="instagram" key="instagram">
         <div className="section-heading">

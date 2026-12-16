@@ -2,7 +2,6 @@ export const HOMEPAGE_SECTION_IDS = [
   "collections",
   "bestsellers",
   "story",
-  "gifting",
   "instagram",
 ] as const;
 export type HomepageSectionId = (typeof HOMEPAGE_SECTION_IDS)[number];
@@ -11,7 +10,6 @@ export const HOMEPAGE_SECTION_LABELS: Record<HomepageSectionId, string> = {
   collections: "Collections",
   bestsellers: "Bestsellers",
   story: "Our story",
-  gifting: "Gifting",
   instagram: "Studio / Instagram",
 };
 
@@ -29,7 +27,6 @@ export type HomepageContent = {
     heading: string;
     description: string;
     ctaText: string;
-    secondaryCtaText: string;
   };
   collections: {
     visible: boolean;
@@ -46,13 +43,6 @@ export type HomepageContent = {
     productIds: string[];
   };
   story: { visible: boolean };
-  gifting: {
-    visible: boolean;
-    eyebrow: string;
-    heading: string;
-    intro: string;
-    ctaText: string;
-  };
   instagram: { visible: boolean };
   sectionOrder: HomepageSectionId[];
 };
@@ -66,7 +56,6 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
     description:
       "Handmade soy candles and scented creations, made to bring a little calm to your home and a little joy to someone's day.",
     ctaText: "Shop Collection",
-    secondaryCtaText: "Explore Gifting",
   },
   collections: {
     visible: true,
@@ -84,13 +73,6 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
     productIds: [],
   },
   story: { visible: true },
-  gifting: {
-    visible: true,
-    eyebrow: "For the people you celebrate",
-    heading: "A thoughtful gift says it all.",
-    intro: "Making a moment feel personal is our favourite part.",
-    ctaText: "Tell us what you have in mind",
-  },
   instagram: { visible: true },
   sectionOrder: [...HOMEPAGE_SECTION_IDS],
 };
@@ -197,10 +179,12 @@ export function parseHomepageContent(input: unknown): HomepageContent {
   const collections = record(root.collections, "Collections");
   const bestsellers = record(root.bestsellers, "Bestsellers");
   const story = record(root.story, "Our story");
-  const gifting = record(root.gifting, "Gifting");
   const instagram = record(root.instagram, "Studio");
 
-  const order = root.sectionOrder;
+  // Content saved before the Gifting section was removed still lists it.
+  const order = Array.isArray(root.sectionOrder)
+    ? root.sectionOrder.filter((id) => id !== "gifting")
+    : root.sectionOrder;
   if (
     !Array.isArray(order) ||
     order.length !== HOMEPAGE_SECTION_IDS.length ||
@@ -222,7 +206,6 @@ export function parseHomepageContent(input: unknown): HomepageContent {
       heading: text(hero, "heading", "Hero heading", 120, true),
       description: text(hero, "description", "Hero description", 400, true),
       ctaText: text(hero, "ctaText", "Hero button text", 40, true),
-      secondaryCtaText: text(hero, "secondaryCtaText", "Hero link text", 40, true),
     },
     collections: {
       visible: flag(collections, "visible", "Collections"),
@@ -239,13 +222,6 @@ export function parseHomepageContent(input: unknown): HomepageContent {
       productIds: ids(bestsellers, "productIds", "Products"),
     },
     story: { visible: flag(story, "visible", "Our story") },
-    gifting: {
-      visible: flag(gifting, "visible", "Gifting"),
-      eyebrow: text(gifting, "eyebrow", "Gifting eyebrow", 80, true),
-      heading: text(gifting, "heading", "Gifting heading", 120, true),
-      intro: text(gifting, "intro", "Gifting description", 400, true),
-      ctaText: text(gifting, "ctaText", "Gifting button text", 40, true),
-    },
     instagram: { visible: flag(instagram, "visible", "Studio") },
     sectionOrder: order as HomepageSectionId[],
   };

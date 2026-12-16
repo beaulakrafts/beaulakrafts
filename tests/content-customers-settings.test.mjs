@@ -71,9 +71,9 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
     (c) => { c.collections.categoryIds = ["not-a-uuid"]; },
     (c) => { c.collections.categoryIds = [uuid, uuid]; },
     (c) => { c.bestsellers.productIds = Array.from({ length: 9 }, (_, i) => `3f2b8c1e-9d4a-4b6e-8a1c-2d7e5f9a0b${10 + i}`); },
-    (c) => { c.sectionOrder = ["collections", "collections", "story", "gifting", "instagram"]; },
+    (c) => { c.sectionOrder = ["collections", "collections", "story", "instagram"]; },
     (c) => { c.sectionOrder = ["collections"]; },
-    (c) => { c.gifting.visible = "yes"; },
+    (c) => { c.story.visible = "yes"; },
   ];
   for (const mutate of cases) {
     const content = clone();
@@ -85,10 +85,10 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
   const ok = clone();
   ok.promoBanner = { visible: true, text: " Sale ", ctaText: "Shop", ctaHref: "/shop" };
   ok.collections.categoryIds = [uuid];
-  ok.sectionOrder = ["gifting", "collections", "bestsellers", "story", "instagram"];
+  ok.sectionOrder = ["story", "collections", "bestsellers", "instagram"];
   const parsed = parseHomepageContent(ok);
   assert.equal(parsed.promoBanner.text, "Sale");
-  assert.equal(parsed.sectionOrder[0], "gifting");
+  assert.equal(parsed.sectionOrder[0], "story");
 });
 
 test("stored content falls back to defaults when partial or invalid", () => {
@@ -97,6 +97,11 @@ test("stored content falls back to defaults when partial or invalid", () => {
   const merged = mergeStoredContent({ hero: { heading: "Hello" } });
   assert.equal(merged.hero.heading, "Hello");
   assert.equal(merged.hero.ctaText, "Shop Collection");
+  // Content saved while the Gifting section existed keeps its own text and order.
+  const older = mergeStoredContent({ hero: { heading: "Hello", secondaryCtaText: "Explore Gifting" }, gifting: { visible: true },
+    sectionOrder: ["story", "gifting", "collections", "bestsellers", "instagram"] });
+  assert.equal(older.hero.heading, "Hello");
+  assert.deepEqual(older.sectionOrder, ["story", "collections", "bestsellers", "instagram"]);
 });
 
 test("settings validation covers store and storefront sections", () => {

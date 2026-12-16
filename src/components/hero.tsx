@@ -18,9 +18,6 @@ export function Hero({
             <Link className="button button-dark" href="#collections">
               {content.ctaText}
             </Link>
-            <Link className="text-link" href="#gifting">
-              {content.secondaryCtaText} <span aria-hidden="true">→</span>
-            </Link>
           </div>
         </div>
         <div className="hero-art">

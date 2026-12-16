@@ -15,7 +15,6 @@ function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
       label: category.name,
       href: `/category/${category.slug}`,
     })),
-    { label: "Gifting", href: "/#gifting" },
     { label: "Our Story", href: "/#story" },
     { label: "Track Order", href: "/track-order" },
   ];

@@ -404,17 +404,6 @@ img {
   background: var(--plum-hover);
 }
 
-.button-light {
-  border: 1px solid var(--white);
-  background: var(--white);
-  color: var(--plum);
-}
-
-.button-light:hover {
-  border-color: var(--beige);
-  background: var(--beige);
-}
-
 .text-link {
   display: inline-flex;
   min-height: 44px;
@@ -497,8 +486,7 @@ img {
 }
 
 .section-heading h2,
-.story-copy h2,
-.gifting-section h2 {
+.story-copy h2 {
   margin: 0;
   color: var(--plum);
   font-family: var(--font-playfair-display), Georgia, serif;
@@ -1492,67 +1480,6 @@ img {
   margin-top: 26px;
 }
 
-.gifting-section {
-  display: grid;
-  min-height: 450px;
-  grid-template-columns: 1.15fr 0.85fr;
-  align-items: center;
-  padding: 70px max(36px, calc((100% - 1440px) / 2));
-  overflow: hidden;
-  background: var(--plum);
-  color: var(--white);
-}
-
-.gifting-inner {
-  max-width: 550px;
-  padding: 12px 30px 12px 0;
-}
-
-.gifting-section .eyebrow {
-  color: var(--beige);
-}
-
-.gifting-section h2 {
-  max-width: 520px;
-  color: var(--white);
-}
-
-.gifting-intro {
-  margin: 16px 0 20px;
-  color: #e5d9de;
-  font-size: 15px;
-}
-
-.gifting-list {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  margin: 0 0 25px;
-  padding: 0;
-  gap: 11px 20px;
-  list-style: none;
-}
-
-.gifting-list li {
-  color: #f4e9e9;
-  font-size: 14px;
-}
-
-.gifting-list li::before {
-  margin-right: 9px;
-  color: var(--beige);
-  content: "—";
-}
-
-.gifting-art {
-  position: relative;
-  min-height: 360px;
-  background: var(--art);
-}
-
-.gifting-art img {
-  object-fit: contain;
-}
-
 .instagram-section {
   background: var(--white);
 }
@@ -1595,11 +1522,6 @@ img {
   padding: 64px max(36px, calc((100% - 1440px) / 2)) 24px;
   background: var(--plum);
   color: var(--white);
-}
-
-/* Both are plum, so a hairline keeps them apart. */
-main:has(> .gifting-section:last-child) + .site-footer {
-  border-top: 1px solid rgb(255 255 255 / 18%);
 }
 
 .site-footer .wordmark {
@@ -1868,19 +1790,6 @@ main:has(> .gifting-section:last-child) + .site-footer {
     padding: 48px 18px 56px;
   }
 
-  .gifting-section {
-    grid-template-columns: 1fr;
-    padding: 55px 18px 36px;
-  }
-
-  .gifting-inner {
-    padding-right: 0;
-  }
-
-  .gifting-art {
-    min-height: 210px;
-  }
-
   .studio-grid {
     --columns: 2;
     --gap: 10px;
@@ -1919,10 +1828,6 @@ main:has(> .gifting-section:last-child) + .site-footer {
 
   .button {
     padding: 0 17px;
-  }
-
-  .gifting-list {
-    grid-template-columns: 1fr;
   }
 
   .footer-main {
