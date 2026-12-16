@@ -2,51 +2,30 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
-import { fetchCheckoutJson } from "@/lib/checkout-fetch";
 import { formatCheckoutMoney } from "@/lib/checkout-validation";
+import {
+  deriveConfirmationToken, needsReview, requestConfirmation, requestGuestOrder,
+  type GuestConfirmation, type GuestOrder,
+} from "@/lib/guest-order-view";
 import { PAYMENT_SUBMITTED_KEY, payForOrder } from "@/lib/razorpay-checkout";
-
-type Quote = { id: string; amount: string; total: string; expiresAt: string; accepted: boolean };
-type Order = {
-  orderNumber: string; status: string; subtotal: string;
-  items: { name: string; quantity: number; unitPrice: string; lineTotal: string }[];
-  quote: Quote | null;
-};
-type Confirmation = {
-  orderNumber: string; status: string; paymentStatus: string; total: string | null; paid: boolean;
-  items: Order["items"];
-};
 
 const ACCESS_KEY = "beaulakrafts-order-access";
 const READ_KEY = "beaulakrafts-confirmation";
 const POLL_MS = 3_000;
 const POLL_LIMIT = 30;
 
-async function deriveConfirmationToken(token: string) {
-  const bytes = new TextEncoder().encode(`beaulakrafts-confirmation-v1:${token}`);
-  const digest = await crypto.subtle.digest("SHA-256", bytes);
-  return Array.from(new Uint8Array(digest), (byte) => byte.toString(16).padStart(2, "0")).join("");
-}
-
 async function fetchConfirmation(readToken: string, signal: AbortSignal) {
-  const response = await fetchCheckoutJson("/api/public/checkout/payment/confirmation", {
-    method: "POST", cache: "no-store",
-    headers: { "Content-Type": "application/json", Authorization: `Bearer ${readToken}` },
-    body: JSON.stringify({}),
-  }, signal);
-  const result = response.data as Confirmation & { error?: string };
+  const response = await requestConfirmation(readToken, signal);
+  const result = response.data as GuestConfirmation & { error?: string };
   if (!response.ok) throw new Error(result.error || "Order access is unavailable.");
   return result;
 }
 
-const needsReview = (confirmation: Confirmation) =>
-  !confirmation.paid && (confirmation.paymentStatus === "manual_review" || confirmation.status === "manual_payment_review");
-
 export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean }) {
   const [token, setToken] = useState("");
   const [readToken, setReadToken] = useState("");
-  const [confirmation, setConfirmation] = useState<Confirmation | null>(null);
-  const [order, setOrder] = useState<Order | null>(null);
+  const [confirmation, setConfirmation] = useState<GuestConfirmation | null>(null);
+  const [order, setOrder] = useState<GuestOrder | null>(null);
   const [message, setMessage] = useState("Loading your order…");
   const [busy, setBusy] = useState(false);
   const [submitted, setSubmitted] = useState(false);
@@ -83,12 +62,8 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
         return;
       }
       if (value) {
-        const view = await fetchCheckoutJson("/api/public/checkout/order-access", {
-          method: "POST", cache: "no-store",
-          headers: { "Content-Type": "application/json", Authorization: `Bearer ${value}` },
-          body: JSON.stringify({ action: "view" }),
-        }, controller.signal);
-        const result = view.data as Order & { error?: string };
+        const view = await requestGuestOrder(value, controller.signal);
+        const result = view.data as GuestOrder & { error?: string };
         if (view.ok) {
           if (!controller.signal.aborted) { setOrder(result); setMessage(""); }
           return;

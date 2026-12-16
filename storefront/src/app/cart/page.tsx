@@ -3,6 +3,7 @@ import { CartPage } from "@/components/cart-page";
 import { isOnlineCheckoutEnabled } from "@/lib/checkout-flags";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
@@ -16,6 +17,8 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function CartRoutePage() {
+  const closed = await shopClosedPage();
+  if (closed) return closed;
   const [categories, { storefront }] = await Promise.all([getPublicCategories(), getStoreSettings()]);
   return (
     <>

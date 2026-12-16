@@ -239,7 +239,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261216160000_remove_delhivery.js");
+  assert.equal(migrationsApplied.at(-1), "20261216170000_shop_closure_setting.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,
@@ -548,7 +548,8 @@ test("failed payment retries require a current quote and provider reconciliation
     provider.orderPayments = async () => { throw new Error("provider unavailable"); };
     await assert.rejects(initiateRazorpayOrder(pool, order.id, token, provider), /provider unavailable/i);
     provider.orderPayments = fetchPayments;
-    assert.deepEqual(await initiateRazorpayOrder(pool, order.id, token, provider), initial);
+    // The payment countdown moves between calls.
+    assert.deepEqual({ ...await initiateRazorpayOrder(pool, order.id, token, provider), secondsLeft: initial.secondsLeft }, initial);
     assert.equal(creates, 1);
     assert.equal((await admin.query("SELECT count(*)::int AS count FROM payment_attempts WHERE order_id = $1", [order.id])).rows[0].count, 1);
     assert.equal((await admin.query("SELECT total_amount::text FROM orders WHERE id = $1", [order.id])).rows[0].total_amount, "379.00");

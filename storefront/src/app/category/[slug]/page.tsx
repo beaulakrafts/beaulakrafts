@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { CategoryNav } from "@/components/category-nav";
 import { ProductCard } from "@/components/product-card";
@@ -34,6 +35,8 @@ export async function generateMetadata({
 export const dynamic = "force-dynamic";
 
 export default async function CategoryPage({ params }: CategoryPageProps) {
+  const closed = await shopClosedPage();
+  if (closed) return closed;
   const { slug } = await params;
   const [data, categories] = await Promise.all([
     getCategory(slug),

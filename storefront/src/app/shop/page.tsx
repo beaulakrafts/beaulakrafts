@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Header } from "@/components/header";
+import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { CategoryNav } from "@/components/category-nav";
 import { Footer } from "@/components/footer";
@@ -22,6 +23,8 @@ export const metadata: Metadata = {
 export const dynamic = "force-dynamic";
 
 export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
+  const closed = await shopClosedPage();
+  if (closed) return closed;
   const [allProducts, categories, { q }] = await Promise.all([
     getPublicProducts(),
     getPublicCategories(),

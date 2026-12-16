@@ -2887,3 +2887,29 @@ a.settings-button {
 .fragrance-add-panel {
   align-items: start;
 }
+
+.settings-shop-state {
+  padding: 10px 14px;
+  border-radius: 8px;
+  margin: 0;
+  background: #edf5ee;
+  color: #22552c;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.settings-shop-state.is-closed {
+  background: #fbefef;
+  color: #8a2323;
+}
+
+.settings-closure-actions {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.settings-button.settings-button-plain {
+  border: 1px solid #d9cec4;
+  background: var(--admin-white);
+  color: var(--admin-charcoal);
+}

@@ -6,6 +6,7 @@ import ts from "typescript";
 import { createHash, webcrypto } from "node:crypto";
 import * as validation from "../src/lib/checkout-validation.ts";
 import { CheckoutFetchError } from "../src/lib/checkout-fetch.ts";
+import { needsReview } from "../src/lib/guest-order-view.ts";
 
 const id = "a1561f37-f273-4a43-91d2-8ebd67352e3b";
 const item = { productId: id, quantity: 2, name: "Candle", slug: "candle", price: "99.95", imageUrl: null };
@@ -47,6 +48,13 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
     "next/image": { __esModule: true, default: "img" },
     "@/components/product-art": { ProductArt: "product-art" },
     "next/link": { __esModule: true, default: "a" },
+    "@/components/checkout-payment-panel": {
+      CheckoutPaymentPanel: ({ orderNumber, message, paying, onPay, onChange }) => jsx("section", { children: [
+        jsx("strong", { children: orderNumber }), message,
+        jsx("button", { children: "Pay now", disabled: paying, onClick: onPay }),
+        jsx("button", { children: "Change my order", disabled: paying, onClick: onChange }),
+      ] }),
+    },
     "@/components/cart-provider": {
       useCart: () => ({ items: currentItems, hydrated: true, integrity, updateCustomisation() {}, clearCustomisation() {} }),
     },
@@ -113,6 +121,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   const CheckoutPage = () => {};
   const GuestShipping = () => {};
   let onlineCheckout = false;
+  let closedPage = null;
   const mocks = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/link": { default: "link" },
@@ -127,6 +136,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
     "@/components/footer": { Footer: "footer" },
     "@/components/header": { Header: "header" },
     "@/components/guest-shipping": { GuestShipping },
+    "@/components/shop-closed": { shopClosedPage: async () => closedPage },
     "@/lib/public-catalog": { getPublicCategories: async () => [] },
     "@/lib/public-content": { getStoreSettings: async () => ({ storefront: { deliveryFee: "79.00" } }) },
   };
@@ -156,6 +166,11 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   const checkout = enabledPage.props.children.find((child) => child.type === CheckoutPage);
   assert.equal(checkout.props.checkoutEnabled, true);
   assert.equal((await orderView()).props.checkoutEnabled, true);
+
+  // A closed shop hides checkout, but customers can still reach their order.
+  closedPage = jsx("main", { children: "Closed" });
+  assert.equal(await load("../src/app/checkout/page.tsx")(), closedPage);
+  assert.ok(await orderView());
 });
 
 function orderPage({ hash, saved = new Map(), respond, checkoutEnabled = true, payForOrder = async () => "closed" }) {
@@ -173,6 +188,10 @@ function orderPage({ hash, saved = new Map(), respond, checkoutEnabled = true, p
     },
     history: { replaceState() { browser.location.hash = ""; } },
   };
+  const request = async (url, token) => {
+    calls.push({ url, authorization: `Bearer ${token}` });
+    return respond(url);
+  };
   const jsx = (type, props) => ({ type, props: props ?? {} });
   const mocks = {
     react: {
@@ -185,10 +204,12 @@ function orderPage({ hash, saved = new Map(), respond, checkoutEnabled = true, p
     },
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/link": { __esModule: true, default: "a" },
-    "@/lib/checkout-fetch": { fetchCheckoutJson: async (url, options) => {
-      calls.push({ url, authorization: options.headers.Authorization });
-      return respond(url);
-    } },
+    "@/lib/guest-order-view": {
+      needsReview,
+      deriveConfirmationToken: async (token) => createHash("sha256").update(`beaulakrafts-confirmation-v1:${token}`).digest("hex"),
+      requestConfirmation: (token) => request("/api/public/checkout/payment/confirmation", token),
+      requestGuestOrder: (token) => request("/api/public/checkout/order-access", token),
+    },
     "@/lib/checkout-validation": validation,
     "@/lib/razorpay-checkout": { PAYMENT_SUBMITTED_KEY: "submitted",
       payForOrder: (token) => { payments.push(token); return payForOrder(); } },

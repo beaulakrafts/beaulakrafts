@@ -9,6 +9,7 @@ import type { PublicProduct } from "./public-catalog.ts";
 import { hashGuestToken } from "./guest-access.ts";
 import { finaliseShippingQuoteInTransaction } from "./checkout-quote.ts";
 import { currentDeliveryFee } from "./upfront-shipping.ts";
+import { assertShopOpen } from "./shop-closure.ts";
 
 type GuestItem = { productId: string; quantity: number; customisation: CartCustomisation };
 export class GuestOrderKeyConflictError extends OrderValidationError {}
@@ -102,6 +103,7 @@ export async function createGuestOrder(
       }
       return { id: prior.id, orderNumber: prior.order_number, status: prior.status, paymentStatus: prior.payment_status, replayed: true };
     }
+    await assertShopOpen(client);
     const ids = items.map((item) => item.productId);
     await lockCheckoutCatalog(client, ids);
     const deliveryFee = await currentDeliveryFee(client);

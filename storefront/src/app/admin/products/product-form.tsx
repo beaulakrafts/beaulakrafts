@@ -416,8 +416,8 @@ export function ProductForm({
         validationErrors.push(`${file.name}: the file is empty.`);
         return false;
       }
-      if (file.size > 8 * 1024 * 1024) {
-        validationErrors.push(`${file.name}: file size must be 8 MB or less.`);
+      if (file.size > 25 * 1024 * 1024) {
+        validationErrors.push(`${file.name}: file size must be 25 MB or less.`);
         return false;
       }
       return true;
@@ -659,7 +659,7 @@ export function ProductForm({
             type="file"
           />
           <p className="product-field-hint">
-            JPEG, PNG, GIF, WebP or AVIF; 8 MB maximum per file. Up to 10 images.
+            JPEG, PNG, GIF, WebP or AVIF; 25 MB maximum per file. Up to 10 images. Large photos are made smaller for you.
           </p>
           {imageError && (
             <span className="product-field-error" id="product-images-error" role="alert">

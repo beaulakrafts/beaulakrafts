@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Announcement } from "../components/announcement";
 import { Footer } from "../components/footer";
 import { Header } from "../components/header";
+import { shopClosedPage } from "@/components/shop-closed";
 import { Hero } from "../components/hero";
 import { CollectionCard } from "../components/collection-card";
 import { ProductCard } from "../components/product-card";
@@ -19,6 +20,8 @@ import { getHomepageContent } from "@/lib/public-content";
 export const dynamic = "force-dynamic";
 
 export default async function Home() {
+  const closed = await shopClosedPage();
+  if (closed) return closed;
   const [products, categories, content] = await Promise.all([
     getPublicProducts(),
     getPublicCategories(),

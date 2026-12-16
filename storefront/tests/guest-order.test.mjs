@@ -51,6 +51,7 @@ test("guest order snapshots server prices and replays its idempotency key withou
       if (["BEGIN", "COMMIT", "ROLLBACK"].includes(q) || q.startsWith("SELECT pg_advisory_xact_lock")) {
         return { rows: [] };
       }
+      if (q.startsWith("SELECT value FROM store_settings")) return { rows: [] };
       if (q.startsWith("SELECT public.lock_checkout_catalog")) return { rows: [] };
       if (q.startsWith("SELECT o.id, o.order_number, o.status")) {
         return { rows: state.order ? [{ ...state.order, payment_status: "awaiting_shipping",

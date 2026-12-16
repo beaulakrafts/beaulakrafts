@@ -14,9 +14,13 @@ export type StoreSettings = {
     instagramUrl: string;
     facebookUrl: string;
   };
+  closure: {
+    closed: boolean;
+    message: string;
+  };
 };
 
-export const SETTINGS_SECTIONS = ["store", "storefront"] as const;
+export const SETTINGS_SECTIONS = ["store", "storefront", "closure"] as const;
 export type SettingsSection = (typeof SETTINGS_SECTIONS)[number];
 
 export const STORE_CURRENCY = "INR";
@@ -31,6 +35,10 @@ export const DEFAULT_SETTINGS: StoreSettings = {
     contactUrl: "",
     instagramUrl: "",
     facebookUrl: "",
+  },
+  closure: {
+    closed: false,
+    message: "We're busy with orders at the moment and have paused new ones. Please check back soon.",
   },
 };
 
@@ -141,6 +149,19 @@ export function parseSettingsSection(
         email: email(source, "email", "Business email"),
         phone,
         address: text(source, "address", "Business address", 300),
+      },
+    };
+  }
+
+  if (section === "closure") {
+    if (typeof source.closed !== "boolean") {
+      throw new SettingsValidationError("Choose whether the shop is open or closed.");
+    }
+    return {
+      section: "closure",
+      values: {
+        closed: source.closed,
+        message: text(source, "message", "Message", 300, true),
       },
     };
   }

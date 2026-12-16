@@ -16,6 +16,7 @@ import {
 } from "./product-types";
 import { ProductSearchSelect } from "./product-search-select";
 import { ProductStockPanel, addStock } from "./product-stock-panel";
+import { shrinkProductImage } from "./shrink-product-image";
 
 type ActivePanel =
   | { type: "list" }
@@ -125,9 +126,11 @@ export function ProductManagement({
         images: editableValues.images.map(({ id, name }) => ({ id, name })),
       }),
     );
-    editableValues.images.forEach((image) => {
-      if (image.file) body.set(`image:${image.id}`, image.file, image.name);
-    });
+    for (const image of editableValues.images) {
+      if (image.file) {
+        body.set(`image:${image.id}`, await shrinkProductImage(image.file), image.name);
+      }
+    }
 
     const response = await fetch(
       activePanel.productId

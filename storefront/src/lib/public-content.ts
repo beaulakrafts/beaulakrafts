@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { db } from "@/lib/db";
 import {
   DEFAULT_HOMEPAGE_CONTENT,
@@ -33,7 +34,8 @@ export async function getHomepageContent(): Promise<HomepageContent> {
   }
 }
 
-export async function getStoreSettings(): Promise<StoreSettings> {
+// Cached for one page view, because several parts of a page read it.
+export const getStoreSettings = cache(async (): Promise<StoreSettings> => {
   try {
     const result = await db.query<{ setting_key: string; value: unknown }>(
       `SELECT setting_key, value FROM store_settings
@@ -46,4 +48,4 @@ export async function getStoreSettings(): Promise<StoreSettings> {
   } catch {
     return DEFAULT_SETTINGS;
   }
-}
+});

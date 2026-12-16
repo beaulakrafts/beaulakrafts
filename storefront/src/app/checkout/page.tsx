@@ -5,6 +5,7 @@ import { CheckoutPage } from "@/components/checkout-page";
 import { isOnlineCheckoutEnabled } from "@/lib/checkout-flags";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { shopClosedPage } from "@/components/shop-closed";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
@@ -20,6 +21,8 @@ export const dynamic = "force-dynamic";
 // Online checkout appears only when every payment gate is open
 // (see isOnlineCheckoutEnabled); otherwise customers order by WhatsApp.
 export default async function CheckoutRoutePage() {
+  const closed = await shopClosedPage();
+  if (closed) return closed;
   const categories = await getPublicCategories();
   if (isOnlineCheckoutEnabled()) {
     const { storefront } = await getStoreSettings();

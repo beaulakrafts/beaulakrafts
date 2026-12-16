@@ -5,6 +5,7 @@ import { ProductArt } from "@/components/product-art";
 import Link from "next/link";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { useCart } from "@/components/cart-provider";
+import { CheckoutPaymentPanel } from "@/components/checkout-payment-panel";
 import { readCartState, type CartCustomisation } from "@/lib/cart";
 import { CheckoutFetchError, fetchCheckoutJson } from "@/lib/checkout-fetch";
 import { PAYMENT_SUBMITTED_KEY, payForOrder, PaymentStartError, type PaymentContact } from "@/lib/razorpay-checkout";
@@ -387,6 +388,22 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee }: { checkoutEnabled
     }
   }
 
+  async function changeOrder(orderNumber: string) {
+    try {
+      await withCheckoutLock(async () => {
+        const current = readCheckoutAttempt();
+        if (current?.state !== "confirmed" || current.orderNumber !== orderNumber) {
+          throw new Error("Checkout has changed in another tab. Refresh before starting another order.");
+        }
+        clearCheckoutAttempt();
+        setAttempt(null);
+        setMessage("");
+      });
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "The saved confirmation could not be cleared. Please try again.");
+    }
+  }
+
   function changeCustomisation(productId: string, key: keyof CartCustomisation, value: string) {
     try {
       updateCustomisation(productId, key, value);
@@ -409,40 +426,33 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee }: { checkoutEnabled
 
   return (
     <main className="checkout-page">
-      <header className="checkout-heading">
-        <p className="eyebrow">Guest checkout</p>
-        <h1 className="serif">{confirmed ? "Payment" : "Your details"}</h1>
-        {!confirmed && <p>No account is required.</p>}
-        {!checkoutEnabled && <p role="status">Checkout is not yet available. You can check your details and current prices, but cannot place an order or pay.</p>}
-      </header>
+      {!confirmed && (
+        <header className="checkout-heading">
+          <p className="eyebrow">Guest checkout</p>
+          <h1 className="serif">Your details</h1>
+          <p>No account is required.</p>
+          {!checkoutEnabled && <p role="status">Checkout is not yet available. You can check your details and current prices, but cannot place an order or pay.</p>}
+        </header>
+      )}
       {pendingAttempt && <p role="status">A previous order may have been created. Retry with the same details and cart to confirm it, or contact us.</p>}
       {attempt === "loading" || !hydrated ? <p role="status">Loading checkout…</p> : attempt === "unavailable" ? (
         <div role="alert">Saved checkout information is unavailable. Contact us before placing an order.</div>
       ) : attempt?.state === "confirmed" ? (
-        <section className="cart-empty checkout-payment" aria-live="polite">
-          <h2>{paying ? "Opening secure payment…" : "Complete your payment"}</h2>
-          <p>Order reference: <strong>{attempt.orderNumber}</strong></p>
-          {message && <p role="status">{message}</p>}
-          {attempt.accessToken && (
-            <button className="button button-dark" type="button" disabled={paying}
-              onClick={() => void startPayment(attempt.accessToken as string, attempt.items)}>Pay now</button>
-          )}
-          <button className="button checkout-secondary" type="button" disabled={paying} onClick={async () => {
-            try {
-              await withCheckoutLock(async () => {
-                const current = readCheckoutAttempt();
-                if (current?.state !== "confirmed" || current.orderNumber !== attempt.orderNumber) {
-                  throw new Error("Checkout has changed in another tab. Refresh before starting another order.");
-                }
-                clearCheckoutAttempt();
-                setAttempt(null);
-                setMessage("");
-              });
-            } catch (error) {
-              setMessage(error instanceof Error ? error.message : "The saved confirmation could not be cleared. Please try again.");
-            }
-          }}>Change my order</button>
-        </section>
+        <CheckoutPaymentPanel
+          key={attempt.orderNumber}
+          imageFor={(name) => products.find((product) => product.name === name)?.images.find((entry) => entry.url)?.url ?? undefined}
+          message={message}
+          onChange={() => void changeOrder(attempt.orderNumber)}
+          onPay={() => void startPayment(attempt.accessToken as string, attempt.items)}
+          onSettled={() => {
+            clearCheckoutAttempt();
+            // eslint-disable-next-line @next/next/no-location-assign-relative-destination
+            window.location.assign(`/checkout/order#${attempt.accessToken}`);
+          }}
+          orderNumber={attempt.orderNumber}
+          paying={paying}
+          token={attempt.accessToken}
+        />
       ) : integrity ? (
         <div role="alert">
           <p>Your cart contains invalid or unreadable data. Return to the cart to resolve it before checkout.</p>

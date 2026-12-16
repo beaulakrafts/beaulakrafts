@@ -7,6 +7,7 @@ import { notFound } from "next/navigation";
 import { cache } from "react";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { ProductCartControls } from "@/components/product-cart-controls";
 import { formatPrice } from "@/lib/format-price";
@@ -38,6 +39,8 @@ export async function generateMetadata({
 export const dynamic = "force-dynamic";
 
 export default async function ProductPage({ params }: ProductPageProps) {
+  const closed = await shopClosedPage();
+  if (closed) return closed;
   const { slug } = await params;
   const [product, categories] = await Promise.all([
     getProduct(slug),
