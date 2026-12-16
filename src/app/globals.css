@@ -2444,6 +2444,45 @@ summary:active {
   margin: 0 0 24px;
 }
 
+.track-form .button {
+  margin-top: 18px;
+}
+
+.track-form [role="alert"] {
+  margin: 16px 0 0;
+  color: #873a3a;
+}
+
+.track-heading {
+  margin: 0 0 16px;
+  color: var(--plum);
+  font-size: 22px;
+}
+
+.order-steps {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 6px;
+  margin: 0 0 24px;
+  padding: 0;
+  list-style: none;
+  font-size: 13px;
+}
+
+.order-steps li {
+  padding-top: 8px;
+  border-top: 3px solid var(--line);
+}
+
+.order-steps li[data-done] {
+  border-color: var(--plum);
+  color: var(--plum);
+}
+
+.order-steps li[aria-current] {
+  font-weight: 700;
+}
+
 .order-reference {
   overflow-wrap: anywhere;
 }

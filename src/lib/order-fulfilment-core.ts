@@ -878,7 +878,12 @@ async function lockShipment(client: Client, orderId: string, shipmentId: string)
 export async function createShipment(
   client: Client,
   orderId: string,
-  input: Extract<FulfilmentAction, { action: "shipment.create" }>,
+  input: {
+    carrierName: string;
+    trackingNumber: string | null;
+    trackingUrl: string | null;
+    status: "label_created" | "shipped";
+  },
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
@@ -908,9 +913,30 @@ export async function createShipment(
     order.status,
     order.status,
     adminUserId,
-    `Shipment created: ${input.carrierName} ${input.trackingNumber}`,
+    `Shipment created: ${input.carrierName} ${input.trackingNumber ?? input.trackingUrl}`,
   );
   return { shipmentId: created[0].id as string };
+}
+
+// Takes a paid or processing order straight to shipped with its tracking details.
+export async function shipOrder(
+  client: Client,
+  orderId: string,
+  input: Extract<FulfilmentAction, { action: "order.ship" }>,
+  adminUserId: string,
+) {
+  const order = await lockOrder(client, orderId);
+  if (order.status !== "paid" && order.status !== "processing") {
+    conflict("Only a paid order that has not been shipped can be sent. Refresh the page.");
+  }
+  const change = (expectedStatus: string, status: OrderStatus) =>
+    changeOrderStatus(client, {
+      orderId, expectedStatus, status, adminUserId, reason: "Tracking details added.",
+    });
+  if (order.status === "paid") await change("paid", "processing");
+  const shipment = await createShipment(client, orderId, { ...input, status: "shipped" }, adminUserId);
+  await change("processing", "shipped");
+  return shipment;
 }
 
 export async function updateShipment(

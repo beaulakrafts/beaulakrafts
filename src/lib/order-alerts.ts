@@ -13,7 +13,7 @@ type Send = (order: AlertOrder) => Promise<void>;
 const ORDERS_URL = "https://beaulakrafts.com/admin/orders";
 const PER_RUN = 3;
 
-async function post(request: typeof fetch, url: string, headers: Record<string, string>, body: unknown) {
+export async function post(request: typeof fetch, url: string, headers: Record<string, string>, body: unknown) {
   const response = await request(url, {
     method: "POST", headers: { "Content-Type": "application/json", ...headers },
     body: JSON.stringify(body), signal: AbortSignal.timeout(4000),

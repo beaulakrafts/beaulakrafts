@@ -17,6 +17,7 @@ function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
     })),
     { label: "Gifting", href: "/#gifting" },
     { label: "Our Story", href: "/#story" },
+    { label: "Track Order", href: "/track-order" },
   ];
   return (
     <>

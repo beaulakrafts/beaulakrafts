@@ -13,7 +13,7 @@ function clientIp() {
   }
 }
 
-export async function checkoutRateLimitResponse(request: Request, pool: CheckoutPool, kind: "validate" | "order") {
+export async function checkoutRateLimitResponse(request: Request, pool: CheckoutPool, kind: "validate" | "order" | "track") {
   try {
     const result = await checkCheckoutRateLimit(pool, {
       ip: clientIp(),

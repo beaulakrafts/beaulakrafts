@@ -135,6 +135,12 @@ function trackingUrl(value: unknown) {
 
 export type FulfilmentAction =
   | {
+      action: "order.ship";
+      carrierName: string;
+      trackingNumber: string | null;
+      trackingUrl: string | null;
+    }
+  | {
       action: "shipment.create";
       carrierName: string;
       trackingNumber: string;
@@ -181,7 +187,7 @@ export type FulfilmentAction =
     };
 
 export function permissionForAction(action: FulfilmentAction["action"]) {
-  if (action.startsWith("shipment.")) return "shipments.manage";
+  if (action === "order.ship" || action.startsWith("shipment.")) return "shipments.manage";
   if (action === "payment.review") return "payments.review";
   return "refunds.request";
 }
@@ -213,6 +219,18 @@ function parseAmount(value: unknown) {
 export function parseFulfilmentAction(body: unknown): FulfilmentAction {
   const raw = record(body);
   switch (raw.action) {
+    case "order.ship": {
+      const parsed = {
+        action: "order.ship" as const,
+        carrierName: text(raw.carrierName, "courier name", 2, 100)!,
+        trackingNumber: trackingNumber(raw.trackingNumber, false),
+        trackingUrl: trackingUrl(raw.trackingUrl),
+      };
+      if (!parsed.trackingNumber && !parsed.trackingUrl) {
+        throw new OrderValidationError("Enter the tracking link or the tracking number.");
+      }
+      return parsed;
+    }
     case "shipment.create": {
       const status = raw.status ?? "label_created";
       if (status !== "label_created" && status !== "shipped") {

@@ -6,7 +6,7 @@ import ts from "typescript";
 import { createHash, webcrypto } from "node:crypto";
 import * as validation from "../src/lib/checkout-validation.ts";
 import { CheckoutFetchError } from "../src/lib/checkout-fetch.ts";
-import { needsReview } from "../src/lib/guest-order-view.ts";
+import { needsReview, orderStep } from "../src/lib/guest-order-view.ts";
 
 const id = "a1561f37-f273-4a43-91d2-8ebd67352e3b";
 const item = { productId: id, quantity: 2, name: "Candle", slug: "candle", price: "99.95", imageUrl: null };
@@ -205,11 +205,12 @@ function orderPage({ hash, saved = new Map(), respond, checkoutEnabled = true, p
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/link": { __esModule: true, default: "a" },
     "@/lib/guest-order-view": {
-      needsReview,
+      needsReview, orderStep,
       deriveConfirmationToken: async (token) => createHash("sha256").update(`beaulakrafts-confirmation-v1:${token}`).digest("hex"),
       requestConfirmation: (token) => request("/api/public/checkout/payment/confirmation", token),
       requestGuestOrder: (token) => request("/api/public/checkout/order-access", token),
     },
+    "./order-progress": { OrderProgress: "order-progress" },
     "@/lib/checkout-validation": validation,
     "@/lib/razorpay-checkout": { PAYMENT_SUBMITTED_KEY: "submitted",
       payForOrder: (token) => { payments.push(token); return payForOrder(); } },
@@ -230,7 +231,7 @@ function orderPage({ hash, saved = new Map(), respond, checkoutEnabled = true, p
     async poll() { render(); effects[1](); await settle(); } };
 }
 
-const paidOrder = { orderNumber: "BK1", status: "paid", paymentStatus: "captured", total: "247.20", paid: true,
+const paidOrder = { orderNumber: "BK1", status: "paid", paymentStatus: "captured", total: "247.20", paid: true, shipments: [],
   items: [{ name: "Candle", quantity: 2, unitPrice: "100.00", lineTotal: "200.00" }] };
 const unpaidOrder = { orderNumber: "BK1", status: "pending_payment", subtotal: "199.90",
   items: [{ name: "Candle", quantity: 2, unitPrice: "99.95", lineTotal: "199.90" }],

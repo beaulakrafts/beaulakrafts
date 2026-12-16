@@ -4,9 +4,10 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { formatCheckoutMoney } from "@/lib/checkout-validation";
 import {
-  deriveConfirmationToken, needsReview, requestConfirmation, requestGuestOrder,
+  deriveConfirmationToken, needsReview, orderStep, requestConfirmation, requestGuestOrder,
   type GuestConfirmation, type GuestOrder,
 } from "@/lib/guest-order-view";
+import { OrderProgress } from "./order-progress";
 import { PAYMENT_SUBMITTED_KEY, payForOrder } from "@/lib/razorpay-checkout";
 
 const ACCESS_KEY = "beaulakrafts-order-access";
@@ -129,19 +130,22 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
   const review = confirmation !== null && needsReview(confirmation);
   const shown = confirmation ?? order;
   const total = confirmation ? confirmation.total : order?.quote?.total;
-  const heading = paid ? "Thank you for your order" : review ? "We're checking your order"
+  const step = paid ? orderStep(confirmation.status) : -1;
+  const heading = step === 3 ? "Your order has been delivered" : step === 2 ? "Your order is on its way"
+    : paid ? "Thank you for your order" : review ? "We're checking your order"
     : submitted ? "Confirming your payment…" : "Your order";
 
   return (
     <main className="checkout-page order-page">
       <header className="checkout-heading">
         <h1>{heading}</h1>
-        {paid && <p>Your payment is confirmed. We&apos;ll pack your order and send it to you.</p>}
+        {(step === 0 || step === 1) && <p>Your payment is confirmed. We&apos;ll pack your order and send it to you.</p>}
         {review && <p>Your payment reached us, but we need to check your order by hand. We&apos;ll contact you. Please don&apos;t pay again.</p>}
         {submitted && !paid && !review && <p role="status">This usually takes a few seconds. Please keep this page open.</p>}
       </header>
       {!checkoutEnabled && !paid && <p role="status">Online payment is not available at the moment.</p>}
       {message && <p role="status" className="order-message">{message}</p>}
+      {paid && <OrderProgress shipments={confirmation.shipments} status={confirmation.status} />}
       {shown && (
         <section className="checkout-summary">
           <p>Order reference<br /><strong className="order-reference">{shown.orderNumber}</strong></p>
@@ -168,7 +172,7 @@ export function GuestShipping({ checkoutEnabled }: { checkoutEnabled: boolean })
       {readToken && (paid || submitted) && (
         <p className="order-link">
           <a href={`/checkout/order#confirmation-${readToken}`} rel="noreferrer">Link to this order</a>.{" "}
-          Save it to check your order later, and keep it private.
+          Save it to check your order later, and keep it private. You can also use <Link href="/track-order">Track your order</Link> with your order number and email.
         </p>
       )}
       {(paid || review) && <p><Link className="button button-dark" href="/shop">Continue shopping</Link></p>}

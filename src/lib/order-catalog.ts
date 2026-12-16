@@ -1,12 +1,14 @@
 import "server-only";
 
 import { revalidatePath } from "next/cache";
+import { after } from "next/server";
 import {
   AdminAuthorizationError,
   hasPermission,
   requireAdmin,
   requirePermission,
 } from "@/lib/admin-auth";
+import { sendOrderEmails } from "@/lib/customer-emails";
 import { db } from "@/lib/db";
 import {
   addTrackingEvent,
@@ -16,6 +18,7 @@ import {
   getOrderReservation,
   recordRefundOutcome,
   requestRefund,
+  shipOrder,
   updateShipment,
 } from "@/lib/order-fulfilment-core";
 import {
@@ -127,6 +130,7 @@ export type OrderDetail = {
   stock: { reservationStatus: string; deducted: boolean };
   capabilities: {
     canManageShipments: boolean;
+    canShipOrder: boolean;
     canReviewPayments: boolean;
     canRequestRefunds: boolean;
     canReconcileStock: boolean;
@@ -509,7 +513,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       reservationStatus: reservation?.status ?? "none",
       deducted: Number(deductions.rows[0].n) > 0,
     },
-    capabilities: { canManageShipments, canReviewPayments, canRequestRefunds,
+    capabilities: { canManageShipments, canShipOrder: canManageShipments && canUpdateOrders, canReviewPayments, canRequestRefunds,
       canReconcileStock: canReviewPayments && canAdjustInventory && canUpdateOrders },
     history: history.rows.map((h) => ({
       id: h.id,
@@ -546,6 +550,7 @@ export async function updateOrderStatus(id: string, body: unknown) {
     });
     await client.query("COMMIT");
     revalidatePath("/admin/orders");
+    after(() => sendOrderEmails(db));
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -563,12 +568,16 @@ export async function performOrderAction(id: string, body: unknown) {
   await requirePermission("orders.view");
   const input: FulfilmentAction = parseFulfilmentAction(body);
   const { adminUserId } = await requirePermission(permissionForAction(input.action));
+  if (input.action === "order.ship") await requirePermission("orders.update");
 
   const client = await db.connect();
   try {
     await client.query("BEGIN");
     let result: unknown;
     switch (input.action) {
+      case "order.ship":
+        result = await shipOrder(client, id, input, adminUserId);
+        break;
       case "shipment.create":
         result = await createShipment(client, id, input, adminUserId);
         break;
@@ -591,6 +600,7 @@ export async function performOrderAction(id: string, body: unknown) {
     await client.query("COMMIT");
     revalidatePath("/admin/orders");
     revalidatePath(`/admin/orders/${id}`);
+    after(() => sendOrderEmails(db));
     return result;
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);

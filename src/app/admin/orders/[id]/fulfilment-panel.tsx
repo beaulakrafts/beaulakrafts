@@ -70,6 +70,9 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
   const canShip = ["processing", "partially_shipped", "shipped"].includes(
     order.status,
   );
+  const canSend = capabilities.canShipOrder &&
+    ["paid", "processing"].includes(order.status) &&
+    order.shipments.every((shipment) => shipment.status === "cancelled");
   const reviewable = order.reviews.filter((review) => review.status === "pending");
 
   return (
@@ -79,9 +82,45 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
           <h2>Paid: what to do next</h2>
           <ol>
             <li>Pack the order and book the delivery with your courier.</li>
-            <li>Change the order status below to Processing.</li>
-            <li>Add the courier name and tracking number under Shipment tracking, then mark the order Shipped.</li>
+            <li>Add the courier and tracking link under Send tracking to the customer.</li>
+            <li>When the parcel arrives, change the order status below to Delivered.</li>
           </ol>
+        </section>
+      )}
+      {canSend && (
+        <section className="fragrance-list-panel" aria-label="Send tracking to the customer">
+          <h2>Send tracking to the customer</h2>
+          <p>This marks the order Shipped and emails the tracking details to {order.customerEmail}.</p>
+          <form
+            className="category-form"
+            onSubmit={(event) => {
+              const values = formValues(event);
+              const tracking = [values.trackingUrl, values.trackingNumber].filter(Boolean).join("\n");
+              if (!window.confirm(`Mark as shipped and email this to ${order.customerEmail}?\n\n${values.carrierName}\n${tracking}`)) return;
+              void run(
+                { action: "order.ship", ...values },
+                "Order marked Shipped. The customer will get an email with the tracking details.",
+              );
+            }}
+          >
+            <div className="category-form-field">
+              <label htmlFor="send-carrier">Courier name</label>
+              <input id="send-carrier" maxLength={100} minLength={2} name="carrierName" required />
+            </div>
+            <div className="category-form-field">
+              <label htmlFor="send-number">Tracking number (optional if you add a link)</label>
+              <input id="send-number" maxLength={100} name="trackingNumber" />
+            </div>
+            <div className="category-form-field category-form-wide">
+              <label htmlFor="send-url">Tracking link</label>
+              <input id="send-url" name="trackingUrl" placeholder="https://" type="url" />
+            </div>
+            <div className="category-form-actions category-form-wide">
+              <button className="product-button product-button-primary" disabled={busy} type="submit">
+                {busy ? "Sending…" : "Mark as shipped and email customer"}
+              </button>
+            </div>
+          </form>
         </section>
       )}
       {capabilities.canReviewPayments && order.payments.some((payment) =>
@@ -209,7 +248,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
             )}
           </div>
         ))}
-        {capabilities.canManageShipments && canShip && (
+        {capabilities.canManageShipments && canShip && !canSend && (
           <form
             className="category-form"
             onSubmit={(event) => {

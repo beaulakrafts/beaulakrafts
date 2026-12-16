@@ -9,7 +9,13 @@ export type GuestOrder = {
 export type GuestConfirmation = {
   orderNumber: string; status: string; paymentStatus: string; total: string | null; paid: boolean;
   items: GuestOrderItem[];
+  shipments: { carrier: string; number: string | null; url: string | null }[];
 };
+
+// The steps a customer sees, and how far along their order is.
+export const ORDER_STEPS = ["Paid", "Being packed", "Shipped", "Delivered"];
+export const orderStep = (status: string) =>
+  ({ paid: 0, processing: 1, partially_shipped: 1, shipped: 2, delivered: 3 })[status] ?? -1;
 
 export async function deriveConfirmationToken(token: string) {
   const bytes = new TextEncoder().encode(`beaulakrafts-confirmation-v1:${token}`);

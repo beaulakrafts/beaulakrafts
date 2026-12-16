@@ -21,11 +21,11 @@ function networkAddress(ip: string) {
 
 export async function checkCheckoutRateLimit(
   pool: CheckoutPool,
-  input: { ip: string; secret: string; kind: "validate" | "order"; idempotencyKey?: string },
+  input: { ip: string; secret: string; kind: "validate" | "order" | "track"; idempotencyKey?: string },
 ) {
   if (Buffer.byteLength(input.secret, "utf8") < 32) throw new Error("Checkout rate-limit secret is not configured.");
   const hash = (value: string) => createHmac("sha256", input.secret).update(value).digest("hex");
-  const buckets = [{ scope: `${input.kind}:ip`, hash: hash(`ip:${networkAddress(input.ip)}`), limit: input.kind === "order" ? 10 : 40 }];
+  const buckets = [{ scope: `${input.kind}:ip`, hash: hash(`ip:${networkAddress(input.ip)}`), limit: input.kind === "validate" ? 40 : 10 }];
   const key = input.idempotencyKey?.toLowerCase();
   if (input.kind === "order" && key && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)) {
     buckets.push({ scope: "order:key", hash: hash(`key:${key}`), limit: 10 });

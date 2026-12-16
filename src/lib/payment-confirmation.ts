@@ -36,7 +36,13 @@ export async function readPaymentConfirmation(pool: CheckoutPool, token: unknown
                   'unitPrice', i.unit_price_snapshot::text, 'lineTotal', i.line_total_snapshot::text
                 ) ORDER BY i.id)
                 FROM order_items i WHERE i.order_id = o.id
-              ), '[]'::jsonb) AS items
+              ), '[]'::jsonb) AS items,
+              COALESCE((
+                SELECT jsonb_agg(jsonb_build_object(
+                  'carrier', s.carrier_name, 'number', s.tracking_number, 'url', s.tracking_url
+                ) ORDER BY s.created_at, s.id)
+                FROM shipments s WHERE s.order_id = o.id AND s.status <> 'cancelled'
+              ), '[]'::jsonb) AS shipments
        FROM guest_payment_confirmation_access a
        JOIN orders o ON o.id = a.order_id
        JOIN LATERAL (
@@ -48,6 +54,7 @@ export async function readPaymentConfirmation(pool: CheckoutPool, token: unknown
     if (result.rows.length !== 1) throw new OrderValidationError("Order access is unavailable.", 403);
     const row = result.rows[0];
     return { orderNumber: row.order_number, status: row.status, paymentStatus: row.payment_status,
-      total: row.total_amount, paid: row.paid_at != null, items: row.items };
+      total: row.total_amount, paid: row.paid_at != null, items: row.items,
+      shipments: row.shipments };
   });
 }

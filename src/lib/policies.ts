@@ -6,7 +6,7 @@ export type Policy = {
   sections: PolicySection[];
 };
 
-export const POLICIES_UPDATED = "16 December 2026";
+export const POLICIES_UPDATED = "17 December 2026";
 
 // Wording agreed with the shop owner. Keep it in line with what the site does.
 export const POLICIES: Policy[] = [
@@ -105,7 +105,7 @@ export const POLICIES: Policy[] = [
       {
         heading: "Who we share it with",
         text: [
-          "We share only what is needed with the services that help us run the shop: Razorpay for payments, the courier that delivers your order, and our website and database hosting providers, whose servers may be outside India. We may also share information when the law requires it.",
+          "We share only what is needed with the services that help us run the shop: Razorpay for payments, the courier that delivers your order, the email service that sends your order updates, and our website and database hosting providers, whose servers may be outside India. We may also share information when the law requires it.",
         ],
       },
       {

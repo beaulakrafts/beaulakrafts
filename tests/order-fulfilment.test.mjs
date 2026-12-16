@@ -13,6 +13,7 @@ import {
   releaseOrderStock,
   requestRefund,
   reserveOrderStock,
+  shipOrder,
   updateShipment,
 } from "../src/lib/order-fulfilment-core.ts";
 import {
@@ -23,6 +24,8 @@ import {
   refundAttemptStatus,
   toCents,
 } from "../src/lib/order-fulfilment-validation.ts";
+import { sendCustomerEmails } from "../src/lib/customer-emails.ts";
+import { findTrackedOrder } from "../src/lib/track-order.ts";
 import { OrderValidationError } from "../src/lib/order-validation.ts";
 import { handleRazorpayWebhook } from "../src/lib/razorpay-request.ts";
 
@@ -1050,4 +1053,59 @@ test("refunds on a shipped order keep its fulfilment status", async () => {
   assert.deepEqual(state.rows[0], { order_status: "shipped", attempt: "partially_refunded" });
   const history = await count("SELECT 1 FROM order_status_history WHERE order_id = $1 AND admin_user_id = $2", [o.id, adminId]);
   assert.equal(history, 2);
+});
+
+test("sending tracking ships the order once, emails the customer once and can be looked up", async () => {
+  await applyMigration("20261216120000_remove_products_and_order_alerts");
+  await applyMigration("20261217120000_customer_order_emails");
+  for (const patch of [{}, { trackingUrl: "javascript:alert(1)" }]) {
+    assert.throws(() => parseFulfilmentAction({ action: "order.ship", carrierName: "DTDC", ...patch }), OrderValidationError);
+  }
+
+  // Orders left by earlier tests are too old to email.
+  await db.query("UPDATE orders SET updated_at = now() - interval '2 days'");
+  await db.query("UPDATE orders SET paid_at = now() - interval '2 days' WHERE paid_at IS NOT NULL");
+  const p = await product(10);
+  const o = await order({ lines: [{ product: p, qty: 2 }] });
+  await db.query("UPDATE orders SET paid_at = now() WHERE id = $1", [o.id]);
+  const asApp = async (sql, values) => {
+    await db.exec("SET ROLE beaulakrafts_app");
+    try { return { rows: (await db.query(sql, values)).rows }; } finally { await db.exec("RESET ROLE"); }
+  };
+  const sent = [];
+  const emails = (fail = false) => sendCustomerEmails({ query: asApp }, async (kind, value) => {
+    if (fail) throw new Error("down");
+    sent.push([kind, value]);
+  });
+
+  await emails();
+  assert.deepEqual(sent.map(([kind]) => kind), ["customer_paid"]);
+  assert.equal(sent[0][1].email, "buyer@example.test");
+
+  const input = parseFulfilmentAction({ action: "order.ship", carrierName: "DTDC", trackingUrl: "https://track.example.test/9" });
+  await tx((c) => shipOrder(c, o.id, input, adminId));
+  await assert.rejects(tx((c) => shipOrder(c, o.id, input, adminId)), (e) => status(e, 409));
+  const saved = (await db.query("SELECT status, order_number FROM orders WHERE id = $1", [o.id])).rows[0];
+  assert.equal(saved.status, "shipped");
+  assert.equal(await count("SELECT 1 FROM shipments WHERE order_id = $1", [o.id]), 1);
+  assert.deepEqual(await balance(p), [8, 0]);
+
+  const log = console.error;
+  console.error = () => {};
+  try { assert.deepEqual(await emails(true), { sent: 0, failed: 1 }); } finally { console.error = log; }
+  await emails();
+  assert.equal(sent.length, 1, "a failed email waits before its retry");
+  await db.query("UPDATE order_alerts SET last_attempt_at = now() - interval '3 minutes' WHERE sent_at IS NULL");
+  await emails();
+  await emails();
+  assert.deepEqual(sent.map(([kind]) => kind), ["customer_paid", "customer_shipped"]);
+  assert.deepEqual(sent[1][1].shipments, [{ carrier: "DTDC", number: null, url: "https://track.example.test/9" }]);
+
+  // Fixture orders have no BK- prefix, so the saved number replaces the typed one.
+  const search = (email) => findTrackedOrder(
+    { query: (sql, values) => asApp(sql, [saved.order_number, values[1]]) }, { orderNumber: "BK-7K4MXP", email });
+  const found = await search(" Buyer@Example.test ");
+  assert.equal(found.status, "shipped");
+  assert.deepEqual(Object.keys(found).sort(), ["items", "orderNumber", "shipments", "status"]);
+  assert.equal(await search("other@example.test"), null);
 });

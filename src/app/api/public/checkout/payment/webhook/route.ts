@@ -1,6 +1,6 @@
 import { after } from "next/server";
+import { sendOrderEmails } from "@/lib/customer-emails";
 import { db } from "@/lib/db";
-import { sendOrderAlerts } from "@/lib/order-alerts";
 import { REFUND_RECONCILIATION_READY } from "@/lib/razorpay";
 import { handleGatedRazorpayWebhook } from "@/lib/razorpay-request";
 
@@ -13,7 +13,7 @@ export async function POST(request: Request) {
   );
   // Runs after Razorpay has its answer; the half-hourly job retries anything missed.
   if (response.ok) {
-    after(() => sendOrderAlerts(db).catch((error) => console.error("New-order alerts could not run.", error)));
+    after(() => sendOrderEmails(db));
   }
   return response;
 }
