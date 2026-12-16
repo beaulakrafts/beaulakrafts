@@ -1,3 +1,5 @@
+import type { PhotoEdit } from "./photo-edit";
+
 export const PRODUCT_STATUSES = [
   "Draft",
   "Active",
@@ -35,6 +37,9 @@ export type ProductImageFile = {
   name: string;
   previewUrl: string;
   file?: File;
+  // Kept until the product is saved, so an edit can be changed or undone.
+  original?: File;
+  edit?: PhotoEdit;
 };
 
 export type BulkPricingTier = {

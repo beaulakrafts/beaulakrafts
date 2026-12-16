@@ -20,7 +20,9 @@ import {
 } from "./product-types";
 import { ProductMultiSelect } from "./product-multi-select";
 import { ProductSearchSelect } from "./product-search-select";
+import { ProductPhotoEditor } from "./product-photo-editor";
 import { ProductPreview } from "./product-preview";
+import type { PhotoEdit } from "./photo-edit";
 
 type FieldErrors = Record<string, string>;
 
@@ -382,6 +384,8 @@ export function ProductForm({
   const [saving, setSaving] = useState(false);
   const [addStock, setAddStock] = useState("");
   const [imageError, setImageError] = useState("");
+  // Photos waiting in the editor; the first one is open.
+  const [editQueue, setEditQueue] = useState<{ ids: string[]; total: number } | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const submitLock = useRef(false);
 
@@ -447,7 +451,27 @@ export function ProductForm({
       images: [...current.images, ...addedImages],
       mainImageId: current.mainImageId || addedImages[0]?.id || "",
     }));
+    setEditQueue({ ids: addedImages.map((image) => image.id), total: addedImages.length });
     event.currentTarget.value = "";
+  }
+
+  function nextPhoto() {
+    setEditQueue((current) =>
+      current && current.ids.length > 1 ? { ...current, ids: current.ids.slice(1) } : null,
+    );
+  }
+
+  function applyPhotoEdit(imageId: string, file: File, edit: PhotoEdit) {
+    const { previewUrl } = onCreateImage(file);
+    setValues((current) => ({
+      ...current,
+      images: current.images.map((image) =>
+        image.id === imageId
+          ? { ...image, file, previewUrl, edit, original: image.original ?? image.file }
+          : image,
+      ),
+    }));
+    nextPhoto();
   }
 
   function removeImage(imageId: string) {
@@ -557,7 +581,25 @@ export function ProductForm({
     onCancel();
   }
 
+  const editingImage = editQueue
+    ? values.images.find((image) => image.id === editQueue.ids[0])
+    : undefined;
+  const editingFile = editingImage?.original ?? editingImage?.file;
+
   return (
+    <>
+    {editQueue && editingImage && editingFile && (
+      <ProductPhotoEditor
+        file={editingFile}
+        initialEdit={editingImage.edit}
+        key={editingImage.id}
+        onApply={(file, edit) => applyPhotoEdit(editingImage.id, file, edit)}
+        onClose={() => setEditQueue(null)}
+        onSkip={nextPhoto}
+        progress={editQueue.total > 1 ? `Photo ${editQueue.total - editQueue.ids.length + 1} of ${editQueue.total}` : undefined}
+        skipLabel={editingImage.edit ? "Keep as it was" : "Use without edits"}
+      />
+    )}
     <form className="product-form" onSubmit={submitForm}>
       <div className="product-form-toolbar">
         <div>
@@ -646,10 +688,10 @@ export function ProductForm({
         description="Select multiple images, choose the main image and arrange the gallery."
       >
         <div className="product-field product-field-wide">
-          <label htmlFor="product-images">Upload product images</label>
+          <span className="product-field-title" id="product-images-title">Product photos</span>
           <input
             accept="image/avif,image/gif,image/jpeg,image/png,image/webp"
-            aria-describedby={imageError ? "product-images-error" : undefined}
+            aria-describedby={imageError ? "product-images-title product-images-error" : "product-images-title"}
             aria-invalid={Boolean(imageError)}
             className="product-file-input"
             id="product-images"
@@ -658,8 +700,11 @@ export function ProductForm({
             ref={uploadInput}
             type="file"
           />
+          <label className="product-button product-button-primary product-file-button" htmlFor="product-images">
+            <span aria-hidden="true">+</span> Choose photos
+          </label>
           <p className="product-field-hint">
-            JPEG, PNG, GIF, WebP or AVIF; 25 MB maximum per file. Up to 10 images. Large photos are made smaller for you.
+            JPEG, PNG, GIF, WebP or AVIF; 25 MB maximum per file. Up to 10 images. You can crop, turn and brighten each photo before it is uploaded.
           </p>
           {imageError && (
             <span className="product-field-error" id="product-images-error" role="alert">
@@ -706,6 +751,17 @@ export function ProductForm({
                       ↓
                     </button>
                   </div>
+                  <div className="product-image-actions">
+                  {image.file && (
+                    <button
+                      aria-label={`Edit ${image.name}`}
+                      className="product-button product-button-secondary"
+                      onClick={() => setEditQueue({ ids: [image.id], total: 1 })}
+                      type="button"
+                    >
+                      Edit photo
+                    </button>
+                  )}
                   <button
                     aria-label={`Remove ${image.name}`}
                     className="product-remove-image"
@@ -714,6 +770,7 @@ export function ProductForm({
                   >
                     Remove
                   </button>
+                  </div>
                 </li>
               ))}
             </ol>
@@ -971,5 +1028,6 @@ export function ProductForm({
         </button>
       </div>
     </form>
+    </>
   );
 }

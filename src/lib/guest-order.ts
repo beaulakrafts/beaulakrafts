@@ -1,4 +1,4 @@
-import { createHash, randomUUID } from "node:crypto";
+import { createHash } from "node:crypto";
 import { getCheckoutCatalog, lockCheckoutCatalog } from "./checkout-catalog.ts";
 import { checkoutTransaction, type CheckoutPool } from "./checkout-transaction.ts";
 import { checkoutLineTotal, checkoutProductIds, checkoutUnitPricing, customisationLabels, validateCheckoutCart, validateCheckoutDetails } from "./checkout-validation.ts";
@@ -10,6 +10,7 @@ import { hashGuestToken } from "./guest-access.ts";
 import { finaliseShippingQuoteInTransaction } from "./checkout-quote.ts";
 import { currentDeliveryFee } from "./upfront-shipping.ts";
 import { assertShopOpen } from "./shop-closure.ts";
+import { createOrderNumber } from "./order-number.ts";
 
 type GuestItem = { productId: string; quantity: number; customisation: CartCustomisation };
 export class GuestOrderKeyConflictError extends OrderValidationError {}
@@ -139,14 +140,21 @@ export async function createGuestOrder(
     if (BigInt(cart.subtotal.replace(".", "")) > BigInt("999999999999")) {
       throw new OrderValidationError("The order subtotal is too large.", 400);
     }
-    const orderNumber = `BK-${randomUUID().toUpperCase()}`;
-    const orders = await client.query(
-      `INSERT INTO orders (order_number, status, contact_name, contact_email, contact_phone_e164,
-                           items_subtotal, shipping_amount, total_amount)
-       VALUES ($1, 'pending_shipping', $2, $3, $4, $5, NULL, NULL) RETURNING id`,
-      [orderNumber, details.name, details.email, details.mobile, cart.subtotal],
-    );
-    const orderId = orders.rows[0].id as string;
+    // A short number can repeat by chance, so a taken one is replaced.
+    let orderNumber = "";
+    let orderId: string | undefined;
+    for (let attempt = 0; attempt < 5 && !orderId; attempt += 1) {
+      orderNumber = createOrderNumber();
+      const orders = await client.query(
+        `INSERT INTO orders (order_number, status, contact_name, contact_email, contact_phone_e164,
+                             items_subtotal, shipping_amount, total_amount)
+         VALUES ($1, 'pending_shipping', $2, $3, $4, $5, NULL, NULL)
+         ON CONFLICT (order_number) DO NOTHING RETURNING id`,
+        [orderNumber, details.name, details.email, details.mobile, cart.subtotal],
+      );
+      orderId = orders.rows[0]?.id as string | undefined;
+    }
+    if (!orderId) throw new Error("An order number could not be created.");
     await client.query(
       `INSERT INTO guest_order_access (order_id, token_hash, expires_at)
        VALUES ($1, $2, clock_timestamp() + $3 * interval '1 hour')`,
