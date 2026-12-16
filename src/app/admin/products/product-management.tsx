@@ -276,9 +276,6 @@ export function ProductManagement({
           customisation: { ...editingProduct.customisation },
         }
       : createEmptyProductForm();
-    const existingSkus = products
-      .filter((product) => product.id !== activePanel.productId)
-      .map((product) => product.sku);
     const availableCategories = getDistinctOptions([
       ...categories,
       ...(editingProduct ? [editingProduct.category] : []),
@@ -288,7 +285,6 @@ export function ProductManagement({
     return (
       <ProductForm
         categoryOptions={availableCategories}
-        existingSkus={existingSkus}
         fragranceOptions={availableFragrances}
         initialValues={initialValues}
         key={activePanel.productId ?? "new-product"}

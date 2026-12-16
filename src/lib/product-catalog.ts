@@ -8,6 +8,7 @@ import {
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
 import { removeProduct } from "@/lib/product-removal";
+import { freeWebAddress, nextProductCode } from "@/lib/product-identifiers";
 import {
   ProductCatalogError,
   parseProductInput,
@@ -364,6 +365,9 @@ async function persistProduct(
     }
 
     const nextState = stateForStatus(input.status, currentState);
+    const sku = input.sku || (await nextProductCode(client));
+    // Kept once made, so renaming a product never breaks its links.
+    const slug = input.seoSlug || (await freeWebAddress(client, input.name, productId));
     if (productId) {
       await client.query(
         `UPDATE products
@@ -378,7 +382,7 @@ async function persistProduct(
           productId,
           categoryResult.rows[0].id,
           input.name,
-          input.sku,
+          sku,
           input.description || null,
           input.unit,
           input.retailPrice,
@@ -388,7 +392,7 @@ async function persistProduct(
           nextState.publication_status,
           nextState.sales_status,
           input.seoTitle || null,
-          input.seoSlug || null,
+          slug,
           input.seoDescription || null,
           adminUserId,
         ],
@@ -406,7 +410,7 @@ async function persistProduct(
         [
           categoryResult.rows[0].id,
           input.name,
-          input.sku,
+          sku,
           input.description || null,
           input.unit,
           input.retailPrice,
@@ -416,7 +420,7 @@ async function persistProduct(
           nextState.publication_status,
           nextState.sales_status,
           input.seoTitle || null,
-          input.seoSlug || null,
+          slug,
           input.seoDescription || null,
           adminUserId,
         ],

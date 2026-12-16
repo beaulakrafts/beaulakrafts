@@ -804,6 +804,45 @@ img {
   object-fit: contain;
 }
 
+.product-gallery-track {
+  display: flex;
+  overflow-x: auto;
+  scroll-snap-type: x mandatory;
+  scrollbar-width: none;
+}
+
+.product-gallery-photo {
+  position: relative;
+  flex: 0 0 100%;
+  scroll-snap-align: start;
+}
+
+.product-gallery-thumbs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 12px;
+}
+
+.product-gallery-thumbs button {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  background: var(--art);
+  cursor: pointer;
+}
+
+.product-gallery-thumbs button[aria-current] {
+  border: 2px solid var(--plum);
+}
+
+.product-gallery-thumbs img {
+  object-fit: cover;
+}
+
 .product-detail-image-placeholder {
   display: grid;
   width: 100%;

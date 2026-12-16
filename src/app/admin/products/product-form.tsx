@@ -9,26 +9,20 @@ import {
   type ReactNode,
 } from "react";
 import {
-  PRODUCT_EDITABLE_STATUSES,
   PRODUCT_UNITS,
   stockQuantityError,
-  PRODUCT_WEIGHT_UNITS,
   type BulkPricingTier,
-  type CustomisationKey,
   type ProductFormValues,
   type ProductImageFile,
 } from "./product-types";
 import { ProductMultiSelect } from "./product-multi-select";
-import { ProductSearchSelect } from "./product-search-select";
 import { ProductPhotoEditor } from "./product-photo-editor";
-import { ProductPreview } from "./product-preview";
 import type { PhotoEdit } from "./photo-edit";
 
 type FieldErrors = Record<string, string>;
 
 type ProductFormProps = {
   initialValues: ProductFormValues;
-  existingSkus: string[];
   fragranceOptions: string[];
   categoryOptions: string[];
   onCancel: () => void;
@@ -202,7 +196,7 @@ function ProductFormSection({
 }
 
 const numericFields = [
-  { key: "retailPrice", label: "Product Price", required: true, integer: false },
+  { key: "retailPrice", label: "Price", required: true, integer: false },
   {
     key: "minimumOrderQuantity",
     label: "Minimum order quantity",
@@ -212,29 +206,17 @@ const numericFields = [
   },
   {
     key: "productWeight",
-    label: "Product weight",
+    label: "Weight",
     required: false,
     integer: false,
   },
 ] as const;
 
-function validateProduct(
-  values: ProductFormValues,
-  existingSkus: string[],
-): FieldErrors {
+function validateProduct(values: ProductFormValues): FieldErrors {
   const errors: FieldErrors = {};
 
   if (!values.name.trim()) errors.name = "Enter a product name.";
-  if (!values.sku.trim()) {
-    errors.sku = "Enter a SKU.";
-  } else if (
-    existingSkus.some(
-      (sku) => sku.trim().toLowerCase() === values.sku.trim().toLowerCase(),
-    )
-  ) {
-    errors.sku = "This SKU is already in use.";
-  }
-  if (!values.category.trim()) errors.category = "Enter a category.";
+  if (!values.category.trim()) errors.category = "Choose a category.";
   if (!values.unit) errors.unit = "Choose a unit.";
 
   for (const field of numericFields) {
@@ -257,13 +239,8 @@ function validateProduct(
     }
   }
 
-  if (values.productWeight.trim() && !values.productWeightUnit) {
-    errors.productWeightUnit = "Choose a unit for the product weight.";
-  } else if (
-    values.productWeight.trim() &&
-    Number(values.productWeight) <= 0
-  ) {
-    errors.productWeight = "Product weight must be greater than 0.";
+  if (values.productWeight.trim() && Number(values.productWeight) <= 0) {
+    errors.productWeight = "Weight must be greater than 0.";
   }
 
   const tierRanges: { id: string; minimum: number; maximum: number }[] = [];
@@ -327,55 +304,35 @@ function validateProduct(
     }
   }
 
-  if (values.images.length && !values.images.some((image) => image.id === values.mainImageId)) {
-    errors.images = "Choose a main image.";
-  }
-
   return errors;
 }
 
-const customisationOptions: {
-  key: CustomisationKey;
-  label: string;
-  description: string;
-}[] = [
-  {
-    key: "fragrance",
-    label: "Fragrance",
-    description: "Offer a choice of fragrance.",
-  },
-  {
-    key: "colour",
-    label: "Colour",
-    description: "Allow colour selection.",
-  },
-  {
-    key: "personalisedLabels",
-    label: "Personalised labels",
-    description: "Allow a personal label message.",
-  },
-  {
-    key: "packaging",
-    label: "Packaging",
-    description: "Offer packaging options.",
-  },
-  {
-    key: "customQuantities",
-    label: "Custom quantities",
-    description: "Allow a requested quantity.",
-  },
-];
+// The form works in grams and shows the main photo first, as the shop does.
+function prepareValues(values: ProductFormValues): ProductFormValues {
+  const main = values.images.find((image) => image.id === values.mainImageId);
+  const inKg = values.productWeightUnit === "kg" && values.productWeight.trim() !== "";
+  return {
+    ...values,
+    images: main ? [main, ...values.images.filter((image) => image !== main)] : values.images,
+    productWeight: inKg ? String(Math.round(Number(values.productWeight) * 1_000_000) / 1000) : values.productWeight,
+    productWeightUnit: values.productWeight.trim() ? "g" : "",
+  };
+}
 
 export function ProductForm({
   initialValues,
-  existingSkus,
   fragranceOptions,
   categoryOptions,
   onCancel,
   onCreateImage,
   onSave,
 }: ProductFormProps) {
-  const [values, setValues] = useState(initialValues);
+  const [values, setValues] = useState(() => prepareValues(initialValues));
+  const isNew = !initialValues.name;
+  const [moreOpen, setMoreOpen] = useState(
+    () => initialValues.unit !== "Piece" || initialValues.minimumOrderQuantity !== "1" ||
+      initialValues.bulkPricingTiers.length > 0,
+  );
   const [originalBulkPricingTierIds] = useState(() =>
     initialValues.bulkPricingTiers.map((tier) => tier.id),
   );
@@ -434,11 +391,6 @@ export function ProductForm({
 
     const acceptedFiles = validFiles.slice(0, Math.max(0, availableSlots));
     setImageError(validationErrors.join(" "));
-    setErrors((current) => {
-      const next = { ...current };
-      delete next.images;
-      return next;
-    });
 
     if (!acceptedFiles.length) {
       event.currentTarget.value = "";
@@ -449,7 +401,6 @@ export function ProductForm({
     setValues((current) => ({
       ...current,
       images: [...current.images, ...addedImages],
-      mainImageId: current.mainImageId || addedImages[0]?.id || "",
     }));
     setEditQueue({ ids: addedImages.map((image) => image.id), total: addedImages.length });
     event.currentTarget.value = "";
@@ -475,17 +426,11 @@ export function ProductForm({
   }
 
   function removeImage(imageId: string) {
-    setValues((current) => {
-      const images = current.images.filter((image) => image.id !== imageId);
-      return {
-        ...current,
-        images,
-        mainImageId:
-          current.mainImageId === imageId
-            ? images[0]?.id ?? ""
-            : current.mainImageId,
-      };
-    });
+    updateField("images", values.images.filter((image) => image.id !== imageId));
+  }
+
+  function makeMain(image: ProductImageFile) {
+    updateField("images", [image, ...values.images.filter((other) => other.id !== image.id)]);
   }
 
   function moveImage(imageIndex: number, direction: -1 | 1) {
@@ -552,19 +497,22 @@ export function ProductForm({
   async function submitForm(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (submitLock.current) return;
-    const validationErrors = validateProduct(values, existingSkus);
+    const validationErrors = validateProduct(values);
     const stockError = addStock.trim() ? stockQuantityError(addStock) : "";
     if (stockError) validationErrors.addStock = stockError;
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length) {
-      setSubmitError("Review the highlighted fields before saving.");
+      if (Object.keys(validationErrors).some((key) => key.startsWith("tier-") || key === "unit" || key === "minimumOrderQuantity")) {
+        setMoreOpen(true);
+      }
+      setSubmitError("Check the highlighted boxes before saving.");
       return;
     }
     submitLock.current = true;
     setSaving(true);
     setSubmitError("");
     try {
-      await onSave(values, originalBulkPricingTierIds, addStock.trim() ? Number(addStock) : 0);
+      await onSave({ ...values, mainImageId: values.images[0]?.id ?? "" }, originalBulkPricingTierIds, addStock.trim() ? Number(addStock) : 0);
     } catch (error) {
       setSubmitError(
         error instanceof Error
@@ -600,20 +548,17 @@ export function ProductForm({
         skipLabel={editingImage.edit ? "Keep as it was" : "Use without edits"}
       />
     )}
-    <form className="product-form" onSubmit={submitForm}>
+    {/* Our own checks run instead, as the browser cannot point at a box inside closed More options. */}
+    <form className="product-form" noValidate onSubmit={submitForm}>
       <div className="product-form-toolbar">
         <div>
           <p className="admin-eyebrow">Product catalogue</p>
-          <h1>{initialValues.name ? "Edit product" : "Add product"}</h1>
-          <p>Enter only confirmed product details. Optional fields can be left blank.</p>
+          <h1>{isNew ? "Add product" : "Edit product"}</h1>
+          <p>Boxes marked * are needed.</p>
         </div>
         <button className="product-button product-button-secondary" onClick={cancelForm} type="button">
           Cancel
         </button>
-      </div>
-
-      <div className="product-session-note">
-        Product changes are saved to the catalogue database.
       </div>
 
       {submitError && (
@@ -622,7 +567,7 @@ export function ProductForm({
         </p>
       )}
 
-      <ProductFormSection title="Basic information" description="Core product details and organisation.">
+      <ProductFormSection title="Product">
         <TextField
           error={errors.name}
           id="product-name"
@@ -631,62 +576,92 @@ export function ProductForm({
           required
           value={values.name}
         />
-        <TextField
-          error={errors.sku}
-          id="product-sku"
-          label="SKU"
-          onChange={(value) => updateField("sku", value)}
+        <SelectField
+          error={errors.category}
+          id="product-category"
+          label="Category"
+          onChange={(value) => updateField("category", value)}
+          options={[
+            { value: "", label: categoryOptions.length ? "Choose a category" : "Add a category first" },
+            ...categoryOptions.map((category) => ({ value: category, label: category })),
+          ]}
           required
-          value={values.sku}
+          value={values.category}
         />
         <TextareaField
+          hint="Burn time, wax type and what makes it special."
           id="product-description"
           label="Description"
           onChange={(value) => updateField("description", value)}
           value={values.description}
         />
-        <ProductSearchSelect
-          error={errors.category}
-          id="product-category"
-          label="Category"
-          onChange={(value) => updateField("category", value)}
-          options={categoryOptions}
-          placeholder={
-            categoryOptions.length
-              ? "Search categories"
-              : "No active categories"
-          }
+        <TextField
+          error={errors.retailPrice}
+          id="product-retail-price"
+          label="Price (₹)"
+          min={0}
+          onChange={(value) => updateField("retailPrice", value)}
           required
-          hint={
-            categoryOptions.length
-              ? undefined
-              : "Add an active category before creating products."
-          }
-          value={values.category}
+          step={0.01}
+          type="number"
+          value={values.retailPrice}
+        />
+        <TextField
+          error={errors.addStock}
+          hint={isNew
+            ? "With none in stock, it stays hidden from your shop."
+            : `${values.stockQuantity} available now. To reduce stock, use the Stock button in the product list.`}
+          id="product-add-stock"
+          label={isNew ? "How many do you have?" : "Add more stock"}
+          min={1}
+          onChange={(value) => {
+            setAddStock(value);
+            setErrors((current) => {
+              const next = { ...current };
+              delete next.addStock;
+              return next;
+            });
+          }}
+          step={1}
+          type="number"
+          value={addStock}
+        />
+        <TextField
+          error={errors.productWeight}
+          id="product-weight"
+          label="Weight in grams (optional)"
+          min={0}
+          onChange={(value) => {
+            updateField("productWeight", value);
+            updateField("productWeightUnit", value.trim() ? "g" : "");
+          }}
+          step={0.001}
+          type="number"
+          value={values.productWeight}
         />
         <SelectField
-          error={errors.unit}
-          id="product-unit"
-          label="Unit"
+          id="product-status"
+          label="Show in shop"
           onChange={(value) =>
             updateField(
-              "unit",
-              PRODUCT_UNITS.find((unit) => unit === value) ?? "",
+              "status",
+              value === "yes" ? "Active" : initialValues.status === "Discontinued" ? "Discontinued" : "Draft",
             )
           }
-          options={[
-            { value: "", label: "Choose a unit" },
-            ...PRODUCT_UNITS.map((unit) => ({ value: unit, label: unit })),
-          ]}
-          required
-          value={values.unit}
+          options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No, keep it hidden" }]}
+          value={values.status === "Active" ? "yes" : "no"}
+        />
+        <ProductMultiSelect
+          id="product-fragrance-names"
+          label="Fragrance (optional)"
+          onChange={(fragranceNames) => updateField("fragranceNames", fragranceNames)}
+          options={fragranceOptions}
+          placeholder="Choose a fragrance"
+          values={values.fragranceNames}
         />
       </ProductFormSection>
 
-      <ProductFormSection
-        title="Images"
-        description="Select multiple images, choose the main image and arrange the gallery."
-      >
+      <ProductFormSection title="Photos">
         <div className="product-field product-field-wide">
           <span className="product-field-title" id="product-images-title">Product photos</span>
           <input
@@ -704,14 +679,13 @@ export function ProductForm({
             <span aria-hidden="true">+</span> Choose photos
           </label>
           <p className="product-field-hint">
-            JPEG, PNG, GIF, WebP or AVIF; 25 MB maximum per file. Up to 10 images. You can crop, turn and brighten each photo before it is uploaded.
+            Up to 10 photos. The first one is the main photo. You can crop, turn and brighten each photo.
           </p>
           {imageError && (
             <span className="product-field-error" id="product-images-error" role="alert">
               {imageError}
             </span>
           )}
-          {errors.images && <span className="product-field-error">{errors.images}</span>}
           {values.images.length > 0 && (
             <ol className="product-image-list">
               {values.images.map((image, index) => (
@@ -724,15 +698,18 @@ export function ProductForm({
                     width={58}
                   />
                   <span className="product-image-name">{image.name}</span>
-                  <label className="product-main-image-choice">
-                    <input
-                      checked={values.mainImageId === image.id}
-                      name="main-product-image"
-                      onChange={() => updateField("mainImageId", image.id)}
-                      type="radio"
-                    />
-                    {values.mainImageId === image.id ? "Selected main image" : "Set as main"}
-                  </label>
+                  {index === 0 ? (
+                    <strong className="product-main-image">Main photo</strong>
+                  ) : (
+                    <button
+                      aria-label={`Make ${image.name} the main photo`}
+                      className="product-button product-button-secondary"
+                      onClick={() => makeMain(image)}
+                      type="button"
+                    >
+                      Make main
+                    </button>
+                  )}
                   <div className="product-image-order">
                     <button
                       aria-label={`Move ${image.name} up`}
@@ -778,34 +755,49 @@ export function ProductForm({
         </div>
       </ProductFormSection>
 
-      <ProductFormSection title="Pricing" description="Enter the confirmed Product Price and optional bulk tiers.">
-        <TextField
-          error={errors.retailPrice}
-          id="product-retail-price"
-          label="Product Price"
-          min={0}
-          onChange={(value) => updateField("retailPrice", value)}
-          required
-          step={0.01}
-          type="number"
-          value={values.retailPrice}
-        />
+      <details
+        className="product-form-section product-more"
+        onToggle={(event) => setMoreOpen(event.currentTarget.open)}
+        open={moreOpen}
+      >
+        <summary>More options</summary>
+        <div className="product-form-fields">
+          <SelectField
+            error={errors.unit}
+            id="product-unit"
+            label="Sold as"
+            onChange={(value) =>
+              updateField("unit", PRODUCT_UNITS.find((unit) => unit === value) ?? "Piece")
+            }
+            options={PRODUCT_UNITS.map((unit) => ({ value: unit, label: unit }))}
+            value={values.unit}
+          />
+          <TextField
+            error={errors.minimumOrderQuantity}
+            id="product-min-order"
+            label="Smallest number a customer can buy"
+            min={1}
+            onChange={(value) => updateField("minimumOrderQuantity", value)}
+            step={1}
+            type="number"
+            value={values.minimumOrderQuantity}
+          />
         <div className="product-field product-field-wide">
           <div className="product-subsection-heading">
             <div>
-              <h3>Bulk pricing tiers</h3>
-              <p>Optional quantity-based prices.</p>
+              <h3>Bulk prices</h3>
+              <p>A lower price when someone buys many.</p>
             </div>
             <button
               className="product-button product-button-secondary"
               onClick={addTier}
               type="button"
             >
-              Add tier
+              Add bulk price
             </button>
           </div>
           {values.bulkPricingTiers.length === 0 ? (
-            <p className="product-inline-empty">No bulk pricing tiers added.</p>
+            <p className="product-inline-empty">No bulk prices added.</p>
           ) : (
             <div className="product-tier-list">
               {values.bulkPricingTiers.map((tier, index) => (
@@ -859,161 +851,8 @@ export function ProductForm({
             </div>
           )}
         </div>
-      </ProductFormSection>
-
-      <ProductFormSection
-        title="Stock"
-        description="Products with no stock are hidden from your shop."
-      >
-        <TextField
-          id="product-available-quantity"
-          label="Available quantity"
-          hint="What customers can buy now."
-          onChange={() => undefined}
-          readOnly
-          type="number"
-          value={values.stockQuantity}
-        />
-        <TextField
-          error={errors.addStock}
-          id="product-add-stock"
-          label="Add stock"
-          hint="How many more you have ready to sell. Added when you save. To reduce stock, use the Stock button in the product list."
-          min={1}
-          onChange={(value) => {
-            setAddStock(value);
-            setErrors((current) => {
-              const next = { ...current };
-              delete next.addStock;
-              return next;
-            });
-          }}
-          step={1}
-          type="number"
-          value={addStock}
-        />
-        <TextField
-          error={errors.minimumOrderQuantity}
-          id="product-min-order"
-          label="Minimum order quantity"
-          min={1}
-          onChange={(value) => updateField("minimumOrderQuantity", value)}
-          step={1}
-          type="number"
-          value={values.minimumOrderQuantity}
-        />
-      </ProductFormSection>
-
-      <ProductFormSection title="Product weight" description="Optional.">
-        <TextField
-          error={errors.productWeight}
-          id="product-weight"
-          label="Product weight"
-          min={0}
-          onChange={(value) => updateField("productWeight", value)}
-          step={0.001}
-          type="number"
-          value={values.productWeight}
-        />
-        <SelectField
-          error={errors.productWeightUnit}
-          id="product-weight-unit"
-          label="Product weight unit"
-          onChange={(value) => updateField("productWeightUnit", value)}
-          options={[
-            { value: "", label: "Choose a unit" },
-            ...PRODUCT_WEIGHT_UNITS.map((unit) => ({
-              value: unit.value,
-              label: unit.label,
-            })),
-          ]}
-          required={Boolean(values.productWeight.trim())}
-          value={values.productWeightUnit}
-        />
-      </ProductFormSection>
-
-      <ProductFormSection
-        title="Fragrance"
-        description="Choose existing fragrance records available for this product."
-      >
-        <ProductMultiSelect
-          id="product-fragrance-names"
-          label="Fragrance names"
-          onChange={(fragranceNames) => updateField("fragranceNames", fragranceNames)}
-          options={fragranceOptions}
-          placeholder="Search available fragrances"
-          values={values.fragranceNames}
-        />
-      </ProductFormSection>
-
-      <ProductFormSection
-        title="Customisation"
-        description="Enable each option independently when it applies."
-      >
-        <div className="product-customisation-list product-field-wide">
-          {customisationOptions.map((option) => (
-            <label className="product-switch-row" key={option.key}>
-              <span>
-                <strong>{option.label}</strong>
-                <small>{option.description}</small>
-              </span>
-              <input
-                aria-label={option.label}
-                checked={values.customisation[option.key]}
-                onChange={(event) =>
-                  updateField("customisation", {
-                    ...values.customisation,
-                    [option.key]: event.target.checked,
-                  })
-                }
-                role="switch"
-                type="checkbox"
-              />
-            </label>
-          ))}
         </div>
-      </ProductFormSection>
-
-      <ProductFormSection title="Product status" description="Choose the current catalogue status.">
-        <SelectField
-          id="product-status"
-          label="Status"
-          onChange={(value) =>
-            updateField(
-              "status",
-              PRODUCT_EDITABLE_STATUSES.find((status) => status === value) ?? "Draft",
-            )
-          }
-          options={PRODUCT_EDITABLE_STATUSES.map((status) => ({
-            label: status,
-            value: status,
-          }))}
-          value={values.status}
-        />
-      </ProductFormSection>
-
-      <ProductFormSection title="SEO" description="Optional metadata for product pages.">
-        <TextField
-          id="product-seo-title"
-          label="Page title"
-          onChange={(value) => updateField("seoTitle", value)}
-          value={values.seoTitle}
-        />
-        <TextField
-          id="product-seo-slug"
-          label="URL slug"
-          onChange={(value) => updateField("seoSlug", value)}
-          value={values.seoSlug}
-        />
-        <TextareaField
-          id="product-seo-description"
-          label="Meta description"
-          onChange={(value) => updateField("seoDescription", value)}
-          value={values.seoDescription}
-        />
-      </ProductFormSection>
-
-      <ProductPreview values={values} />
+      </details>
 
       <div className="product-form-actions">
         <button className="product-button product-button-secondary" onClick={cancelForm} type="button">

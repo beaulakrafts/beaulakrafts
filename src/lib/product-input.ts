@@ -132,7 +132,7 @@ export function parseProductInput(formData: FormData): ProductInput {
   }
 
   const name = readString(data, "name", 200, true);
-  const sku = readString(data, "sku", 100, true);
+  const sku = readString(data, "sku", 100);
   const description = readString(data, "description", 10000);
   const category = readString(data, "category", 200, true);
   const unit = readString(data, "unit", 20, true);

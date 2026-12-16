@@ -176,17 +176,14 @@ export function ProductMultiSelect({
       )}
       {open && normalizedQuery && !suggestions.length && !matchingSelectedValue && (
         <span className="product-field-hint" role="status">
-          No matching fragrances. Choose a fragrance from the database list.
+          Not in your list. Add it on the{" "}
+          <a className="product-inline-link" href="/admin/fragrances">Fragrances page</a> first.
         </span>
       )}
       {!values.length && !uniqueOptions.length && !normalizedQuery && (
         <span className="product-field-hint">
-          No active fragrance records exist in the catalogue. Add or activate
-          fragrances in{" "}
-          <a className="product-inline-link" href="/admin/fragrances">
-            Fragrance Management
-          </a>{" "}
-          before assigning them to products.
+          You have no fragrances yet. Add them on the{" "}
+          <a className="product-inline-link" href="/admin/fragrances">Fragrances page</a> first.
         </span>
       )}
     </div>

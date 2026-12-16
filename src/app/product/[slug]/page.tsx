@@ -1,5 +1,4 @@
 import type { Metadata } from "next";
-import Image from "next/image";
 import { ProductArt } from "@/components/product-art";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import Link from "next/link";
@@ -9,6 +8,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
+import { ProductGallery } from "@/components/product-gallery";
 import { ProductCartControls } from "@/components/product-cart-controls";
 import { formatPrice } from "@/lib/format-price";
 import {
@@ -50,7 +50,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
   ]);
   if (!product) notFound();
 
-  const mainImage = product.images.find((image) => image.url !== null);
+  const photos = product.images.flatMap(({ id, url }) => (url ? [{ id, url }] : []));
   const customisationLabels = [
     product.customisations.fragrance ? "Fragrance choice" : null,
     product.customisations.colour ? "Colour choice" : null,
@@ -79,19 +79,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
         </nav>
 
         <div className="product-detail-layout">
-          <div className="product-detail-gallery">
-            {mainImage?.url ? (
-              <Image
-                alt={mainImage.name}
-                fill
-                sizes="(max-width: 760px) 100vw, 52vw"
-                src={mainImage.url}
-                unoptimized
-              />
-            ) : (
+          {photos.length > 0 ? (
+            <ProductGallery name={product.name} photos={photos} />
+          ) : (
+            <div className="product-detail-gallery">
               <ProductArt hint={`${product.category.name} ${product.name}`} sizes="(max-width: 760px) 100vw, 52vw" />
-            )}
-          </div>
+            </div>
+          )}
 
           <section className="product-detail-copy">
             <h1>{product.name}</h1>
@@ -105,7 +99,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <ProductCartControls
               availableQuantity={product.availableQuantity}
               minimumOrderQuantity={product.minimumOrderQuantity}
-              imageUrl={mainImage?.url ?? null}
+              imageUrl={photos[0]?.url ?? null}
               name={product.name}
               price={product.price}
               productId={product.id}

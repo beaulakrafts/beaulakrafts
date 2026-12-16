@@ -27,11 +27,6 @@ export const PRODUCT_UNITS = [
 
 export type ProductUnit = (typeof PRODUCT_UNITS)[number];
 
-export const PRODUCT_WEIGHT_UNITS = [
-  { value: "g", label: "Grams (g)" },
-  { value: "kg", label: "Kilograms (kg)" },
-] as const;
-
 export type ProductImageFile = {
   id: string;
   name: string;
@@ -99,13 +94,13 @@ export function createEmptyProductForm(): ProductFormValues {
     sku: "",
     description: "",
     category: "",
-    unit: "",
+    unit: "Piece",
     images: [],
     mainImageId: "",
     retailPrice: "",
     bulkPricingTiers: [],
     stockQuantity: "0",
-    minimumOrderQuantity: "",
+    minimumOrderQuantity: "1",
     productWeight: "",
     productWeightUnit: "",
     fragranceNames: [],
@@ -116,7 +111,7 @@ export function createEmptyProductForm(): ProductFormValues {
       packaging: false,
       customQuantities: false,
     },
-    status: "Draft",
+    status: "Active",
     seoTitle: "",
     seoSlug: "",
     seoDescription: "",

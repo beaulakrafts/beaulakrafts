@@ -38,17 +38,6 @@ export function ProductDetails({
   const mainImage = product.images.find(
     (image) => image.id === product.mainImageId,
   );
-  const customisationItems: {
-    key: keyof ProductRecord["customisation"];
-    label: string;
-  }[] = [
-    { key: "fragrance", label: "Fragrance" },
-    { key: "colour", label: "Colour" },
-    { key: "personalisedLabels", label: "Personalised labels" },
-    { key: "packaging", label: "Packaging" },
-    { key: "customQuantities", label: "Custom quantities" },
-  ];
-
   return (
     <div className="product-details-page">
       <div className="product-form-toolbar">
@@ -113,25 +102,6 @@ export function ProductDetails({
             <DetailValue
               label="Fragrance names"
               value={product.fragranceNames.join(", ")}
-            />
-          </DetailSection>
-
-          <DetailSection title="Customisation">
-            {customisationItems.map(({ key, label }) => (
-              <DetailValue
-                key={key}
-                label={label}
-                value={product.customisation[key] ? "Enabled" : "Disabled"}
-              />
-            ))}
-          </DetailSection>
-
-          <DetailSection title="Search engine details">
-            <DetailValue label="Page title" value={product.seoTitle} />
-            <DetailValue label="URL slug" value={product.seoSlug} />
-            <DetailValue
-              label="Meta description"
-              value={product.seoDescription}
             />
           </DetailSection>
         </div>
