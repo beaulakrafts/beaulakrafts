@@ -1527,10 +1527,6 @@ img {
   text-align: center;
 }
 
-.story-section-plain .story-copy {
-  align-items: center;
-}
-
 .story-image-wrap {
   position: relative;
   min-height: 400px;
@@ -1565,6 +1561,17 @@ img {
 
 .story-copy .text-link {
   margin-top: 26px;
+}
+
+/* Without a photo beside it, the text uses the width of the page. */
+.story-section-plain .story-copy {
+  max-width: 1000px;
+  align-items: center;
+}
+
+.story-section-plain .story-copy h2,
+.story-section-plain .story-copy > p:not(.eyebrow) {
+  max-width: 760px;
 }
 
 .instagram-section {
