@@ -73,9 +73,8 @@ img {
 
 .announcement p {
   margin: 0;
-  font-size: 11px;
-  letter-spacing: 0.13em;
-  text-transform: uppercase;
+  font-size: 13px;
+  letter-spacing: 0.02em;
 }
 
 .site-header {
@@ -350,10 +349,9 @@ img {
 .eyebrow {
   margin: 0 0 14px;
   color: var(--gold);
-  font-size: 12px;
+  font-size: 14px;
   font-weight: 500;
-  letter-spacing: 0.17em;
-  text-transform: uppercase;
+  letter-spacing: 0.02em;
 }
 
 .hero h1 {
@@ -440,8 +438,7 @@ img {
 .hero-note {
   margin: 28px 0 0;
   color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.035em;
+  font-size: 13px;
 }
 
 .hero-art {
@@ -509,12 +506,12 @@ img {
 .story-copy h2,
 .gifting-section h2 {
   margin: 0;
-  color: var(--charcoal);
-  font-size: clamp(21px, 2vw, 27px);
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  line-height: 1.45;
-  text-transform: uppercase;
+  color: var(--plum);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-weight: 400;
+  line-height: 1.2;
+  text-wrap: balance;
 }
 
 .section-intro {
@@ -523,6 +520,7 @@ img {
   color: var(--muted);
   font-size: 15px;
   line-height: 1.8;
+  text-wrap: balance;
 }
 
 .collection-grid {
@@ -560,15 +558,8 @@ img {
 }
 
 .collection-title {
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 500;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-}
-
-.collection-description {
-  color: var(--muted);
-  font-size: 13px;
 }
 
 .bestsellers-section {
@@ -630,9 +621,7 @@ img {
   padding: 5px 9px;
   background: var(--white);
   color: var(--plum);
-  font-size: 11px;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 
 .product-name {
@@ -795,7 +784,7 @@ img {
   align-items: center;
   margin-bottom: 24px;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
   gap: 8px;
 }
 
@@ -837,13 +826,13 @@ img {
 
 .product-detail-copy h1 {
   margin: 0;
-  color: var(--charcoal);
-  font-family: inherit;
-  font-size: clamp(21px, 2vw, 26px);
-  font-weight: 500;
-  letter-spacing: 0.06em;
-  line-height: 1.35;
-  text-transform: uppercase;
+  color: var(--plum);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-weight: 400;
+  line-height: 1.2;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
 }
 
 .product-detail-price {
@@ -854,11 +843,17 @@ img {
 
 .product-detail-status {
   display: inline-flex;
-  margin: 4px 0 22px;
+  margin: 4px 0 0;
   padding: 5px 9px;
   border: 1px solid var(--line);
   color: var(--muted);
-  font-size: 11px;
+  font-size: 13px;
+}
+
+.product-detail-delivery {
+  margin: 12px 0 0;
+  color: var(--charcoal);
+  font-size: 14px;
 }
 
 .product-detail-description {
@@ -915,11 +910,9 @@ img {
   justify-content: space-between;
   color: var(--charcoal);
   cursor: pointer;
-  font-size: 13px;
+  font-size: 15px;
   font-weight: 500;
-  letter-spacing: 0.1em;
   list-style: none;
-  text-transform: uppercase;
 }
 
 .product-folds summary::-webkit-details-marker {
@@ -959,6 +952,12 @@ img {
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
+}
+
+.product-cart-quantity > label {
+  font-size: 13px;
+  letter-spacing: 0;
+  text-transform: none;
 }
 
 .product-cart-stepper,
@@ -1009,6 +1008,10 @@ img {
 .cart-item-limit {
   color: var(--muted);
   font-size: 11px;
+}
+
+.product-cart-limit {
+  font-size: 13px;
 }
 
 .product-cart-button {
@@ -1427,15 +1430,6 @@ img {
   object-fit: contain;
 }
 
-.image-caption {
-  position: absolute;
-  right: 20px;
-  bottom: 18px;
-  color: var(--muted);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-}
-
 .story-copy {
   display: flex;
   max-width: 620px;
@@ -1470,7 +1464,7 @@ img {
   min-height: 450px;
   grid-template-columns: 1.15fr 0.85fr;
   align-items: center;
-  padding: 70px max(36px, calc((100% - 1240px) / 2));
+  padding: 70px max(36px, calc((100% - 1440px) / 2));
   overflow: hidden;
   background: var(--plum);
   color: var(--white);
@@ -1560,16 +1554,19 @@ img {
   padding: 10px;
   background: rgb(255 255 255 / 92%);
   color: var(--plum);
-  font-size: 11px;
-  letter-spacing: 0.08em;
+  font-size: 13px;
   text-align: center;
-  text-transform: uppercase;
 }
 
 .site-footer {
-  padding: 64px max(36px, calc((100% - 1320px) / 2)) 24px;
+  padding: 64px max(36px, calc((100% - 1440px) / 2)) 24px;
   background: var(--plum);
   color: var(--white);
+}
+
+/* Both are plum, so a hairline keeps them apart. */
+main:has(> .gifting-section:last-child) + .site-footer {
+  border-top: 1px solid rgb(255 255 255 / 18%);
 }
 
 .site-footer .wordmark {
@@ -1757,10 +1754,6 @@ img {
     height: 100%;
   }
 
-  .announcement p {
-    font-size: 11px;
-  }
-
   .header-inner {
     width: calc(100% - 36px);
     min-height: 68px;
@@ -1804,7 +1797,7 @@ img {
   .hero-stamp {
     width: 68px;
     height: 68px;
-    font-size: 11px;
+    font-size: 12px;
   }
 
   .section {
@@ -1821,12 +1814,11 @@ img {
   }
 
   .collection-title {
-    font-size: 13px;
-    letter-spacing: 0.06em;
+    font-size: 14px;
   }
 
   .card-button {
-    font-size: 11px;
+    font-size: 12px;
     letter-spacing: 0.06em;
   }
 
@@ -1840,12 +1832,12 @@ img {
   }
 
   .story-copy {
-    padding: 48px 24px 56px;
+    padding: 48px 18px 56px;
   }
 
   .gifting-section {
     grid-template-columns: 1fr;
-    padding: 55px 24px 36px;
+    padding: 55px 18px 36px;
   }
 
   .gifting-inner {
@@ -1866,7 +1858,7 @@ img {
   }
 
   .site-footer {
-    padding: 48px 22px 18px;
+    padding: 48px 18px 18px;
   }
 
   .footer-main {
@@ -1959,9 +1951,7 @@ img {
   padding: 0;
   background: transparent;
   color: var(--muted);
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
+  font-size: 12px;
 }
 
 /* Cart summary: actions and notes use the sans body font at a readable size. */
@@ -2058,13 +2048,6 @@ img {
   color: var(--plum);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-@media (max-width: 480px) {
-  .announcement p {
-    font-size: 10px;
-    letter-spacing: 0.06em;
-  }
 }
 
 .desktop-nav a {
@@ -2485,4 +2468,11 @@ summary:active {
 /* The floating button would cover form fields while customers check out. */
 body:has(.checkout-page) .whatsapp-float {
   display: none;
+}
+
+/* On phones it would cover the quantity buttons; the page has its own WhatsApp link. */
+@media (max-width: 760px) {
+  body:has(.product-detail-page) .whatsapp-float {
+    display: none;
+  }
 }

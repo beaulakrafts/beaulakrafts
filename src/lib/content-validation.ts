@@ -78,7 +78,7 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
   },
   bestsellers: {
     visible: true,
-    eyebrow: "Bestsellers",
+    eyebrow: "Our candles and gifts",
     heading: "A few things we make",
     intro: "Discover handcrafted candles and thoughtful gifts.",
     productIds: [],

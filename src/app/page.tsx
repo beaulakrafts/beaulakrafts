@@ -1,6 +1,5 @@
 import type { ReactNode } from "react";
 import Image from "next/image";
-import { ProductArt } from "@/components/product-art";
 import Link from "next/link";
 import { Announcement } from "../components/announcement";
 import { Footer } from "../components/footer";
@@ -37,7 +36,13 @@ export default async function Home() {
   const featuredProducts = content.bestsellers.productIds.length
     ? pick(products, content.bestsellers.productIds)
     : products.slice(0, 8);
-  const studioProducts = products.slice(0, 3);
+  // The studio section waits for real photos instead of repeating illustrations.
+  const studioProducts = products
+    .flatMap((product) => {
+      const image = product.images.find((item) => item.url !== null)?.url;
+      return image ? [{ product, image }] : [];
+    })
+    .slice(0, 3);
 
   const sections: Record<HomepageSectionId, ReactNode> = {
     collections: (
@@ -58,7 +63,6 @@ export default async function Home() {
             return (
               <CollectionCard
                 alt={category.name}
-                description="Explore this collection"
                 href={`/category/${category.slug}`}
                 image={image}
                 key={category.id}
@@ -98,19 +102,18 @@ export default async function Home() {
             fill
             sizes="(max-width: 760px) 100vw, 50vw"
           />
-          <span className="image-caption">A little care in every detail</span>
         </div>
         <div className="story-copy">
           <p className="eyebrow">A little about us</p>
-          <h2>Made with care. Created to be remembered.</h2>
+          <h2>Created to be remembered.</h2>
           <p>
             BeaulaKrafts is a handmade candle and gifting brand, creating
             warm, thoughtful pieces for the everyday and the occasions you
             hold close.
           </p>
           <p>
-            Each creation begins with care and a love for making the ordinary
-            feel a little more personal.
+            Each creation begins with a love for making the ordinary feel a
+            little more personal.
           </p>
           <Link className="text-link" href="/shop">
             Shop the collection <span aria-hidden="true">→</span>
@@ -144,38 +147,25 @@ export default async function Home() {
         </div>
       </section>
     ),
-    instagram: (
+    instagram: studioProducts.length < 3 ? null : (
       <section className="section instagram-section" id="instagram" key="instagram">
         <div className="section-heading">
           <p className="eyebrow">From the BeaulaKrafts studio</p>
-          <h2>A little more, soon.</h2>
-          <p className="section-intro">
-            This space is reserved for real studio moments. Photography and
-            Instagram updates are coming soon.
-          </p>
+          <h2>A closer look</h2>
         </div>
-        <div className="studio-grid" aria-label="Illustrated product previews">
-          {studioProducts.map((product) => {
-            const image = product.images.find(
-              (productImage) => productImage.url !== null,
-            )?.url;
-            return (
-              <Link className="studio-tile" href={`/product/${product.slug}`} key={product.id}>
-                {image ? (
-                  <Image
-                    src={image}
-                    alt={product.name}
-                    fill
-                    sizes="(max-width: 600px) 80vw, 30vw"
-                    unoptimized
-                  />
-                ) : (
-                  <ProductArt caption={false} hint={`${product.category.name} ${product.name}`} sizes="(max-width: 600px) 80vw, 30vw" />
-                )}
-                <span>{product.name}</span>
-              </Link>
-            );
-          })}
+        <div className="studio-grid" aria-label="Product photos">
+          {studioProducts.map(({ product, image }) => (
+            <Link className="studio-tile" href={`/product/${product.slug}`} key={product.id}>
+              <Image
+                src={image}
+                alt=""
+                fill
+                sizes="(max-width: 600px) 80vw, 30vw"
+                unoptimized
+              />
+              <span>{product.name}</span>
+            </Link>
+          ))}
         </div>
       </section>
     ),

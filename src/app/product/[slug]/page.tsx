@@ -15,6 +15,7 @@ import {
   getPublicCategories,
   getPublicProductBySlug,
 } from "@/lib/public-catalog";
+import { getStoreSettings } from "@/lib/public-content";
 
 // The page and its metadata use the same product, so read it once per request.
 const getProduct = cache(getPublicProductBySlug);
@@ -42,9 +43,10 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const closed = await shopClosedPage();
   if (closed) return closed;
   const { slug } = await params;
-  const [product, categories] = await Promise.all([
+  const [product, categories, { storefront }] = await Promise.all([
     getProduct(slug),
     getPublicCategories(),
+    getStoreSettings(),
   ]);
   if (!product) notFound();
 
@@ -92,14 +94,13 @@ export default async function ProductPage({ params }: ProductPageProps) {
           </div>
 
           <section className="product-detail-copy">
-            <p className="eyebrow">{product.category.name}</p>
             <h1>{product.name}</h1>
             <p className="product-detail-price">
               {formatPrice(product.price)}
             </p>
-            <p className="product-detail-status">
-              {product.inStock ? "Available" : "Out of stock"}
-            </p>
+            {product.inStock ? null : (
+              <p className="product-detail-status">Out of stock</p>
+            )}
 
             <ProductCartControls
               availableQuantity={product.availableQuantity}
@@ -110,6 +111,11 @@ export default async function ProductPage({ params }: ProductPageProps) {
               productId={product.id}
               slug={product.slug}
             />
+            <p className="product-detail-delivery">
+              {Number(storefront.deliveryFee) > 0
+                ? `Flat ${formatPrice(storefront.deliveryFee)} delivery per order, anywhere in India.`
+                : "Free delivery, anywhere in India."}
+            </p>
 
             <div className="product-folds">
               {product.description ? (

@@ -4,7 +4,6 @@ import { ProductArt } from "@/components/product-art";
 
 type CollectionCardProps = {
   title: string;
-  description: string;
   image?: string | null;
   alt?: string;
   href: string;
@@ -12,7 +11,6 @@ type CollectionCardProps = {
 
 export function CollectionCard({
   title,
-  description,
   image,
   alt,
   href,
@@ -34,7 +32,6 @@ export function CollectionCard({
       </span>
       <span className="collection-details">
         <span className="collection-title">{title}</span>
-        <span className="collection-description">{description}</span>
       </span>
     </Link>
   );

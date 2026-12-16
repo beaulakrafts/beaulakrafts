@@ -19,8 +19,8 @@ export async function Footer({
             BeaulaKrafts
           </Link>
           <p>
-            Handmade candles and thoughtful gifts, made with care for the
-            moments you want to remember.
+            Handmade candles and thoughtful gifts for the moments you want to
+            remember.
           </p>
         </div>
         <div className="footer-column">
@@ -60,7 +60,6 @@ export async function Footer({
       </div>
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} BeaulaKrafts</span>
-        <span>Made with care, always.</span>
       </div>
       <a
         aria-label="Chat with us on WhatsApp"
