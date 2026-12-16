@@ -1,45 +1,65 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 const SIZES = "(max-width: 760px) 100vw, 52vw";
 
-// Swipe on a phone, or tap a small photo to see it large.
+// A carousel: swipe, use the arrows, or tap a small photo.
 export function ProductGallery({ name, photos }: { name: string; photos: { id: string; url: string }[] }) {
   const track = useRef<HTMLDivElement>(null);
+  const settled = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [current, setCurrent] = useState(0);
+  const count = photos.length;
+
+  useEffect(() => () => clearTimeout(settled.current), []);
 
   function show(index: number) {
-    setCurrent(index);
+    const next = (index + count) % count;
+    setCurrent(next);
     const strip = track.current;
-    strip?.scrollTo({ left: index * strip.clientWidth });
+    strip?.scrollTo({ left: next * strip.clientWidth });
+  }
+
+  // Waits for the slide to stop, so quick clicks on an arrow are all counted.
+  function handleScroll() {
+    clearTimeout(settled.current);
+    settled.current = setTimeout(() => {
+      const strip = track.current;
+      if (strip) setCurrent(Math.round(strip.scrollLeft / strip.clientWidth));
+    }, 120);
   }
 
   return (
-    <div>
-      <div
-        className="product-detail-gallery product-gallery-track"
-        onScroll={(event) => {
-          const strip = event.currentTarget;
-          setCurrent(Math.round(strip.scrollLeft / strip.clientWidth));
-        }}
-        ref={track}
-      >
-        {photos.map((photo, index) => (
-          <div className="product-gallery-photo" key={photo.id}>
-            <Image
-              alt={photos.length > 1 ? `${name}, photo ${index + 1} of ${photos.length}` : name}
-              fill
-              loading={index === 0 ? "eager" : "lazy"}
-              sizes={SIZES}
-              src={photo.url}
-              unoptimized
-            />
-          </div>
-        ))}
+    <div aria-label={`Photos of ${name}`} aria-roledescription="carousel" role="group">
+      <div className="product-gallery-stage">
+        <div className="product-detail-gallery product-gallery-track" onScroll={handleScroll} ref={track}>
+          {photos.map((photo, index) => (
+            <div className="product-gallery-photo" key={photo.id}>
+              <Image
+                alt={count > 1 ? `${name}, photo ${index + 1} of ${count}` : name}
+                fill
+                loading={index === 0 ? "eager" : "lazy"}
+                sizes={SIZES}
+                src={photo.url}
+                unoptimized
+              />
+            </div>
+          ))}
+        </div>
+        {count > 1 && (
+          <>
+            <button aria-label="Previous photo" className="product-gallery-arrow" onClick={() => show(current - 1)} type="button">
+              <span aria-hidden="true">‹</span>
+            </button>
+            <button aria-label="Next photo" className="product-gallery-arrow product-gallery-arrow-next" onClick={() => show(current + 1)} type="button">
+              <span aria-hidden="true">›</span>
+            </button>
+            <span aria-live="polite" className="product-gallery-count">{current + 1} / {count}</span>
+          </>
+        )}
       </div>
-      {photos.length > 1 && (
+      {count > 1 && (
         <div className="product-gallery-thumbs">
           {photos.map((photo, index) => (
             <button

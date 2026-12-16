@@ -68,7 +68,7 @@ export function ProductDetails({
         Product changes are saved to the catalogue database.
       </div>
 
-      <div className="product-detail-layout">
+      <div className="product-record-layout">
         <div className="product-detail-main">
           <DetailSection title="Basic information">
             <DetailValue label="Name" value={product.name} />
@@ -122,7 +122,7 @@ export function ProductDetails({
               <div className="product-detail-no-image">No image added</div>
             )}
             {product.images.length > 1 && (
-              <ol className="product-detail-gallery">
+              <ol className="product-record-gallery">
                 {product.images.map((image, index) => (
                   <li key={image.id}>
                     <span>{index + 1}.</span> {image.name}
@@ -154,7 +154,7 @@ export function ProductDetails({
           </section>
           <section className="product-detail-section">
             <h2>Status</h2>
-            <span className="product-detail-status">{product.status}</span>
+            <span className="product-record-status">{product.status}</span>
           </section>
         </aside>
       </div>

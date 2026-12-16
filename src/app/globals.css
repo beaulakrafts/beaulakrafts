@@ -792,9 +792,53 @@ img {
   object-fit: contain;
 }
 
+.product-gallery-stage {
+  position: relative;
+}
+
+.product-gallery-arrow {
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0 0 6px;
+  place-items: center;
+  border: 1px solid var(--line);
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--plum);
+  font-size: 36px;
+  line-height: 1;
+  cursor: pointer;
+  transform: translateY(-50%);
+}
+
+.product-gallery-arrow-next {
+  right: 12px;
+  left: auto;
+}
+
+.product-gallery-arrow:hover {
+  border-color: var(--plum);
+}
+
+.product-gallery-count {
+  position: absolute;
+  right: 12px;
+  bottom: 12px;
+  padding: 3px 10px;
+  border-radius: 12px;
+  background: var(--white);
+  color: var(--plum);
+  font-size: 13px;
+}
+
 .product-gallery-track {
   display: flex;
   overflow-x: auto;
+  scroll-behavior: smooth;
   scroll-snap-type: x mandatory;
   scrollbar-width: none;
 }
