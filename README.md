@@ -1,10 +1,29 @@
-# Beaulakrafts
- 
-The website for Beaulakrafts, our hand-poured soy candles and wax sachets from Hyderabad.
+# BeaulaKrafts
 
-Live site: https://beaulakrafts.com
- 
-It's a simple one-page site. Plain HTML and CSS, no build step, no frameworks.
+The online shop for BeaulaKrafts, handmade soy candles and gifts from Hyderabad: https://beaulakrafts.com
 
+Built with Next.js, a Neon Postgres database and Razorpay payments, and hosted on Netlify.
 
+## Folders
 
+- `src/app`: pages, the admin area and the API
+- `src/components`, `src/lib`: shared page parts and shop logic
+- `public`: images and catalogue PDFs
+- `migrations`: database changes, in order
+- `netlify/functions`: scheduled jobs for expired orders and payment checks
+- `tests`: automated checks
+
+## Running it locally
+
+Needs Node.js 22.12 or later. Copy `.env.example` to `.env.local`, fill it in, then:
+
+```bash
+npm install
+npm run dev
+```
+
+Before a release, run `npm run lint`, `npx tsc --noEmit`, `npm run build` and the tests.
+
+## Releasing
+
+Pushing to `main` publishes the live site, and each publish uses Netlify credits. Group changes into one release. Back up the live database before applying migrations.

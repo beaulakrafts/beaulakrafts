@@ -1,18 +1,15 @@
-# The Next.js storefront in storefront/ is the site for every context
-# (production, deploy previews and branch deploys). Paths below are relative
-# to the base directory.
 [build]
-  base = "storefront"
   command = "npm run build"
   publish = ".next"
 
-[[plugins]]
-  package = "@netlify/plugin-nextjs"
-
-# Both functions return immediately unless their feature flags
-# (CHECKOUT_EXPIRY_ENABLED, PAYMENT_RECONCILIATION_ENABLED) are "true".
+# Both jobs share the same half-hourly wake-up: running every minute would keep
+# the database awake all month and use up its free compute allowance.
 [functions."checkout-expiry"]
-  schedule = "* * * * *"
+  schedule = "*/30 * * * *"
 
 [functions."payment-reconciliation"]
-  schedule = "* * * * *"
+  schedule = "*/30 * * * *"
+
+# The Next.js runtime must run for production as well as previews.
+[[plugins]]
+  package = "@netlify/plugin-nextjs"
