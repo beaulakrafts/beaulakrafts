@@ -435,12 +435,6 @@ img {
   transform: translateX(4px);
 }
 
-.hero-note {
-  margin: 28px 0 0;
-  color: var(--muted);
-  font-size: 13px;
-}
-
 .hero-art {
   position: relative;
   display: grid;

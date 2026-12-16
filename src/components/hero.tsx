@@ -22,7 +22,6 @@ export function Hero({
               {content.secondaryCtaText} <span aria-hidden="true">→</span>
             </Link>
           </div>
-          <p className="hero-note">Illustrated product previews · Photography coming soon</p>
         </div>
         <div className="hero-art">
           <div className="hero-art-main">
