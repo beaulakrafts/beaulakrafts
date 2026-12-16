@@ -30,22 +30,33 @@ export default async function Home() {
   // Featured selections that are no longer public are skipped.
   const pick = <T extends { id: string }>(items: T[], ids: string[]) =>
     ids.flatMap((id) => items.find((item) => item.id === id) ?? []);
+  // The home page shows real photos only: anything without one waits for its photo.
+  const photographed = products.flatMap((product) => {
+    const image = product.images.find((item) => item.url !== null)?.url;
+    return image ? [{ id: product.id, product, image }] : [];
+  });
+  const categoryCards = categories.flatMap((category) => {
+    const image = photographed.find(
+      ({ product }) => product.category.id === category.id,
+    )?.image;
+    return image ? [{ ...category, image }] : [];
+  });
   const featuredCategories = content.collections.categoryIds.length
-    ? pick(categories, content.collections.categoryIds)
-    : categories.slice(0, 4);
+    ? pick(categoryCards, content.collections.categoryIds)
+    : categoryCards.slice(0, 4);
+  // One category on its own is not a choice, so the section waits for a second.
+  const showCollections =
+    content.collections.visible && featuredCategories.length > 1;
   const featuredProducts = content.bestsellers.productIds.length
-    ? pick(products, content.bestsellers.productIds)
-    : products.slice(0, 8);
-  // The studio section waits for real photos instead of repeating illustrations.
-  const studioProducts = products
-    .flatMap((product) => {
-      const image = product.images.find((item) => item.url !== null)?.url;
-      return image ? [{ product, image }] : [];
-    })
-    .slice(0, 3);
+    ? pick(photographed, content.bestsellers.productIds)
+    : photographed.slice(0, 8);
+  const studioProducts = photographed.slice(0, 3);
+  const heroProduct = featuredProducts[0] ?? photographed[0];
+  // The story never repeats the photo at the top of the page.
+  const storyProduct = photographed.find(({ id }) => id !== heroProduct?.id);
 
   const sections: Record<HomepageSectionId, ReactNode> = {
-    collections: (
+    collections: !showCollections ? null : (
       <section className="section collection-section" id="collections" key="collections">
         <div className="section-heading">
           <p className="eyebrow">{content.collections.eyebrow}</p>
@@ -53,56 +64,49 @@ export default async function Home() {
           <p className="section-intro">{content.collections.intro}</p>
         </div>
         <div className="collection-grid">
-          {featuredCategories.map((category) => {
-            const categoryProduct = products.find(
-              (product) => product.category.id === category.id,
-            );
-            const image = categoryProduct?.images.find(
-              (productImage) => productImage.url !== null,
-            )?.url;
-            return (
-              <CollectionCard
-                alt={category.name}
-                href={`/category/${category.slug}`}
-                image={image}
-                key={category.id}
-                title={category.name}
-              />
-            );
-          })}
+          {featuredCategories.map((category) => (
+            <CollectionCard
+              alt={category.name}
+              href={`/category/${category.slug}`}
+              image={category.image}
+              key={category.id}
+              title={category.name}
+            />
+          ))}
         </div>
       </section>
     ),
-    bestsellers: (
+    bestsellers: featuredProducts.length === 0 ? null : (
       <section className="section bestsellers-section" id="bestsellers" key="bestsellers">
         <div className="section-heading">
           <p className="eyebrow">{content.bestsellers.eyebrow}</p>
           <h2>{content.bestsellers.heading}</h2>
           <p className="section-intro">{content.bestsellers.intro}</p>
         </div>
-        {featuredProducts.length > 0 ? (
-          <div className="product-grid">
-            {featuredProducts.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
-        ) : (
-          <p className="development-note">
-            There are currently no published products available.
-          </p>
-        )}
+        <div className="product-grid">
+          {featuredProducts.map(({ product }) => (
+            <ProductCard key={product.id} product={product} />
+          ))}
+        </div>
       </section>
     ),
     story: (
-      <section className="story-section" id="story" key="story">
-        <div className="story-image-wrap">
-          <Image
-            src="/images/giftset.svg"
-            alt="Illustration of handmade candle gifts"
-            fill
-            sizes="(max-width: 760px) 100vw, 50vw"
-          />
-        </div>
+      <section
+        className={storyProduct ? "story-section" : "story-section story-section-plain"}
+        id="story"
+        key="story"
+      >
+        {storyProduct && (
+          <div className="story-image-wrap">
+            <Image
+              src={storyProduct.image}
+              alt={storyProduct.product.name}
+              fill
+              sizes="(max-width: 760px) 100vw, 50vw"
+              unoptimized
+            />
+          </div>
+        )}
         <div className="story-copy">
           <p className="eyebrow">A little about us</p>
           <h2>Created to be remembered.</h2>
@@ -165,7 +169,17 @@ export default async function Home() {
       )}
       <Header categories={categories} />
       <main>
-        <Hero content={content.hero} />
+        <Hero
+          content={content.hero}
+          ctaHref={showCollections ? "#collections" : "/shop"}
+          photo={
+            heroProduct && {
+              href: `/product/${heroProduct.product.slug}`,
+              name: heroProduct.product.name,
+              url: heroProduct.image,
+            }
+          }
+        />
         {content.sectionOrder.map((id) =>
           content[id].visible ? sections[id] : null,
         )}

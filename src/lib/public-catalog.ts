@@ -212,7 +212,7 @@ export async function getPublicProducts(): Promise<PublicProduct[]> {
      JOIN categories AS c ON c.id = p.category_id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
      WHERE ${publicProductWhere("AND c.is_active")}
-     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+     ORDER BY p.created_at DESC, lower(p.name), p.id`,
   );
   return mapPublicProducts(result.rows);
 }
@@ -246,7 +246,7 @@ export async function getPublicCategoryProducts(
      JOIN categories AS c ON c.id = p.category_id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
      WHERE ${publicProductWhere("AND c.is_active AND c.slug = $1")}
-     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+     ORDER BY p.created_at DESC, lower(p.name), p.id`,
     [categorySlug],
   );
   return {
@@ -289,7 +289,7 @@ async function getBasicCartProducts(ids: string[]): Promise<PublicProduct[]> {
      JOIN categories AS c ON c.id = p.category_id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
      WHERE ${publicProductWhere("AND c.is_active AND p.id = ANY($1::uuid[])")}
-     ORDER BY p.updated_at DESC, lower(p.name), p.id`,
+     ORDER BY p.created_at DESC, lower(p.name), p.id`,
     [ids],
   );
   return (await mapPublicProducts(result.rows)).map((product) => ({ ...product, bulkPricingTiers: [] }));

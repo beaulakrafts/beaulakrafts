@@ -6,7 +6,7 @@ import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { CategoryNav } from "@/components/category-nav";
-import { ProductCard } from "@/components/product-card";
+import { ProductBrowser } from "@/components/product-browser";
 import {
   getPublicCategories,
   getPublicCategoryProducts,
@@ -57,11 +57,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <CategoryNav activeSlug={data.category.slug} categories={categories} />
 
         {data.products.length > 0 ? (
-          <div className="catalogue-grid">
-            {data.products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          <ProductBrowser products={data.products} />
         ) : (
           <div className="catalogue-empty">
             <h2>No products available</h2>

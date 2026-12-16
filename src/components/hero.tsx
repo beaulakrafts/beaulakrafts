@@ -4,45 +4,39 @@ import { DEFAULT_HOMEPAGE_CONTENT, type HomepageContent } from "@/lib/content-va
 
 export function Hero({
   content = DEFAULT_HOMEPAGE_CONTENT.hero,
+  ctaHref,
+  photo,
 }: {
   content?: HomepageContent["hero"];
+  ctaHref: string;
+  photo?: { href: string; name: string; url: string };
 }) {
   return (
     <section className="hero">
-      <div className="hero-inner">
+      <div className={photo ? "hero-inner" : "hero-inner hero-inner-plain"}>
         <div className="hero-copy">
           <p className="eyebrow">{content.eyebrow}</p>
           <h1 className="serif">{content.heading}</h1>
           <p className="hero-description">{content.description}</p>
           <div className="hero-actions">
-            <Link className="button button-dark" href="#collections">
+            <Link className="button button-dark" href={ctaHref}>
               {content.ctaText}
             </Link>
           </div>
         </div>
-        <div className="hero-art">
-          <div className="hero-art-main">
+        {photo && (
+          <Link className="hero-photo" href={photo.href}>
             <Image
-              src="/images/candle-amber.svg"
-              alt="Illustration of a candle in an amber glass vessel"
+              alt={photo.name}
+              fetchPriority="high"
               fill
               loading="eager"
-              fetchPriority="high"
-              sizes="(max-width: 760px) 78vw, 43vw"
+              sizes="(max-width: 760px) 100vw, 50vw"
+              src={photo.url}
+              unoptimized
             />
-          </div>
-          <div className="hero-art-accent">
-            <Image
-              src="/images/giftset.svg"
-              alt="Illustration of a small candle gift set"
-              fill
-              sizes="(max-width: 760px) 35vw, 18vw"
-            />
-          </div>
-          <div aria-hidden="true" className="hero-stamp serif">
-            made<br />with care
-          </div>
-        </div>
+          </Link>
+        )}
       </div>
     </section>
   );

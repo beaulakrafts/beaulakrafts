@@ -5,7 +5,7 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { CategoryNav } from "@/components/category-nav";
 import { Footer } from "@/components/footer";
-import { ProductCard } from "@/components/product-card";
+import { ProductBrowser } from "@/components/product-browser";
 import {
   getPublicCategories,
   getPublicProducts,
@@ -52,11 +52,7 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
         <CategoryNav categories={categories} />
 
         {products.length > 0 ? (
-          <div className="catalogue-grid">
-            {products.map((product) => (
-              <ProductCard key={product.id} product={product} />
-            ))}
-          </div>
+          <ProductBrowser products={products} />
         ) : (
           <div className="catalogue-empty">
             <h2>{query ? "Nothing matched your search" : "No products available"}</h2>
