@@ -81,9 +81,9 @@ Email or WhatsApp our grievance officer, using the details below.
 - We will complete it within 30 days. If it is complex, we will tell you why, and finish within 90 days at the most.
 
 We may need to keep some order and payment records where the law requires it.`,
-    contact: `BeaulaKrafts is run by [TO CONFIRM: business name and full address].
+    contact: `BeaulaKrafts, Vasanth Nagar, IDPL Staff Cooperative Housing Society, Kukatpally, Hyderabad - 500085.
 
-Our grievance officer is [TO CONFIRM: name]. Contact them with any privacy request, or a complaint about how we handle your information:
+Our grievance officer is Beaula Gaddam. Contact them with any privacy request, or a complaint about how we handle your information:
 
 - Email: beaulakrafts@gmail.com
 - WhatsApp or phone: +91 90004 60042

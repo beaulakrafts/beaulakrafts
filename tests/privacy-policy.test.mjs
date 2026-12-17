@@ -17,6 +17,10 @@ test("saved policy text is used, and damaged parts fall back to the built-in tex
   assert.equal(formatPolicyDate("2027-01-05"), "5 January 2027");
 });
 
+test("the built-in policy has no unconfirmed notes", () => {
+  assert.doesNotThrow(() => parsePrivacyInput(DEFAULT_PRIVACY_POLICY));
+});
+
 test("the policy cannot be saved with empty, oversized or unconfirmed text", () => {
   const input = { notice: "Notice", sections };
   assert.deepEqual(parsePrivacyInput(input), { notice: "Notice", sections, important: false });
