@@ -1384,26 +1384,88 @@
 
 .photo-editor-stage {
   display: grid;
-  height: min(360px, 42dvh);
+  min-height: 200px;
   place-items: center;
+  padding: 18px;
   background: #ebebeb;
 }
 
-.photo-editor-stage canvas {
+.photo-crop {
+  position: relative;
+  max-width: 100%;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.photo-crop canvas {
   display: block;
   max-width: 100%;
-  max-height: min(360px, 42dvh);
-  cursor: grab;
+  max-height: min(420px, 38dvh);
+}
+
+.photo-crop-shade {
+  position: absolute;
+  overflow: hidden;
+  inset: 0;
+  pointer-events: none;
+}
+
+.photo-crop-shade span {
+  position: absolute;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 55%);
+}
+
+/* Thirds lines, like a phone's crop tool. */
+.photo-crop-box {
+  position: absolute;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 60%) 0 0), linear-gradient(rgb(255 255 255 / 60%) 0 0),
+    linear-gradient(rgb(255 255 255 / 60%) 0 0), linear-gradient(rgb(255 255 255 / 60%) 0 0);
+  background-position: 33.33% 0, 66.67% 0, 0 33.33%, 0 66.67%;
+  background-repeat: no-repeat;
+  background-size: 1px 100%, 1px 100%, 100% 1px, 100% 1px;
+  cursor: move;
+  outline: 2px solid #fff;
+  outline-offset: -1px;
   touch-action: none;
 }
 
-.photo-editor-stage canvas:active {
-  cursor: grabbing;
+.photo-crop-box:focus-visible {
+  outline-color: #005bd3;
 }
 
-.photo-editor-stage canvas:focus-visible {
+/* The touch area is larger than the visible dot. */
+.photo-crop-handle {
+  position: absolute;
+  display: grid;
+  width: 36px;
+  height: 36px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  touch-action: none;
+  transform: translate(-50%, -50%);
+}
+
+.photo-crop-handle::before {
+  width: 16px;
+  height: 16px;
+  border: 2px solid #303030;
+  border-radius: 50%;
+  background: #fff;
+  content: "";
+}
+
+.photo-crop-handle-edge::before {
+  width: 12px;
+  height: 12px;
+  border-radius: 3px;
+}
+
+.photo-crop-handle:focus-visible {
   outline: 2px solid #005bd3;
-  outline-offset: 2px;
+  outline-offset: -4px;
 }
 
 .photo-editor-controls {
@@ -1417,8 +1479,16 @@
 
 .photo-editor-row {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: repeat(6, 1fr);
   gap: 8px;
+}
+
+.photo-editor-row > * {
+  grid-column: span 2;
+}
+
+.photo-editor-row > :nth-child(n + 4) {
+  grid-column: span 3;
 }
 
 .photo-editor-actions {
@@ -1428,6 +1498,7 @@
 }
 
 .photo-editor .product-button {
+  padding-inline: 12px;
   font-size: 13px;
 }
 

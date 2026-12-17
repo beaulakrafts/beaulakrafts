@@ -3,15 +3,36 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import {
   DEFAULT_PHOTO_EDIT,
-  MAX_ZOOM,
   cropArea,
   drawPhoto,
   exportPhoto,
-  movePhoto,
-  outputSize,
+  moveCrop,
+  resizeCrop,
   rotatePhoto,
+  squareCrop,
+  turnedSize,
+  wholePhoto,
+  type CropHandle,
   type PhotoEdit,
 } from "./photo-edit";
+
+const HANDLES: (CropHandle & { label: string })[] = [
+  { x: -1, y: -1, label: "top left corner" },
+  { x: 1, y: -1, label: "top right corner" },
+  { x: 1, y: 1, label: "bottom right corner" },
+  { x: -1, y: 1, label: "bottom left corner" },
+  { x: 0, y: -1, label: "top edge" },
+  { x: 1, y: 0, label: "right edge" },
+  { x: 0, y: 1, label: "bottom edge" },
+  { x: -1, y: 0, label: "left edge" },
+];
+
+const ARROWS: Record<string, [number, number]> = {
+  ArrowLeft: [-1, 0],
+  ArrowRight: [1, 0],
+  ArrowUp: [0, -1],
+  ArrowDown: [0, 1],
+};
 
 const PREVIEW_SIDE = 800;
 const SMALL_PHOTO_SIDE = 600;
@@ -37,7 +58,7 @@ export function ProductPhotoEditor({
 }: ProductPhotoEditorProps) {
   const dialog = useRef<HTMLDialogElement>(null);
   const canvas = useRef<HTMLCanvasElement>(null);
-  const drag = useRef<{ id: number; x: number; y: number } | null>(null);
+  const drag = useRef<{ id: number; x: number; y: number; start: PhotoEdit; handle: CropHandle | null } | null>(null);
   const [bitmap, setBitmap] = useState<ImageBitmap | null>(null);
   const [edit, setEdit] = useState(initialEdit);
   const [error, setError] = useState("");
@@ -67,47 +88,51 @@ export function ProductPhotoEditor({
     };
   }, [file]);
 
+  // The whole photo is drawn; the crop box sits on top of it.
+  const { rotation } = edit;
   useEffect(() => {
-    if (bitmap && canvas.current) {
-      drawPhoto(canvas.current, bitmap, edit, outputSize(bitmap, edit, PREVIEW_SIDE));
-    }
-  }, [bitmap, edit]);
+    if (!bitmap || !canvas.current) return;
+    const turned = { ...DEFAULT_PHOTO_EDIT, rotation };
+    drawPhoto(canvas.current, bitmap, turned, { left: 0, top: 0, ...turnedSize(bitmap, turned) }, PREVIEW_SIDE);
+  }, [bitmap, rotation]);
 
   function change(values: Partial<PhotoEdit>) {
     setEdit((current) => ({ ...current, ...values }));
   }
 
-  function moveBy(dx: number, dy: number) {
+  function adjust(start: PhotoEdit, handle: CropHandle | null, dx: number, dy: number) {
     const width = canvas.current?.getBoundingClientRect().width;
     if (!bitmap || !width) return;
-    setEdit((current) => {
-      const scale = cropArea(bitmap, current).width / width;
-      return movePhoto(bitmap, current, dx * scale, dy * scale);
-    });
+    const scale = turnedSize(bitmap, start).width / width;
+    const next = handle
+      ? resizeCrop(bitmap, start, handle, dx * scale, dy * scale)
+      : moveCrop(bitmap, start, dx * scale, dy * scale);
+    change({ crop: next.crop });
   }
 
-  function handlePointerDown(event: PointerEvent<HTMLCanvasElement>) {
-    if (drag.current) return;
+  function startDrag(event: PointerEvent<HTMLElement>, handle: CropHandle | null) {
+    event.stopPropagation();
+    if (drag.current || working || event.button !== 0) return;
     event.currentTarget.setPointerCapture(event.pointerId);
-    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY };
+    drag.current = { id: event.pointerId, x: event.clientX, y: event.clientY, start: edit, handle };
   }
 
-  function handlePointerMove(event: PointerEvent<HTMLCanvasElement>) {
-    const last = drag.current;
-    if (!last || last.id !== event.pointerId) return;
-    drag.current = { id: last.id, x: event.clientX, y: event.clientY };
-    moveBy(event.clientX - last.x, event.clientY - last.y);
+  function continueDrag(event: PointerEvent<HTMLElement>) {
+    const from = drag.current;
+    if (from?.id !== event.pointerId) return;
+    adjust(from.start, from.handle, event.clientX - from.x, event.clientY - from.y);
   }
 
-  function handlePointerEnd(event: PointerEvent<HTMLCanvasElement>) {
+  function endDrag(event: PointerEvent<HTMLElement>) {
     if (drag.current?.id === event.pointerId) drag.current = null;
   }
 
-  function handleKeyDown(event: KeyboardEvent<HTMLCanvasElement>) {
-    const step = { ArrowLeft: [12, 0], ArrowRight: [-12, 0], ArrowUp: [0, 12], ArrowDown: [0, -12] }[event.key];
-    if (!step) return;
+  function nudge(event: KeyboardEvent<HTMLElement>, handle: CropHandle | null) {
+    const step = ARROWS[event.key];
+    if (!step || working) return;
     event.preventDefault();
-    moveBy(step[0], step[1]);
+    event.stopPropagation();
+    adjust(edit, handle, step[0] * 8, step[1] * 8);
   }
 
   async function apply() {
@@ -123,6 +148,14 @@ export function ProductPhotoEditor({
   }
 
   const crop = bitmap ? cropArea(bitmap, edit) : null;
+  const photo = bitmap ? turnedSize(bitmap, edit) : null;
+  const boxStyle = crop && photo ? {
+    left: `${(crop.left / photo.width) * 100}%`,
+    top: `${(crop.top / photo.height) * 100}%`,
+    width: `${(crop.width / photo.width) * 100}%`,
+    height: `${(crop.height / photo.height) * 100}%`,
+  } : undefined;
+  const isWhole = Boolean(crop && photo && edit.shape === "free" && crop.width === photo.width && crop.height === photo.height);
   const tooSmall = crop !== null && Math.min(crop.width, crop.height) < SMALL_PHOTO_SIDE;
 
   return (
@@ -142,54 +175,67 @@ export function ProductPhotoEditor({
 
       <div className="photo-editor-stage">
         {bitmap ? (
-          <canvas
-            aria-label="Photo preview. Drag, or use the arrow keys, to move the photo."
-            onKeyDown={handleKeyDown}
-            onPointerCancel={handlePointerEnd}
-            onPointerDown={handlePointerDown}
-            onPointerMove={handlePointerMove}
-            onPointerUp={handlePointerEnd}
-            ref={canvas}
-            role="img"
-            style={{ filter: `brightness(${edit.brightness}%) contrast(${edit.contrast}%)` }}
-            tabIndex={0}
-          />
+          <div className="photo-crop">
+            <canvas
+              aria-hidden="true"
+              ref={canvas}
+              style={{ filter: `brightness(${edit.brightness}%) contrast(${edit.contrast}%)` }}
+            />
+            <div aria-hidden="true" className="photo-crop-shade"><span style={boxStyle} /></div>
+            <div
+              aria-label="Crop box. Drag it, or use the arrow keys, to move it."
+              className="photo-crop-box"
+              role="group"
+              style={boxStyle}
+              tabIndex={0}
+              onKeyDown={(event) => nudge(event, null)}
+              onPointerCancel={endDrag}
+              onPointerDown={(event) => startDrag(event, null)}
+              onPointerMove={continueDrag}
+              onPointerUp={endDrag}
+            >
+              {HANDLES.filter(({ x, y }) => edit.shape === "free" || (x && y)).map(({ label, x, y }) => (
+                <button
+                  aria-label={`Resize from the ${label}`}
+                  className={x && y ? "photo-crop-handle" : "photo-crop-handle photo-crop-handle-edge"}
+                  key={label}
+                  style={{
+                    left: `${(x + 1) * 50}%`,
+                    top: `${(y + 1) * 50}%`,
+                    cursor: x && y ? (x === y ? "nwse-resize" : "nesw-resize") : x ? "ew-resize" : "ns-resize",
+                  }}
+                  type="button"
+                  onKeyDown={(event) => nudge(event, { x, y })}
+                  onPointerDown={(event) => startDrag(event, { x, y })}
+                />
+              ))}
+            </div>
+          </div>
         ) : (
           <p>{error ? "No preview" : "Opening photo…"}</p>
         )}
       </div>
-      <p className="photo-editor-hint">Drag the photo to choose what shows. Square fits the shop best.</p>
+      <p className="photo-editor-hint">Drag the box to move it, and its corners to resize it. Square fits the shop best.</p>
 
       <fieldset className="photo-editor-controls" disabled={!bitmap || working}>
         <legend className="sr-only">Photo edits</legend>
         <div className="photo-editor-row">
-          <button
-            aria-pressed={edit.shape === "square"}
-            className="product-button product-button-secondary"
-            onClick={() => change({ shape: "square", x: 0, y: 0 })}
-            type="button"
-          >
+          <button aria-pressed={edit.shape === "square"} className="product-button product-button-secondary" onClick={() => bitmap && setEdit(squareCrop(bitmap, edit))} type="button">
             Square
           </button>
-          <button
-            aria-pressed={edit.shape === "original"}
-            className="product-button product-button-secondary"
-            onClick={() => change({ shape: "original", x: 0, y: 0 })}
-            type="button"
-          >
-            Original shape
+          <button aria-pressed={edit.shape === "free" && !isWhole} className="product-button product-button-secondary" onClick={() => change({ shape: "free" })} type="button">
+            Any shape
           </button>
-          <button className="product-button product-button-secondary" onClick={() => setEdit((current) => rotatePhoto(current, -1))} type="button">
+          <button aria-pressed={isWhole} className="product-button product-button-secondary" onClick={() => bitmap && setEdit(wholePhoto(bitmap, edit))} type="button">
+            Whole photo
+          </button>
+          <button className="product-button product-button-secondary" onClick={() => bitmap && setEdit(rotatePhoto(bitmap, edit, -1))} type="button">
             <span aria-hidden="true">↺</span> Turn left
           </button>
-          <button className="product-button product-button-secondary" onClick={() => setEdit((current) => rotatePhoto(current, 1))} type="button">
+          <button className="product-button product-button-secondary" onClick={() => bitmap && setEdit(rotatePhoto(bitmap, edit, 1))} type="button">
             <span aria-hidden="true">↻</span> Turn right
           </button>
         </div>
-        <label>
-          <span>Zoom</span>
-          <input max={MAX_ZOOM} min={1} onChange={(event) => change({ zoom: Number(event.target.value) })} step={0.01} type="range" value={edit.zoom} />
-        </label>
         <label>
           <span>Brightness</span>
           <input max={150} min={50} onChange={(event) => change({ brightness: Number(event.target.value) })} step={1} type="range" value={edit.brightness} />
@@ -202,7 +248,7 @@ export function ProductPhotoEditor({
 
       {tooSmall && (
         <p className="photo-editor-warning" role="status">
-          This part of the photo is small and may look blurry. Zoom out or use a larger photo.
+          This part of the photo is small and may look blurry. Make the box bigger or use a larger photo.
         </p>
       )}
       {error && <p className="product-field-error" role="alert">{error}</p>}
