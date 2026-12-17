@@ -105,7 +105,7 @@ async function loadStock(): Promise<DashboardData["stock"]> {
 
 async function loadOrders(): Promise<DashboardData["orders"]> {
   const result = await db.query<{ status: string; n: string }>(
-    `SELECT status, COUNT(*)::text AS n FROM orders GROUP BY status`,
+    `SELECT status, COUNT(*)::text AS n FROM orders WHERE archived_at IS NULL GROUP BY status`,
   );
   const counts = new Map(result.rows.map((row) => [row.status, Number(row.n)]));
   const known: string[] = [...ORDER_STATUSES];
