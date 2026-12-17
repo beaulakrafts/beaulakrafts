@@ -85,8 +85,8 @@ export function ProductBrowser({ products }: { products: PublicProduct[] }) {
 
       {shown.length > 0 ? (
         <div className="catalogue-grid">
-          {shown.map((product) => (
-            <ProductCard key={product.id} product={product} />
+          {shown.map((product, index) => (
+            <ProductCard eager={index < 4} key={product.id} product={product} />
           ))}
         </div>
       ) : (

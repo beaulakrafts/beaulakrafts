@@ -6,7 +6,8 @@ import Link from "next/link";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useCart } from "@/components/cart-provider";
 import type { PublicProduct } from "@/lib/public-catalog";
-import { checkoutLineTotal, checkoutUnitPricing, formatCheckoutMoney } from "@/lib/checkout-validation";
+import { checkoutLineTotal, checkoutUnitPricing } from "@/lib/checkout-validation";
+import { formatPrice } from "@/lib/format-price";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 
 function CartQuantityControl({
@@ -235,7 +236,7 @@ export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee:
       }, BigInt(0)),
     [items, productsById],
   );
-  const subtotalText = formatCheckoutMoney(
+  const subtotalText = formatPrice(
     `${subtotal / BigInt(100)}.${String(subtotal % BigInt(100)).padStart(2, "0")}`,
   );
   const orderLines = items
@@ -361,7 +362,7 @@ export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee:
                       </p>
                     ) : (
                       <p className="cart-item-price">
-                        {formatCheckoutMoney(checkoutUnitPricing(product!, item.quantity).unitPrice)}
+                        {formatPrice(checkoutUnitPricing(product!, item.quantity).unitPrice)}
                       </p>
                     )}
                     {!cannotPurchase ? (
@@ -395,7 +396,7 @@ export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee:
               <>
                 <span className="cart-summary-note">
                   {Number(deliveryFee) > 0
-                    ? `Flat ${formatCheckoutMoney(deliveryFee)} delivery per order, anywhere in India.`
+                    ? `Flat ${formatPrice(deliveryFee)} delivery per order, anywhere in India.`
                     : "Free delivery anywhere in India."}
                 </span>
                 <p className="cart-summary-action">

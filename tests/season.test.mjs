@@ -26,6 +26,8 @@ test("the shop starts on the default theme and unreadable settings keep it there
   }
   const partial = mergeStoredSeason({ theme: "christmas", christmas: { hero: { heading: "Mine" } } });
   assert.equal(partial.christmas.hero.heading, "Mine");
+  // Settings saved before the banner had a switch keep it off.
+  assert.equal(partial.christmas.hero.visible, false);
   assert.equal(partial.christmas.hero.buttonText, "Shop Christmas gifts");
 });
 
@@ -62,6 +64,7 @@ test("seasonal content is validated", () => {
     // A chosen photo needs a description for people who cannot see it.
     (s) => { s.christmas.hero.imageId = "3f2b8c1e-9d4a-4b6e-8a1c-2d7e5f9a0b11"; },
     (s) => { s.christmas.gifting.visible = "yes"; },
+    (s) => { s.christmas.hero.visible = "yes"; },
   ];
   for (const change of cases) {
     const season = clone();

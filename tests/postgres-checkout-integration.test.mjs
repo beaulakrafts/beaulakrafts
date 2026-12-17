@@ -121,6 +121,8 @@ async function startServer() {
       throw new Error(`Migration ${file} failed: ${error.message}`, { cause: error });
     }
   }
+  // The live role was given this before migrations were recorded; the storefront reads it on every page.
+  await admin.query("GRANT SELECT ON public.website_content TO beaulakrafts_app");
   await admin.query(
     "INSERT INTO public.payment_reconciliation_audit_key (secret) VALUES (decode($1, 'hex'))", [auditKey],
   );
@@ -239,7 +241,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261217120000_customer_order_emails.js");
+  assert.equal(migrationsApplied.at(-1), "20261217200000_seasonal_theme.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,

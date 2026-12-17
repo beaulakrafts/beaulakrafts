@@ -37,20 +37,22 @@ export function CardCartButton({
     }
   }
 
+  const label = state === "adding"
+    ? "Adding…"
+    : minimumOrderQuantity > 1
+      ? `Add ${minimumOrderQuantity} to cart`
+      : "Add to cart";
+
   return (
     <>
       <button
-        aria-label={`Add ${minimumOrderQuantity > 1 ? `${minimumOrderQuantity} × ` : ""}${item.name} to cart`}
+        aria-label={`${label}: ${item.name}`}
         className="card-button"
         disabled={state === "adding"}
         onClick={handleAdd}
         type="button"
       >
-        {state === "adding"
-          ? "Adding…"
-          : minimumOrderQuantity > 1
-            ? `Add ${minimumOrderQuantity} to cart`
-            : "Add to cart"}
+        {label}
       </button>
       {error ? (
         <p className="card-message card-error" role="alert">{error}</p>

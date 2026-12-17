@@ -194,8 +194,17 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
           <MessageList disabled={!canEdit} idPrefix="season-message" messages={christmas.messages} onChange={(messages) => setChristmas({ messages })} />
         </Card>
 
-        <Card title="Christmas hero" description="The first thing visitors see on the home page.">
+        <Card title="Christmas banner" description="The large welcome text at the top of the home page. When it is off, the page opens with the red gifting section.">
           <div className="settings-form">
+            <label className="content-toggle settings-field-wide">
+              <input
+                checked={christmas.hero.visible}
+                disabled={!canEdit}
+                onChange={(event) => setChristmas({ hero: { ...christmas.hero, visible: event.target.checked } })}
+                type="checkbox"
+              />
+              <span>Show this banner</span>
+            </label>
             {field("hero", "label", "Small label", 80)}
             {field("hero", "heading", "Headline", 80)}
             {field("hero", "description", "Text", 300, true)}
@@ -241,7 +250,7 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
           </div>
         </Card>
 
-        <Card title="Christmas gifting section" description="The red section after your products.">
+        <Card title="Christmas gifting section" description="The red section above your candles.">
           <div className="settings-form">
             <label className="content-toggle settings-field-wide">
               <input

@@ -4,6 +4,15 @@ export const ORDER_PHONE_DISPLAY = "+91 90004 60042";
 export const ORDER_PHONE_HREF = "tel:+919000460042";
 export const ORDER_EMAIL = "beaulakrafts@gmail.com";
 
+// A tap-to-call link for the number in Settings, written the same way everywhere.
+export function phoneLink(saved: string) {
+  if (!saved.trim()) return { href: ORDER_PHONE_HREF, display: ORDER_PHONE_DISPLAY };
+  const digits = saved.replace(/\D/g, "").replace(/^(?:0|91)(?=\d{10}$)/, "");
+  return digits.length === 10
+    ? { href: `tel:+91${digits}`, display: `+91 ${digits.slice(0, 5)} ${digits.slice(5)}` }
+    : { href: `tel:${saved.replace(/[^\d+]/g, "")}`, display: saved };
+}
+
 export type WhatsAppOrderLine = {
   name: string;
   quantity: number;

@@ -33,7 +33,14 @@ export function ProductGallery({ name, photos }: { name: string; photos: { id: s
   return (
     <div aria-label={`Photos of ${name}`} aria-roledescription="carousel" role="group">
       <div className="product-gallery-stage">
-        <div className="product-detail-gallery product-gallery-track" onScroll={handleScroll} ref={track}>
+        <div
+          aria-label={count > 1 ? `${name} photos, scroll sideways for more` : undefined}
+          className="product-detail-gallery product-gallery-track"
+          onScroll={handleScroll}
+          ref={track}
+          role={count > 1 ? "group" : undefined}
+          tabIndex={count > 1 ? 0 : undefined}
+        >
           {photos.map((photo, index) => (
             <div className="product-gallery-photo" key={photo.id}>
               <Image

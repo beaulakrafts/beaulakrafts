@@ -5,7 +5,7 @@ import { CookieNotice } from "./cookie-notice";
 import { WhatsAppIcon } from "./icons";
 import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
 import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
-import { ORDER_EMAIL, ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
+import { ORDER_EMAIL, phoneLink, whatsAppOrderUrl } from "@/lib/order-contact";
 import { POLICIES } from "@/lib/policies";
 
 export async function Footer({
@@ -18,6 +18,7 @@ export async function Footer({
     getPrivacyPolicy(),
     cookies(),
   ]);
+  const phone = phoneLink(store.phone);
   return (
     <footer className="site-footer" id="footer">
       <div className="footer-main">
@@ -54,7 +55,7 @@ export async function Footer({
         <div className="footer-column" id="contact">
           <h2>Say hello</h2>
           <a href={`mailto:${store.email || ORDER_EMAIL}`}>{store.email || ORDER_EMAIL}</a>
-          {store.phone ? <span>{store.phone}</span> : <a href={ORDER_PHONE_HREF}>{ORDER_PHONE_DISPLAY}</a>}
+          <a href={phone.href}>{phone.display}</a>
           <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">WhatsApp us</a>
           {store.address && <span>{store.address}</span>}
           {storefront.contactUrl && <a href={storefront.contactUrl}>Contact us</a>}

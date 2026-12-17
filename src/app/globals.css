@@ -853,7 +853,7 @@ img {
   padding: 8px 12px;
   border: 1px solid var(--line);
   color: var(--brand);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .catalogue-empty {
@@ -1149,7 +1149,7 @@ img {
 .product-cart-quantity > label,
 .cart-item-controls > label {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.04em;
   text-transform: uppercase;
@@ -1208,7 +1208,7 @@ img {
 .product-cart-limit,
 .cart-item-limit {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .product-cart-limit {
@@ -1254,7 +1254,7 @@ img {
 
 .cart-heading h1 {
   margin: 0;
-  color: var(--charcoal);
+  color: var(--brand);
   font-size: clamp(28px, 2.8vw, 40px);
   font-family: var(--font-playfair-display), Georgia, serif;
   font-weight: 400;
@@ -1279,6 +1279,7 @@ img {
 .cart-empty h2 {
   margin: 0;
   color: var(--brand);
+  font-family: var(--font-playfair-display), Georgia, serif;
   font-size: 28px;
   font-weight: 400;
 }
@@ -1287,6 +1288,10 @@ img {
   margin: 8px 0 20px;
   color: var(--muted);
   font-size: 12px;
+}
+
+.not-found-button {
+  margin-top: 24px;
 }
 
 .cart-layout {
@@ -1349,7 +1354,7 @@ img {
 .cart-item-unavailable {
   margin: 0;
   color: var(--error);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -1360,12 +1365,14 @@ img {
 }
 
 .cart-remove {
+  min-height: 44px;
+  padding: 0 4px;
   border: 0;
   background: transparent;
   color: var(--muted);
   cursor: pointer;
   font: inherit;
-  font-size: 11px;
+  font-size: 12px;
   text-decoration: underline;
   text-underline-offset: 3px;
 }
@@ -1391,7 +1398,7 @@ img {
 
 .cart-summary span {
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
   line-height: 1.6;
 }
 
@@ -1408,11 +1415,15 @@ img {
 
 .checkout-heading h1 {
   margin: 0;
-  color: var(--charcoal);
+  color: var(--brand);
   font-size: clamp(28px, 2.8vw, 40px);
   font-family: var(--font-playfair-display), Georgia, serif;
   font-weight: 400;
   line-height: 1.2;
+}
+
+.checkout-heading > h1 + p {
+  margin-top: 12px;
 }
 
 .checkout-heading > p:last-child {
@@ -1545,7 +1556,7 @@ img {
 .checkout-customisations p {
   margin: 0;
   color: var(--muted);
-  font-size: 11px;
+  font-size: 12px;
 }
 
 .checkout-clear {
@@ -1742,7 +1753,8 @@ img {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  padding: 20px 0 64px;
+  /* Leaves room for the floating WhatsApp button, which reaches 74px up. */
+  padding: 20px 0 88px;
   border-top: 1px solid rgb(255 255 255 / 18%);
   color: var(--footer-muted);
   font-size: 13px;
@@ -2245,7 +2257,7 @@ summary:active {
 
 .policy-page h1 {
   margin: 0;
-  color: var(--charcoal);
+  color: var(--brand);
   font-size: clamp(28px, 2.8vw, 40px);
   font-family: var(--font-playfair-display), Georgia, serif;
   font-weight: 400;
@@ -2714,9 +2726,43 @@ body:has(.cookie-notice) .whatsapp-float {
   color: var(--brand);
 }
 
+/* A ribbon that folds around the left edge of the photo. */
+.product-image:has(.season-badge) {
+  overflow: visible;
+}
+
 .product-tag.season-badge {
-  background: var(--accent);
+  left: -8px;
+  isolation: isolate;
+  padding: 6px 22px 6px 14px;
+  background: none;
   color: var(--white);
+  filter: drop-shadow(0 2px 3px rgb(0 0 0 / 25%));
+  font-weight: 500;
+  line-height: 18px;
+}
+
+.season-badge::before,
+.season-badge::after {
+  position: absolute;
+  z-index: -1;
+  content: "";
+}
+
+.season-badge::before {
+  inset: 0;
+  background: var(--accent);
+  clip-path: polygon(0 0, calc(100% - 12px) 0, 100% 50%, calc(100% - 12px) 100%, 0 100%);
+}
+
+.season-badge::after {
+  z-index: -2;
+  top: calc(100% - 1px);
+  left: 0;
+  width: 8px;
+  height: 8px;
+  background: color-mix(in srgb, var(--accent) 55%, black);
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
 }
 
 .button-accent {
@@ -2908,6 +2954,16 @@ body:has(.cookie-notice) .whatsapp-float {
 }
 
 @media (max-width: 760px) {
+  .product-tag.season-badge {
+    top: 6px;
+    padding: 2px 16px 2px 12px;
+    font-size: 11px;
+  }
+
+  .season-badge::before {
+    clip-path: polygon(0 0, calc(100% - 9px) 0, 100% 50%, calc(100% - 9px) 100%, 0 100%);
+  }
+
   .christmas-hero-inner {
     grid-template-columns: minmax(0, 1fr);
     padding: 52px 28px 56px;

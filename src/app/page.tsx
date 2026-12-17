@@ -98,8 +98,8 @@ export default async function Home() {
           <p className="section-intro">{productWords.intro}</p>
         </div>
         <div className="product-grid">
-          {featuredProducts.map(({ product }) => (
-            <ProductCard key={product.id} product={product} />
+          {featuredProducts.map(({ product }, index) => (
+            <ProductCard eager={index < 4} key={product.id} product={product} />
           ))}
         </div>
       </section>
@@ -148,7 +148,10 @@ export default async function Home() {
       )}
       <Header categories={categories} />
       <main>
-        {season ? (
+        {season && !season.christmas.hero.visible ? (
+          // The page still needs a main heading for screen readers and search.
+          <h1 className="sr-only">BeaulaKrafts</h1>
+        ) : season ? (
           <ChristmasHero
             content={season.christmas}
             image={heroImage}
@@ -158,13 +161,11 @@ export default async function Home() {
         ) : (
           <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
         )}
+        {christmas?.gifting.visible && (
+          <ChristmasGifting content={christmas.gifting} shopHref={giftsHref} />
+        )}
         {content.sectionOrder.map((id) => (
-          <Fragment key={id}>
-            {content[id].visible && sections[id]}
-            {id === "bestsellers" && christmas?.gifting.visible && (
-              <ChristmasGifting content={christmas.gifting} shopHref={giftsHref} />
-            )}
-          </Fragment>
+          <Fragment key={id}>{content[id].visible && sections[id]}</Fragment>
         ))}
         {content.usp.visible && <UspStrip items={content.usp.items} />}
       </main>

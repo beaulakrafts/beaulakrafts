@@ -7,7 +7,8 @@ import type { PublicProduct } from "@/lib/public-catalog";
 
 const IMAGE_SIZES = "(max-width: 760px) 45vw, 24vw";
 
-export function ProductCard({ product }: { product: PublicProduct }) {
+// Cards near the top of a page load their photo straight away.
+export function ProductCard({ product, eager = false }: { product: PublicProduct; eager?: boolean }) {
   const { name, slug, price, minimumOrderQuantity } = product;
   const href = `/product/${slug}`;
   const image = product.images.find((item) => item.url !== null)?.url ?? null;
@@ -18,7 +19,7 @@ export function ProductCard({ product }: { product: PublicProduct }) {
       <Link className="product-card-link" href={href} prefetch>
         <span className="product-image">
           {image ? (
-            <Image alt="" fill sizes={IMAGE_SIZES} src={image} unoptimized />
+            <Image alt="" fill loading={eager ? "eager" : "lazy"} sizes={IMAGE_SIZES} src={image} unoptimized />
           ) : (
             <ProductArt hint={`${product.category.name} ${name}`} sizes={IMAGE_SIZES} />
           )}

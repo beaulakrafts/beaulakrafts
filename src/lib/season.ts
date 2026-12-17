@@ -22,6 +22,7 @@ export type ChristmasContent = {
   pageTitle: string;
   messages: AnnouncementMessage[];
   hero: {
+    visible: boolean;
     label: string;
     heading: string;
     description: string;
@@ -63,6 +64,7 @@ export const DEFAULT_SEASON: SeasonSettings = {
       { text: "Gift wrapping available · WhatsApp us for bulk orders", href: WHATSAPP_LINK },
     ],
     hero: {
+      visible: false,
       label: "The Christmas collection",
       heading: "Warm wishes, hand-poured.",
       description: "Soy candles for Christmas gifting and cosy winter evenings.",
@@ -143,6 +145,7 @@ export function parseSeason(input: unknown): SeasonSettings {
       pageTitle: text(christmas, "pageTitle", "Gifts page title", 30, true),
       messages: announcements(christmas),
       hero: {
+        visible: flag(hero, "visible", "The Christmas banner"),
         label: text(hero, "label", "Hero small label", 80, true),
         heading: text(hero, "heading", "Hero headline", 80, true),
         description: text(hero, "description", "Hero text", 300, true),
