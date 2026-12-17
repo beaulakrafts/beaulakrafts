@@ -4,10 +4,12 @@ import {
 } from "./bulk-pricing.ts";
 import {
   PRODUCT_EDITABLE_STATUSES,
+  PRODUCT_TAGS,
   PRODUCT_UNITS,
   type CustomisationKey,
   type EditableProductStatus,
   type ProductCustomisation,
+  type ProductTag,
   type ProductUnit,
 } from "../app/admin/products/product-types.ts";
 
@@ -34,6 +36,7 @@ export type ProductInput = {
   productWeight: string;
   productWeightUnit: "" | "g" | "kg";
   fragranceNames: string[];
+  tags: ProductTag[];
   customisation: ProductCustomisation;
   status: EditableProductStatus;
   seoTitle: string;
@@ -245,6 +248,12 @@ export function parseProductInput(formData: FormData): ProductInput {
     throw new ProductCatalogError(400, "Fragrance names must be unique.");
   }
 
+  const rawTags = data.tags ?? [];
+  if (!Array.isArray(rawTags) || !rawTags.every((tag) => typeof tag === "string" && Object.hasOwn(PRODUCT_TAGS, tag))) {
+    throw new ProductCatalogError(400, "The product tags are invalid.");
+  }
+  const tags = [...new Set(rawTags as ProductTag[])];
+
   const rawOriginalTierIds = data.originalBulkPricingTierIds;
   if (!isValidOriginalTierIds(rawOriginalTierIds)) {
     throw new ProductCatalogError(400, "The original bulk pricing tiers are invalid. Reload the page and try again.");
@@ -314,6 +323,7 @@ export function parseProductInput(formData: FormData): ProductInput {
     productWeight,
     productWeightUnit: weightUnit as "" | "g" | "kg",
     fragranceNames,
+    tags,
     customisation: readBooleanRecord(data.customisation),
     status: status as EditableProductStatus,
     seoTitle: readString(data, "seoTitle", 200),

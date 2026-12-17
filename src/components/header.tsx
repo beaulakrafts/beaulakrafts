@@ -1,77 +1,16 @@
-"use client";
-
-import Link from "next/link";
-import { HeaderSearch } from "./header-search";
-import { BagIcon, MenuIcon } from "./icons";
+import { SiteHeader } from "@/components/site-header";
 import type { PublicCategory } from "@/lib/public-catalog";
-import { useCart } from "@/components/cart-provider";
-import { NavigationProgress } from "@/components/navigation-progress";
+import { getSeason } from "@/lib/public-content";
+import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 
-function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
-  const links = [
-    { label: "Home", href: "/" },
-    { label: "Shop", href: "/shop" },
-    ...categories.slice(0, 4).map((category) => ({
-      label: category.name,
-      href: `/category/${category.slug}`,
-    })),
-    { label: "Our Story", href: "/#story" },
-    { label: "Track Order", href: "/track-order" },
-  ];
+export async function Header({ categories = [] }: { categories?: PublicCategory[] }) {
+  const season = await getSeason();
   return (
-    <>
-      {links.map((link) => (
-        <Link href={link.href} key={link.href} prefetch>
-          {link.label}
-        </Link>
-      ))}
-    </>
-  );
-}
-
-export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
-  const { itemCount, hydrated } = useCart();
-  return (
-    <header className="site-header">
-      <NavigationProgress />
-      <div className="header-inner">
-        <details className="mobile-menu">
-          <summary aria-label="Navigation menu">
-            <MenuIcon className="header-icon" />
-          </summary>
-          <nav
-            aria-label="Mobile navigation"
-            className="mobile-nav"
-            onClick={(event) => {
-              // Links to a section of the current page do not reload it.
-              if ((event.target as HTMLElement).closest("a")) {
-                event.currentTarget.closest("details")?.removeAttribute("open");
-              }
-            }}
-          >
-            <NavigationLinks categories={categories} />
-          </nav>
-        </details>
-        <Link aria-label="BeaulaKrafts home" className="wordmark serif" href="/">
-          BeaulaKrafts
-        </Link>
-        <div className="header-actions">
-          <HeaderSearch />
-          <Link
-            aria-label={`Shopping cart, ${hydrated ? itemCount : 0} items`}
-            href="/cart"
-            prefetch
-          >
-            <BagIcon className="header-icon" />
-            {hydrated && itemCount > 0 ? (
-              <span className="bag-count">{itemCount > 99 ? "99+" : itemCount}</span>
-            ) : null}
-          </Link>
-        </div>
-      </div>
-      <nav aria-label="Main navigation" className="desktop-nav">
-        <NavigationLinks categories={categories} />
-      </nav>
-    </header>
+    <SiteHeader
+      categories={categories}
+      seasonLink={season?.hasGifts
+        ? { label: season.christmas.linkText, href: CHRISTMAS_GIFTS_PATH }
+        : undefined}
+    />
   );
 }

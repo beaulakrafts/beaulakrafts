@@ -32,6 +32,7 @@ import {
   type ProductImageFile,
   type ProductRecord,
   type ProductStatus,
+  type ProductTag,
   type ProductUnit,
 } from "@/app/admin/products/product-types";
 
@@ -41,6 +42,7 @@ type CatalogProductRow = {
   name: string;
   sku: string;
   description: string | null;
+  tags: ProductTag[];
   category: string;
   unit: ProductUnit;
   product_price: string;
@@ -99,7 +101,7 @@ export async function getProductManagementData() {
 
   const [productResult, categoryResult, fragranceResult] = await Promise.all([
     db.query<CatalogProductRow>(
-      `SELECT p.id, p.name, p.sku, p.description, c.name AS category, p.unit,
+      `SELECT p.id, p.name, p.sku, p.description, p.tags, c.name AS category, p.unit,
               p.main_image_id,
               p.product_price::text, p.minimum_order_quantity,
               p.product_weight::text, p.product_weight_unit,
@@ -219,6 +221,7 @@ export async function getProductManagementData() {
     productWeight: product.product_weight ?? "",
     productWeightUnit: (product.product_weight_unit ?? "") as "" | "g" | "kg",
     fragranceNames: fragrancesByProduct.get(product.id) ?? [],
+    tags: product.tags,
     customisation: {
       fragrance: product.fragrance,
       colour: product.colour,
@@ -509,9 +512,9 @@ async function persistProduct(
 
     // Photos taken off a product stay in Images, where they can be deleted.
     await client.query(
-      `UPDATE products SET main_image_id = $2, updated_by = $3, updated_at = now()
+      `UPDATE products SET main_image_id = $2, updated_by = $3, tags = $4, updated_at = now()
        WHERE id = $1`,
-      [id, input.mainImageId || null, adminUserId],
+      [id, input.mainImageId || null, adminUserId, input.tags],
     );
 
     await syncBulkPricingTiers(

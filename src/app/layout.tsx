@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Playfair_Display } from "next/font/google";
 import { CartProvider } from "@/components/cart-provider";
+import { getSeason } from "@/lib/public-content";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -25,9 +26,11 @@ export const metadata: Metadata = {
   },
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  // The theme only changes colours and decoration; see the [data-theme] rules in globals.css.
+  const season = await getSeason();
   return (
-    <html lang="en" className={`${dmSans.variable} ${playfairDisplay.variable}`}>
+    <html lang="en" data-theme={season?.theme} className={`${dmSans.variable} ${playfairDisplay.variable}`}>
       <body>
         <CartProvider>{children}</CartProvider>
       </body>

@@ -128,14 +128,14 @@ export class ContentValidationError extends Error {
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-function record(value: unknown, label: string) {
+export function record(value: unknown, label: string) {
   if (typeof value !== "object" || value === null || Array.isArray(value)) {
     throw new ContentValidationError(`${label} is invalid.`);
   }
   return value as Record<string, unknown>;
 }
 
-function text(
+export function text(
   source: Record<string, unknown>,
   key: string,
   label: string,
@@ -161,7 +161,7 @@ function text(
   return value;
 }
 
-function flag(source: Record<string, unknown>, key: string, label: string) {
+export function flag(source: Record<string, unknown>, key: string, label: string) {
   if (typeof source[key] !== "boolean") {
     throw new ContentValidationError(`${label} visibility is invalid.`);
   }
@@ -195,7 +195,7 @@ export function isSafeLink(value: string) {
   return /^(\/(?!\/)|#|https:\/\/)[^\s<>"']*$/.test(value);
 }
 
-function announcements(source: Record<string, unknown>): AnnouncementMessage[] {
+export function announcements(source: Record<string, unknown>): AnnouncementMessage[] {
   const raw = source.messages;
   if (!Array.isArray(raw) || raw.length === 0) {
     throw new ContentValidationError(

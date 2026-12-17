@@ -7,7 +7,17 @@ import {
   mergeStoredContent,
   type HomepageContent,
 } from "@/lib/content-validation";
+import { getProductImageUrl } from "@/lib/product-media";
+import { publicProductWhere } from "@/lib/public-product-filter";
 import { DEFAULT_PRIVACY_POLICY, readPrivacyPolicy, type PrivacyPolicy } from "@/lib/privacy-policy";
+import {
+  CHRISTMAS_TAG,
+  SEASON_CONTENT_KEY,
+  indiaToday,
+  mergeStoredSeason,
+  seasonStatus,
+  type ChristmasContent,
+} from "@/lib/season";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_SECTIONS,
@@ -33,6 +43,52 @@ export const getHomepageContent = cache(async (): Promise<HomepageContent> => {
       : DEFAULT_HOMEPAGE_CONTENT;
   } catch {
     return DEFAULT_HOMEPAGE_CONTENT;
+  }
+});
+
+export type Season = {
+  theme: "christmas";
+  christmas: ChristmasContent;
+  today: string;
+  // Whether a product marked as a Christmas gift can be bought right now.
+  hasGifts: boolean;
+  heroImageUrl: string | null;
+};
+
+// The season showing today, or null for the normal shop.
+export const getSeason = cache(async (): Promise<Season | null> => {
+  try {
+    const saved = await db.query<{ content: unknown; object_key: string | null }>(
+      `SELECT w.content, ma.object_key
+       FROM website_content AS w
+       LEFT JOIN website_content_media AS m
+         ON m.website_content_id = w.id AND m.slot_key = 'hero'
+       LEFT JOIN media_assets AS ma ON ma.id = m.media_asset_id
+       WHERE w.content_key = $1 AND w.publication_status = 'published'`,
+      [SEASON_CONTENT_KEY],
+    );
+    const settings = mergeStoredSeason(saved.rows[0]?.content);
+    const today = indiaToday();
+    if (settings.theme === "default" || seasonStatus(settings, today) !== "on") return null;
+    const gifts = await db.query(
+      `SELECT 1
+       FROM products AS p
+       JOIN categories AS c ON c.id = p.category_id
+       JOIN product_availability AS pa ON pa.product_id = p.id
+       WHERE ${publicProductWhere("AND c.is_active AND $1 = ANY(p.tags)")}
+       LIMIT 1`,
+      [CHRISTMAS_TAG],
+    );
+    const key = saved.rows[0].object_key;
+    return {
+      theme: settings.theme,
+      christmas: settings.christmas,
+      today,
+      hasGifts: gifts.rows.length > 0,
+      heroImageUrl: key ? getProductImageUrl(key) : null,
+    };
+  } catch {
+    return null;
   }
 });
 

@@ -9,11 +9,13 @@ import {
   type ReactNode,
 } from "react";
 import {
+  PRODUCT_TAGS,
   PRODUCT_UNITS,
   stockQuantityError,
   type BulkPricingTier,
   type ProductFormValues,
   type ProductImageFile,
+  type ProductTag,
 } from "./product-types";
 import { ProductMultiSelect } from "./product-multi-select";
 import { ProductPhotoEditor } from "./product-photo-editor";
@@ -900,6 +902,23 @@ export function ProductForm({
           placeholder="Choose a fragrance"
           values={values.fragranceNames}
         />
+        {Object.entries(PRODUCT_TAGS).map(([id, label]) => {
+          const tag = id as ProductTag;
+          return (
+            <label className="product-tag-choice" key={id}>
+              <input
+                checked={values.tags.includes(tag)}
+                onChange={(event) =>
+                  updateField("tags", event.target.checked ? [...values.tags, tag] : values.tags.filter((item) => item !== tag))}
+                type="checkbox"
+              />
+              <span>
+                {label}
+                <small>Adds a badge and lists it on the gifts page while that season is on.</small>
+              </span>
+            </label>
+          );
+        })}
       </ProductFormSection>
       </div>
       </div>

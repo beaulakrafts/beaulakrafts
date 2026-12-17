@@ -65,8 +65,8 @@ export function ImagePicker({
         <h2 id="image-picker-title">Choose from Images</h2>
         <p>
           {chosen.length >= limit
-            ? "This product has room for no more photos."
-            : `You can choose up to ${limit}. The first one you pick comes first.`}
+            ? limit === 1 ? "Photo chosen. Choose it again to undo." : "This product has room for no more photos."
+            : limit === 1 ? "Choose one photo." : `You can choose up to ${limit}. The first one you pick comes first.`}
         </p>
       </div>
       {images && images.length > 0 && (

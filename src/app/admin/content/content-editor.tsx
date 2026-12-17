@@ -5,16 +5,14 @@ import { useState, type FormEvent, type ReactNode } from "react";
 import { UspIcon } from "@/components/usp-icon";
 import {
   HOMEPAGE_SECTION_LABELS,
-  MAX_ANNOUNCEMENTS,
   MAX_FEATURED_ITEMS,
   USP_ICON_LABELS,
-  WHATSAPP_LINK,
-  type AnnouncementMessage,
   type HomepageContent,
   type HomepageSectionId,
   type UspIconId,
   type UspItem,
 } from "@/lib/content-validation";
+import { MessageList } from "./message-list";
 
 type Option = { id: string; name: string };
 
@@ -62,48 +60,6 @@ function Card({
   );
 }
 
-function LinkField({
-  id,
-  href,
-  disabled,
-  onChange,
-}: {
-  id: string;
-  href: string;
-  disabled: boolean;
-  onChange: (href: string) => void;
-}) {
-  // Keeps the address box open while it is still empty.
-  const [typing, setTyping] = useState(false);
-  const kind = href === WHATSAPP_LINK ? "whatsapp" : href || typing ? "address" : "none";
-  return (
-    <>
-      <div className="settings-field">
-        <label htmlFor={`${id}-kind`}>When tapped</label>
-        <select
-          disabled={disabled}
-          id={`${id}-kind`}
-          onChange={(e) => {
-            setTyping(e.target.value === "address");
-            onChange(e.target.value === "whatsapp" ? WHATSAPP_LINK : "");
-          }}
-          value={kind}
-        >
-          <option value="none">Nothing (text only)</option>
-          <option value="whatsapp">Open WhatsApp</option>
-          <option value="address">Open a page</option>
-        </select>
-      </div>
-      {kind === "address" && (
-        <div className="settings-field">
-          <label htmlFor={`${id}-href`}>Page address (/shop or https://)</label>
-          <input disabled={disabled} id={`${id}-href`} maxLength={200} onChange={(e) => onChange(e.target.value)} value={href} />
-        </div>
-      )}
-    </>
-  );
-}
-
 export function ContentEditor(props: Props) {
   const router = useRouter();
   const initial = props.draft ?? props.live;
@@ -126,17 +82,6 @@ export function ContentEditor(props: Props) {
       ...current,
       [section]: { ...current[section], [key]: value },
     }));
-  }
-
-  function setMessages(update: (messages: AnnouncementMessage[]) => AnnouncementMessage[]) {
-    setContent((current) => ({
-      ...current,
-      announcement: { messages: update(current.announcement.messages) },
-    }));
-  }
-
-  function setMessageAt(index: number, change: Partial<AnnouncementMessage>) {
-    setMessages((messages) => messages.map((item, i) => (i === index ? { ...item, ...change } : item)));
   }
 
   function setUspAt(index: number, change: Partial<UspItem>) {
@@ -407,31 +352,12 @@ export function ContentEditor(props: Props) {
             Write {"{delivery}"} where you want your delivery charge to appear. It always matches Settings.
             A message that opens a category page stays hidden until that category has a product to buy.
           </p>
-          {content.announcement.messages.map((item, index) => (
-            <fieldset className="content-repeat" key={`${index}-${content.announcement.messages.length}`}>
-              <legend>Message {index + 1}</legend>
-              <div className="settings-form">
-                {field(`announcement-${index}`, "Text", item.text, (v) => setMessageAt(index, { text: v }), { max: 80, wide: true })}
-                <LinkField disabled={!editable} href={item.href} id={`announcement-${index}`} onChange={(href) => setMessageAt(index, { href })} />
-              </div>
-              {editable && (
-                <button
-                  aria-label={`Remove message ${index + 1}`}
-                  className="settings-button-secondary"
-                  disabled={content.announcement.messages.length === 1}
-                  onClick={() => setMessages((messages) => messages.filter((_, i) => i !== index))}
-                  type="button"
-                >
-                  Remove
-                </button>
-              )}
-            </fieldset>
-          ))}
-          {editable && content.announcement.messages.length < MAX_ANNOUNCEMENTS && (
-            <button className="settings-button-secondary" onClick={() => setMessages((messages) => [...messages, { text: "", href: "" }])} type="button">
-              Add a message
-            </button>
-          )}
+          <MessageList
+            disabled={!editable}
+            idPrefix="announcement"
+            messages={content.announcement.messages}
+            onChange={(messages) => setContent((current) => ({ ...current, announcement: { messages } }))}
+          />
         </Card>
 
         <Card id="content-promo" title="Promotional banner" description="Optional strip shown above the header.">

@@ -4,7 +4,8 @@ import type { PublicCategory } from "@/lib/public-catalog";
 import { CookieNotice } from "./cookie-notice";
 import { WhatsAppIcon } from "./icons";
 import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
-import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
+import { getPrivacyPolicy, getSeason, getStoreSettings } from "@/lib/public-content";
+import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 import { ORDER_EMAIL, ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import { POLICIES } from "@/lib/policies";
 
@@ -13,10 +14,11 @@ export async function Footer({
 }: {
   categories?: PublicCategory[];
 }) {
-  const [{ store, storefront }, policy, cookieStore] = await Promise.all([
+  const [{ store, storefront }, policy, cookieStore, season] = await Promise.all([
     getStoreSettings(),
     getPrivacyPolicy(),
     cookies(),
+    getSeason(),
   ]);
   return (
     <footer className="site-footer" id="footer">
@@ -33,6 +35,7 @@ export async function Footer({
         <div className="footer-column">
           <h2>Explore</h2>
           <Link href="/shop">Shop all</Link>
+          {season?.hasGifts && <Link href={CHRISTMAS_GIFTS_PATH}>{season.christmas.linkText}</Link>}
           {categories.slice(0, 4).map((category) => (
             <Link
               href={`/category/${category.slug}`}

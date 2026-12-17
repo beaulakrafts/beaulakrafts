@@ -8,6 +8,7 @@ export type AdminNavigationIcon =
   | "customers"
   | "enquiries"
   | "content"
+  | "themes"
   | "settings";
 
 export type AdminNavigationItem = {
@@ -84,6 +85,13 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     label: "Website Content",
     icon: "content",
     href: "/admin/content",
+    viewPermission: "content.view",
+  },
+  {
+    id: "themes",
+    label: "Themes",
+    icon: "themes",
+    href: "/admin/themes",
     viewPermission: "content.view",
   },
   {

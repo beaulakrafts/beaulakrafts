@@ -2,13 +2,14 @@
 
 import Link from "next/link";
 import { useEffect, useState } from "react";
+import { Sleigh, StarRow } from "@/components/season-art";
 import type { ShownMessage } from "@/lib/announcement-messages";
 
 const INTERVAL_MS = 4000;
 
 // Every message stays in the page for screen readers; only sighted visitors see them take turns.
 // There is no live region, so a change is never announced.
-export function AnnouncementBar({ messages }: { messages: ShownMessage[] }) {
+export function AnnouncementBar({ christmas, messages }: { christmas: boolean; messages: ShownMessage[] }) {
   const [active, setActive] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
@@ -37,7 +38,7 @@ export function AnnouncementBar({ messages }: { messages: ShownMessage[] }) {
 
   return (
     <div
-      className="announcement"
+      className={christmas ? "announcement christmas-banner" : "announcement"}
       onBlur={() => {
         setFocused(false);
         if (still) setActive(0);
@@ -45,6 +46,7 @@ export function AnnouncementBar({ messages }: { messages: ShownMessage[] }) {
       onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
       onPointerLeave={() => setHovered(false)}
     >
+      {christmas && <Sleigh />}
       <ul className="announcement-messages">
         {messages.map(({ text, href, external }, index) => {
           // A focused link has to be visible, so focusing one brings up its message.
@@ -65,6 +67,7 @@ export function AnnouncementBar({ messages }: { messages: ShownMessage[] }) {
           );
         })}
       </ul>
+      {christmas && <StarRow />}
     </div>
   );
 }

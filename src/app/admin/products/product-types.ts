@@ -27,6 +27,10 @@ export const PRODUCT_UNITS = [
 
 export type ProductUnit = (typeof PRODUCT_UNITS)[number];
 
+// Saved on the product; each one matches a season in lib/season.ts.
+export const PRODUCT_TAGS = { christmas: "Christmas gift" } as const;
+export type ProductTag = keyof typeof PRODUCT_TAGS;
+
 export type ProductImageFile = {
   id: string;
   name: string;
@@ -70,6 +74,7 @@ export type ProductFormValues = {
   productWeight: string;
   productWeightUnit: string;
   fragranceNames: string[];
+  tags: ProductTag[];
   customisation: ProductCustomisation;
   status: EditableProductStatus;
   seoTitle: string;
@@ -106,6 +111,7 @@ export function createEmptyProductForm(): ProductFormValues {
     productWeight: "",
     productWeightUnit: "",
     fragranceNames: [],
+    tags: [],
     customisation: {
       fragrance: false,
       colour: false,

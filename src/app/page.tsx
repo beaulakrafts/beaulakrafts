@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { Fragment, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import { Announcement } from "../components/announcement";
@@ -8,13 +8,17 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { Hero } from "../components/hero";
 import { CollectionCard } from "../components/collection-card";
 import { ProductCard } from "../components/product-card";
+import { ChristmasGifting } from "../components/christmas-gifting";
+import { ChristmasHero } from "../components/christmas-hero";
+import { HeadingStar } from "../components/season-art";
 import { UspStrip } from "../components/usp-strip";
 import type { HomepageSectionId } from "@/lib/content-validation";
 import {
   getPublicCategories,
   getPublicProducts,
 } from "@/lib/public-catalog";
-import { getHomepageContent } from "@/lib/public-content";
+import { getHomepageContent, getSeason } from "@/lib/public-content";
+import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 
 // Reads the live catalogue and stock, so render on request rather than at build time.
 export const dynamic = "force-dynamic";
@@ -22,10 +26,11 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const closed = await shopClosedPage();
   if (closed) return closed;
-  const [products, categories, content] = await Promise.all([
+  const [products, categories, content, season] = await Promise.all([
     getPublicProducts(),
     getPublicCategories(),
     getHomepageContent(),
+    getSeason(),
   ]);
 
   // Featured selections that are no longer public are skipped.
@@ -56,9 +61,21 @@ export default async function Home() {
   const firstProduct = featuredProducts[0] ?? photographed[0];
   const storyProduct = photographed.find(({ id }) => id !== firstProduct?.id);
 
+  const christmas = season?.christmas;
+  const giftsHref = season?.hasGifts ? CHRISTMAS_GIFTS_PATH : "/shop";
+  const heroProduct = photographed.find(({ product }) => /peony/i.test(product.name)) ?? photographed[0];
+  const heroImage = season?.heroImageUrl
+    ? { url: season.heroImageUrl, alt: season.christmas.hero.imageAlt }
+    : heroProduct
+      ? { url: heroProduct.image, alt: heroProduct.product.name }
+      : null;
+  const productWords = christmas
+    ? { ...christmas.products, eyebrow: christmas.products.label }
+    : content.bestsellers;
+
   const sections: Record<HomepageSectionId, ReactNode> = {
     collections: !showCollections ? null : (
-      <section className="section collection-section" id="collections" key="collections">
+      <section className="section collection-section" id="collections">
         <div className="section-heading">
           <p className="eyebrow">{content.collections.eyebrow}</p>
           <h2>{content.collections.heading}</h2>
@@ -78,11 +95,12 @@ export default async function Home() {
       </section>
     ),
     bestsellers: featuredProducts.length === 0 ? null : (
-      <section className="section bestsellers-section" id="bestsellers" key="bestsellers">
+      <section className="section bestsellers-section" id="bestsellers">
         <div className="section-heading">
-          <p className="eyebrow">{content.bestsellers.eyebrow}</p>
-          <h2>{content.bestsellers.heading}</h2>
-          <p className="section-intro">{content.bestsellers.intro}</p>
+          {christmas && <HeadingStar />}
+          <p className="eyebrow">{productWords.eyebrow}</p>
+          <h2>{productWords.heading}</h2>
+          <p className="section-intro">{productWords.intro}</p>
         </div>
         <div className="product-grid">
           {featuredProducts.map(({ product }) => (
@@ -95,7 +113,6 @@ export default async function Home() {
       <section
         className={storyProduct ? "story-section" : "story-section story-section-plain"}
         id="story"
-        key="story"
       >
         {storyProduct && (
           <div className="story-image-wrap">
@@ -127,7 +144,7 @@ export default async function Home() {
       </section>
     ),
     instagram: studioProducts.length < 3 ? null : (
-      <section className="section instagram-section" id="instagram" key="instagram">
+      <section className="section instagram-section" id="instagram">
         <div className="section-heading">
           <p className="eyebrow">From the BeaulaKrafts studio</p>
           <h2>A closer look</h2>
@@ -170,11 +187,25 @@ export default async function Home() {
       )}
       <Header categories={categories} />
       <main>
-        <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
-        {content.usp.visible && <UspStrip items={content.usp.items} />}
-        {content.sectionOrder.map((id) =>
-          content[id].visible ? sections[id] : null,
+        {season ? (
+          <ChristmasHero
+            content={season.christmas}
+            image={heroImage}
+            shopHref={giftsHref}
+            today={season.today}
+          />
+        ) : (
+          <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
         )}
+        {content.usp.visible && <UspStrip items={content.usp.items} />}
+        {content.sectionOrder.map((id) => (
+          <Fragment key={id}>
+            {content[id].visible && sections[id]}
+            {id === "bestsellers" && christmas?.gifting.visible && (
+              <ChristmasGifting content={christmas.gifting} shopHref={giftsHref} />
+            )}
+          </Fragment>
+        ))}
       </main>
       <Footer categories={categories} />
     </>

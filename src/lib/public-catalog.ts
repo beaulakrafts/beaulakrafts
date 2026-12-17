@@ -4,6 +4,9 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
+import { getSeason } from "@/lib/public-content";
+import { publicProductWhere } from "@/lib/public-product-filter";
+import { CHRISTMAS_TAG } from "@/lib/season";
 
 export type PublicProductImage = {
   id: string;
@@ -40,6 +43,10 @@ export type PublicProduct = {
   minimumOrderQuantity: number;
   availableQuantity: number;
   inStock: boolean;
+  // Only read for the shop pages; checkout does not need them.
+  tags?: string[];
+  // Shown on the photo while the matching season is on.
+  seasonBadge?: string | null;
   fragrances: string[];
   customisations: {
     fragrance: boolean;
@@ -52,6 +59,7 @@ export type PublicProduct = {
 };
 
 type ProductRow = {
+  tags: string[];
   id: string;
   name: string;
   seo_slug: string | null;
@@ -90,21 +98,15 @@ type CustomisationRow = {
   custom_quantities: boolean;
 };
 
-function publicProductWhere(extraWhere = "") {
-  return `p.publication_status = 'published'
-          AND p.sales_status = 'available'
-          AND pa.catalog_status = 'active'
-          ${extraWhere}`;
-}
-
 async function mapPublicProducts(
   rows: ProductRow[],
 ): Promise<PublicProduct[]> {
   if (!rows.length) return [];
 
   const productIds = rows.map((row) => row.id);
-  const [imageResult, fragranceResult, customisationResult] =
+  const [season, imageResult, fragranceResult, customisationResult] =
     await Promise.all([
+      getSeason(),
       db.query<ImageRow>(
         `SELECT pi.product_id, pi.id, ma.original_filename, pi.alt_text,
                 ma.object_key, pi.display_order
@@ -181,6 +183,8 @@ async function mapPublicProducts(
       minimumOrderQuantity: row.minimum_order_quantity,
       availableQuantity,
       inStock: availableQuantity > 0,
+      tags: row.tags,
+      seasonBadge: season && row.tags.includes(CHRISTMAS_TAG) ? season.christmas.products.badge : null,
       fragrances: fragrancesByProduct.get(row.id) ?? [],
       customisations: {
         fragrance: customisation?.fragrance ?? false,
@@ -225,7 +229,7 @@ export async function getActiveCategories(): Promise<PublicCategory[]> {
 
 export async function getPublicProducts(): Promise<PublicProduct[]> {
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -259,7 +263,7 @@ export async function getPublicCategoryProducts(
   if (!category) return null;
 
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -281,7 +285,7 @@ export async function getPublicProductBySlug(
   slug: string,
 ): Promise<PublicProduct | null> {
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -302,7 +306,7 @@ export async function getPublicProductBySlug(
 async function getBasicCartProducts(ids: string[]): Promise<PublicProduct[]> {
   if (!ids.length) return [];
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,

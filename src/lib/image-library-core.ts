@@ -58,6 +58,6 @@ export async function deleteImageRecord(client: Queryable, imageId: string) {
   }
   const existing = await client.query(`SELECT id FROM media_assets WHERE id = $1`, [imageId]);
   throw existing.rows.length
-    ? new ProductCatalogError(409, "This photo is used by a product, or by one you removed, so it was kept.")
+    ? new ProductCatalogError(409, "This photo is used by a product, by one you removed, or in your Christmas theme, so it was kept.")
     : new ProductCatalogError(404, "This photo has already been deleted. Reload the page.");
 }

@@ -22,9 +22,11 @@ export function ProductCard({ product }: { product: PublicProduct }) {
           ) : (
             <ProductArt hint={`${product.category.name} ${name}`} sizes={IMAGE_SIZES} />
           )}
-          {product.inStock ? null : (
+          {!product.inStock ? (
             <span className="product-tag">Out of stock</span>
-          )}
+          ) : product.seasonBadge ? (
+            <span className="product-tag season-badge">{product.seasonBadge}</span>
+          ) : null}
         </span>
         <span className="product-name">{name}</span>
         <span className="product-price">{formatPrice(price)}</span>
