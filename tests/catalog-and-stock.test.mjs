@@ -124,6 +124,19 @@ test("parseProductInput accepts a valid product and trims values", () => {
   assert.equal(input.minimumOrderQuantity, 1);
 });
 
+test("parseProductInput keeps the chosen saved photo and rejects a bad one", () => {
+  const id = randomUUID();
+  const mediaAssetId = randomUUID();
+  const form = (image) => productForm({ images: [image], mainImageId: id });
+  assert.deepEqual(parseProductInput(form({ id, name: "a.jpg", mediaAssetId })).images, [
+    { id, name: "a.jpg", mediaAssetId },
+  ]);
+  assert.throws(
+    () => parseProductInput(form({ id, name: "a.jpg", mediaAssetId: "nope" })),
+    ProductCatalogError,
+  );
+});
+
 test("parseProductInput rejects invalid products", () => {
   for (const patch of [
     { name: "" },

@@ -626,6 +626,7 @@ export function ProductForm({
             ref={uploadInput}
             type="file"
           />
+          <div className="product-photo-buttons">
           <label className="product-button product-button-primary product-file-button" htmlFor="product-images">
             <span aria-hidden="true">+</span> Upload photos
           </label>
@@ -637,6 +638,7 @@ export function ProductForm({
           >
             Choose from Images
           </button>
+          </div>
           <p className="product-field-hint">
             Up to 10 photos. The first one is the main photo. New uploads can be cropped, turned and brightened, and are saved in Images too.
           </p>

@@ -81,8 +81,10 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
     case "settings":
       return (
         <>
-          <circle cx="12" cy="12" r="3" />
-          <path d="m19.4 15 .1.1 1.1.9-1.2 2.1-1.4-.5a7.8 7.8 0 0 1-1.8 1l-.2 1.4h-2.4l-.3-1.4a7.8 7.8 0 0 1-1.8-1l-1.4.5-1.2-2.1 1.1-.9a7 7 0 0 1 0-2l-1.1-.9 1.2-2.1 1.4.5a7.8 7.8 0 0 1 1.8-1l.3-1.4h2.4l.2 1.4a7.8 7.8 0 0 1 1.8 1l1.4-.5 1.2 2.1-1.1.9a7 7 0 0 1-.1 1.9Z" />
+          <path d="M4 7h9M17 7h3M4 12h3M11 12h9M4 17h7M15 17h5" />
+          <circle cx="15" cy="7" r="2" />
+          <circle cx="9" cy="12" r="2" />
+          <circle cx="13" cy="17" r="2" />
         </>
       );
   }

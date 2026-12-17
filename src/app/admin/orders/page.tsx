@@ -23,6 +23,20 @@ export const metadata: Metadata = {
   },
 };
 
+// Green is done, blue needs you, yellow is waiting, grey is closed.
+const STATUS_TONES: Record<string, string> = {
+  delivered: "status-done",
+  shipped: "status-done",
+  paid: "status-todo",
+  processing: "status-todo",
+  partially_shipped: "status-todo",
+  manual_payment_review: "status-problem",
+  payment_failed: "status-problem",
+  expired_payment: "status-closed",
+  cancelled: "status-closed",
+  refunded: "status-closed",
+};
+
 export default async function OrdersPage({
   searchParams,
 }: {
@@ -66,7 +80,7 @@ export default async function OrdersPage({
           </div>
         </header>
 
-        <section className="fragrance-add-panel" aria-label="Filter orders">
+        <section className="fragrance-add-panel order-filters" aria-label="Filter orders">
           <form className="category-form" method="get">
             <div className="category-form-field category-form-wide">
               <label htmlFor="order-search">Search</label>
@@ -174,7 +188,7 @@ export default async function OrdersPage({
                         {order.paymentNeedsReconciliation && <><br /><small>{order.reconciliationReason ?? "Reconciliation needed"}</small></>}
                       </td>
                       <td>
-                        <span className="fragrance-status fragrance-status-active">
+                        <span className={`fragrance-status ${STATUS_TONES[order.fulfilmentStatus] ?? "status-waiting"}`}>
                           {ORDER_STATUS_LABELS[order.fulfilmentStatus] ?? order.fulfilmentStatus}
                         </span>
                       </td>

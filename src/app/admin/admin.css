@@ -1302,7 +1302,7 @@
 }
 
 /* The browser's own file control is hidden; its label is the button. */
-.product-field .product-file-input {
+:is(.product-field, .image-drop) .product-file-input {
   position: absolute;
   width: 1px;
   height: 1px;
@@ -1323,7 +1323,8 @@
   justify-self: start;
 }
 
-.product-file-input:focus-visible + .product-file-button {
+.product-file-input:focus-visible + .product-file-button,
+.product-file-input:focus-visible + .product-photo-buttons .product-file-button {
   outline: 2px solid #005bd3;
   outline-offset: 3px;
 }
@@ -2965,8 +2966,8 @@ a.settings-button {
 /* Images: the photo library and the window for choosing from it. */
 .image-drop {
   padding: 30px 20px;
+  position: relative;
   border: 1px dashed #b5b5b5;
-  margin-bottom: 16px;
   background: var(--admin-white);
   text-align: center;
 }
@@ -2982,8 +2983,15 @@ a.settings-button {
   font-size: 13px;
 }
 
-.product-library-button {
-  margin-left: 8px;
+.product-photo-buttons {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.admin-route .product-photo-buttons .product-button {
+  min-height: 44px;
+  font-size: 14px;
 }
 
 .image-library-panel {
@@ -3385,6 +3393,96 @@ a.settings-button {
   grid-template-columns: minmax(0, 1fr);
 }
 
+.admin-route :is(.product-table-wrap, .fragrance-table-wrap) {
+  position: relative;
+}
+
+.admin-route .settings-page {
+  max-width: none;
+}
+
+.admin-route .settings-card-header a,
+.admin-route .product-page-header a:not(.product-button),
+.admin-route td a {
+  color: #005bd3;
+}
+
+.admin-route :is(a):not(.product-button, .admin-navigation-link, .admin-storefront-link, .admin-brand):hover {
+  text-decoration: underline;
+}
+
+.admin-route .product-view-toggle {
+  border-radius: 10px;
+}
+
+.admin-route .settings-tiles {
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.admin-route .order-filters {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.order-filters .category-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  gap: 12px;
+}
+
+.order-filters .category-form-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+
+.order-filters .category-form-actions label {
+  display: flex;
+  align-items: center;
+  margin-right: auto;
+  gap: 8px;
+}
+
+.admin-route .order-filters input[type="checkbox"] {
+  width: 18px;
+  min-height: 18px;
+  flex: 0 0 auto;
+  padding: 0;
+}
+
+.admin-route .status-done {
+  background: #affebf;
+  color: #014b40;
+}
+
+.admin-route .status-todo {
+  background: #d5ebff;
+  color: #003a5a;
+}
+
+.admin-route .status-waiting {
+  background: #ffef9d;
+  color: #4f4700;
+}
+
+.admin-route .status-problem {
+  background: #fed1d7;
+  color: #8e0b21;
+}
+
+.admin-route .status-closed {
+  background: #ebebeb;
+  color: #616161;
+}
+
+#product-name {
+  width: 100%;
+}
+
+.product-form-column:first-child .product-field:has(> #product-name) {
+  grid-column: 1 / -1;
+}
+
 @media (max-width: 1000px) {
   .product-form-columns {
     grid-template-columns: minmax(0, 1fr);
@@ -3394,6 +3492,7 @@ a.settings-button {
 @media (max-width: 900px) {
   .admin-shell {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: auto auto 1fr;
   }
 
   .admin-sidebar {
@@ -3456,4 +3555,14 @@ a.settings-button {
   .admin-route :is(input:not([type="checkbox"], [type="radio"], [type="range"]), select, textarea) {
     font-size: 16px;
   }
+}
+
+.admin-route .order-filters .fragrance-action-button {
+  display: inline-flex;
+  min-height: 36px;
+  align-items: center;
+}
+
+.product-management > [aria-live]:empty {
+  margin-top: -20px;
 }
