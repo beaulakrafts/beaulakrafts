@@ -1913,10 +1913,6 @@ img {
     min-height: 0;
   }
 
-  .product-detail-gallery {
-    aspect-ratio: 1;
-  }
-
   .product-detail-image-placeholder {
     height: 100%;
   }
