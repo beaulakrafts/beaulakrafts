@@ -2,7 +2,7 @@
 
 :root {
   --beige: #d9b99b;
-  --gold: #85663a;
+  --gold: #7c5e34;
   --plum: #321b2b;
   --plum-hover: #4d3044;
   --charcoal: #241f22;
@@ -21,10 +21,6 @@
 
 * {
   box-sizing: border-box;
-}
-
-html {
-  scroll-behavior: smooth;
 }
 
 /* Section links stop below the sticky header instead of underneath it. */
@@ -515,11 +511,6 @@ img {
 
 .collection-image img {
   object-fit: cover;
-  transition: transform 350ms ease;
-}
-
-.collection-card:hover .collection-image img {
-  transform: scale(1.045);
 }
 
 .collection-details {
@@ -581,11 +572,6 @@ img {
 
 .product-image img {
   object-fit: cover;
-  transition: transform 350ms ease;
-}
-
-.product-card:hover .product-image img {
-  transform: scale(1.04);
 }
 
 .product-tag {
@@ -683,12 +669,10 @@ img {
 .catalogue-heading h1 {
   margin: 0;
   color: var(--charcoal);
-  font-family: inherit;
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  line-height: 1.35;
-  text-transform: uppercase;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .catalogue-categories {
@@ -1157,12 +1141,10 @@ img {
 .cart-heading h1 {
   margin: 0;
   color: var(--charcoal);
-  font-family: inherit;
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  line-height: 1.35;
-  text-transform: uppercase;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .cart-status {
@@ -1313,12 +1295,10 @@ img {
 .checkout-heading h1 {
   margin: 0;
   color: var(--charcoal);
-  font-family: inherit;
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 500;
-  letter-spacing: 0.12em;
-  line-height: 1.35;
-  text-transform: uppercase;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .checkout-heading > p:last-child {
@@ -2207,11 +2187,10 @@ summary:active {
 .policy-page h1 {
   margin: 0;
   color: var(--charcoal);
-  font-size: clamp(22px, 2.4vw, 30px);
-  font-weight: 500;
-  letter-spacing: 0.1em;
-  line-height: 1.35;
-  text-transform: uppercase;
+  font-size: clamp(28px, 2.8vw, 40px);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .policy-page h2 {
@@ -2304,10 +2283,10 @@ summary:active {
 .shop-closed h1 {
   margin: 0;
   color: var(--plum);
-  font-family: inherit;
   font-size: clamp(28px, 4vw, 40px);
+  font-family: var(--font-playfair-display), Georgia, serif;
   font-weight: 400;
-  line-height: 1.25;
+  line-height: 1.2;
 }
 
 .shop-closed-message {
@@ -2348,11 +2327,11 @@ summary:active {
 .payment-card h1 {
   margin: 0;
   color: var(--plum);
-  font-family: inherit;
   font-size: 28px;
-  font-weight: 400;
-  line-height: 1.3;
   text-align: center;
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-weight: 400;
+  line-height: 1.2;
 }
 
 .payment-card .payment-lead {

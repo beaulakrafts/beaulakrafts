@@ -191,7 +191,25 @@ async function mapPublicProducts(
   });
 }
 
+// The categories customers see: one with nothing to buy stays hidden.
 export async function getPublicCategories(): Promise<PublicCategory[]> {
+  const result = await db.query<PublicCategory>(
+    `SELECT c.id, c.name, c.slug
+     FROM categories AS c
+     WHERE c.is_active
+       AND EXISTS (
+         SELECT 1
+         FROM products AS p
+         JOIN product_availability AS pa ON pa.product_id = p.id
+         WHERE ${publicProductWhere("AND p.category_id = c.id")}
+       )
+     ORDER BY c.sort_order, lower(c.name)`,
+  );
+  return result.rows;
+}
+
+// Every active category, for choosing them in the admin.
+export async function getActiveCategories(): Promise<PublicCategory[]> {
   const result = await db.query<PublicCategory>(
     `SELECT c.id, c.name, c.slug
      FROM categories AS c

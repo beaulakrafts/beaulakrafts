@@ -17,7 +17,7 @@ import {
   HOMEPAGE_CONTENT_KEY,
   HOMEPAGE_DRAFT_KEY,
 } from "@/lib/public-content";
-import { getPublicCategories, getPublicProducts } from "@/lib/public-catalog";
+import { getActiveCategories, getPublicProducts } from "@/lib/public-catalog";
 
 export type ContentEditorData = {
   live: HomepageContent;
@@ -57,7 +57,7 @@ export async function getContentEditorData(): Promise<ContentEditorData> {
        FROM website_content WHERE content_key = ANY($1::text[])`,
       [[HOMEPAGE_CONTENT_KEY, HOMEPAGE_DRAFT_KEY]],
     ),
-    getPublicCategories(),
+    getActiveCategories(),
     getPublicProducts(),
     hasPermission("content.update"),
     hasPermission("content.publish"),
@@ -85,7 +85,7 @@ export async function getContentEditorData(): Promise<ContentEditorData> {
 
 async function assertSelectionsExist(content: HomepageContent) {
   const [categories, products] = await Promise.all([
-    getPublicCategories(),
+    getActiveCategories(),
     getPublicProducts(),
   ]);
   const categoryIds = new Set(categories.map((c) => c.id.toLowerCase()));
