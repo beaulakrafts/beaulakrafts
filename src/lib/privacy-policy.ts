@@ -62,11 +62,12 @@ You can remove these at any time by clearing this site's data in your browser. D
 - Netlify, Neon and Cloudflare, which host our website, database and photos
 
 Some of these services keep information on servers outside India. We may also share information when the law requires it.`,
-    retention: `Order and payment records: [TO CONFIRM: how long you keep them].
+    retention: `We keep order records for 8 years from the end of the financial year of the order, to meet tax and GST record-keeping requirements. These include your name, addresses, items, amounts, invoice and payment details. We keep them longer only if they are needed for a legal dispute, tax assessment or investigation.
 
-WhatsApp messages and emails: [TO CONFIRM: how long you keep them].
+For WhatsApp messages and emails:
 
-We may need to keep some records for longer where the law requires it.`,
+- General enquiries are deleted 12 months after the last message.
+- Messages about a specific order, complaint or refund are kept for as long as that order's records.`,
     rights: `You can ask us to:
 
 - show you the personal information we hold about you
