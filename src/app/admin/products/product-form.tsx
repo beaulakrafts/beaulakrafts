@@ -873,7 +873,7 @@ export function ProductForm({
           onChange={(value) =>
             updateField(
               "status",
-              value === "yes" ? "Active" : initialValues.status === "Discontinued" ? "Discontinued" : "Draft",
+              value === "yes" ? "Active" : initialValues.status === "Archived" ? "Archived" : "Draft",
             )
           }
           options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No, keep it hidden" }]}

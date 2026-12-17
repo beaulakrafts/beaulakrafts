@@ -4,7 +4,7 @@ export const PRODUCT_STATUSES = [
   "Draft",
   "Active",
   "Out of Stock",
-  "Discontinued",
+  "Archived",
 ] as const;
 
 export type ProductStatus = (typeof PRODUCT_STATUSES)[number];
@@ -12,7 +12,7 @@ export type EditableProductStatus = Exclude<ProductStatus, "Out of Stock">;
 export const PRODUCT_EDITABLE_STATUSES: EditableProductStatus[] = [
   "Draft",
   "Active",
-  "Discontinued",
+  "Archived",
 ];
 
 export const PRODUCT_UNITS = [

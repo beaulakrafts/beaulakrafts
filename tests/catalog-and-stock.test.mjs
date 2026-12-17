@@ -143,7 +143,7 @@ test("parseProductInput rejects invalid products", () => {
     { retailPrice: "12.345" },
     { retailPrice: "-1" },
     { unit: "Barrel" },
-    { status: "Archived" },
+    { status: "Deleted" },
     { seoSlug: "Not A Slug" },
     { minimumOrderQuantity: "0" },
     { productWeight: "5" },
@@ -170,12 +170,12 @@ test("publishing and discontinuing require their own permissions", () => {
     }),
     null,
   );
-  assert.equal(statusNeedsPermission("Discontinued"), "products.discontinue");
+  assert.equal(statusNeedsPermission("Archived"), "products.discontinue");
   assert.deepEqual(stateForStatus("Active"), {
     publication_status: "published",
     sales_status: "available",
   });
-  assert.equal(stateForStatus("Discontinued").sales_status, "discontinued");
+  assert.equal(stateForStatus("Archived").sales_status, "discontinued");
 });
 
 test("fragrance validation trims names and rejects bad input", () => {

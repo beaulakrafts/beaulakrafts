@@ -7,11 +7,12 @@ type ProductListProps = {
   emptyState: ReactNode;
   products: ProductRecord[];
   view: "table" | "grid";
+  onArchive: (product: ProductRecord) => void;
   onStock: (product: ProductRecord) => void;
   onEdit: (productId: string) => void;
   onRemove: (product: ProductRecord) => void;
   onView: (productId: string) => void;
-  removingId: string | null;
+  busyId: string | null;
 };
 
 function ProductThumbnail({ product }: { product: ProductRecord }) {
@@ -51,14 +52,16 @@ function ProductStatus({ status }: { status: ProductRecord["status"] }) {
 
 function ProductActions({
   product,
+  onArchive,
   onStock,
   onEdit,
   onRemove,
   onView,
-  removingId,
-}: Pick<ProductListProps, "onStock" | "onEdit" | "onRemove" | "onView" | "removingId"> & {
+  busyId,
+}: Pick<ProductListProps, "onArchive" | "onStock" | "onEdit" | "onRemove" | "onView" | "busyId"> & {
   product: ProductRecord;
 }) {
+  const archived = product.status === "Archived";
   return (
     <div className="product-row-actions">
       <button
@@ -83,13 +86,21 @@ function ProductActions({
         Stock
       </button>
       <button
+        aria-label={`${archived ? "Restore" : "Archive"} ${product.name}`}
+        disabled={busyId !== null}
+        onClick={() => onArchive(product)}
+        type="button"
+      >
+        {archived ? "Restore" : "Archive"}
+      </button>
+      <button
         aria-label={`Remove ${product.name}`}
         className="product-row-remove"
-        disabled={removingId !== null}
+        disabled={busyId !== null}
         onClick={() => onRemove(product)}
         type="button"
       >
-        {removingId === product.id ? "Removing…" : "Remove"}
+        Remove
       </button>
     </div>
   );
@@ -99,11 +110,12 @@ export function ProductList({
   emptyState,
   products,
   view,
+  onArchive,
   onStock,
   onEdit,
   onRemove,
   onView,
-  removingId,
+  busyId,
 }: ProductListProps) {
   if (view === "grid") {
     return (
@@ -139,13 +151,13 @@ export function ProductList({
                     </div>
                   </dl>
                   <ProductActions
+                    onArchive={onArchive}
                     onStock={onStock}
-
                     onEdit={onEdit}
                     onRemove={onRemove}
                     onView={onView}
                     product={product}
-                    removingId={removingId}
+                    busyId={busyId}
                   />
                 </div>
               </article>
@@ -193,13 +205,13 @@ export function ProductList({
                 <td>{formatPrice(product.retailPrice)}</td>
                 <td>
                   <ProductActions
+                    onArchive={onArchive}
                     onStock={onStock}
-
                     onEdit={onEdit}
                     onRemove={onRemove}
                     onView={onView}
                     product={product}
-                    removingId={removingId}
+                    busyId={busyId}
                   />
                 </td>
               </tr>

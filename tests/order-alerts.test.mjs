@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { alertSenders, sendOrderAlerts } from "../src/lib/order-alerts.ts";
-import { removeProduct } from "../src/lib/product-removal.ts";
+import { removeProduct, setProductArchived } from "../src/lib/product-removal.ts";
 
 const id = "a1561f37-f273-4a43-91d2-8ebd67352e3b";
 const email = { RESEND_API_KEY: "re_test", ORDER_ALERT_EMAIL_TO: "owner@example.test" };
@@ -58,4 +58,18 @@ test("removing a product unpublishes it and reports one that is already gone", a
   await assert.rejects(removeProduct(client([]), id, "admin"), { status: 404 });
   await assert.rejects(removeProduct(client([{ id }]), "nope", "admin"), { status: 404 });
   assert.equal(calls.length, 2);
+});
+
+test("an archived product leaves the shop and comes back as it was", async () => {
+  const calls = [];
+  const client = (status) => ({ async query(sql, values) {
+    calls.push(sql, values[2]);
+    return { rows: status ? [{ publication_status: status }] : [] };
+  } });
+  assert.deepEqual(await setProductArchived(client("published"), id, "admin", true), { id, inShop: false });
+  assert.deepEqual(await setProductArchived(client("published"), id, "admin", false), { id, inShop: true });
+  assert.deepEqual(await setProductArchived(client("draft"), id, "admin", false), { id, inShop: false });
+  assert.deepEqual([calls[1], calls[3]], ["discontinued", "available"]);
+  assert.doesNotMatch(calls[0], /publication_status =/);
+  await assert.rejects(setProductArchived(client(null), id, "admin", true), { status: 404 });
 });

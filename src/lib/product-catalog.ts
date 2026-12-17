@@ -7,7 +7,7 @@ import {
   requirePermission,
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
-import { removeProduct } from "@/lib/product-removal";
+import { removeProduct, setProductArchived } from "@/lib/product-removal";
 import { freeWebAddress, nextProductCode } from "@/lib/product-identifiers";
 import {
   ProductCatalogError,
@@ -90,7 +90,7 @@ export { ProductCatalogError };
 
 function statusFromCatalog(catalogStatus: string): ProductStatus {
   if (catalogStatus === "draft") return "Draft";
-  if (catalogStatus === "discontinued") return "Discontinued";
+  if (catalogStatus === "discontinued") return "Archived";
   if (catalogStatus === "out_of_stock") return "Out of Stock";
   if (catalogStatus === "active") return "Active";
   throw new Error(`Unknown product catalog status: ${catalogStatus}`);
@@ -675,6 +675,17 @@ export async function removeAdminProduct(productId: string) {
   const { adminUserId } = await requireAdmin();
   await requirePermission("products.discontinue");
   return removeProduct(db, productId, adminUserId);
+}
+
+export async function archiveAdminProduct(productId: string, body: unknown) {
+  const { adminUserId } = await requireAdmin();
+  const archived = (body as { archived?: unknown } | null)?.archived;
+  if (typeof archived !== "boolean") {
+    throw new ProductCatalogError(400, "Choose whether to archive or restore the product.");
+  }
+  // Restoring can put a product back on sale, so it needs the same right as publishing one.
+  await requirePermission(archived ? "products.discontinue" : "products.publish");
+  return setProductArchived(db, productId, adminUserId, archived);
 }
 
 export function getProductApiError(error: unknown) {

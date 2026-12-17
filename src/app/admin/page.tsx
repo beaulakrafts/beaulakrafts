@@ -21,7 +21,7 @@ const PRODUCT_STATUS_LABELS: Record<string, string> = {
   active: "Active",
   out_of_stock: "Out of stock",
   draft: "Draft",
-  discontinued: "Discontinued",
+  discontinued: "Archived",
 };
 
 function StockList({

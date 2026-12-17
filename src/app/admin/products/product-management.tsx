@@ -50,7 +50,7 @@ export function ProductManagement({
   const [categoryFilter, setCategoryFilter] = useState("");
   const [statusFilter, setStatusFilter] = useState<ProductStatus | "">("");
   const [view, setView] = useState<"table" | "grid">("table");
-  const [removingId, setRemovingId] = useState<string | null>(null);
+  const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
   const [stockProductId, setStockProductId] = useState<string | null>(null);
   const previewUrls = useRef(new Set<string>());
@@ -173,7 +173,7 @@ export function ProductManagement({
       )
     ) return;
 
-    setRemovingId(product.id);
+    setBusyId(product.id);
     setNotice(null);
     try {
       const response = await fetch(`/api/admin/products/${product.id}`, { method: "DELETE" });
@@ -187,10 +187,47 @@ export function ProductManagement({
         failed: true,
       });
     } finally {
-      setRemovingId(null);
+      setBusyId(null);
     }
   }
 
+  async function setArchived(product: ProductRecord) {
+    const archived = product.status !== "Archived";
+    setBusyId(product.id);
+    setNotice(null);
+    try {
+      const response = await fetch(`/api/admin/products/${product.id}`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ archived }),
+      });
+      const result = (await response.json().catch(() => ({}))) as { error?: string; inShop?: boolean };
+      if (!response.ok) throw new Error(result.error);
+      setNotice({
+        text: archived
+          ? `"${product.name}" was archived and is no longer in your shop. To bring it back, open Archived products.`
+          : result.inShop
+            ? Number(product.stockQuantity) > 0
+              ? `"${product.name}" is back in your shop.`
+              : `"${product.name}" was restored. Add stock to show it in your shop.`
+            : `"${product.name}" was restored. It is still hidden: edit it to show it in your shop.`,
+        failed: false,
+      });
+      router.refresh();
+    } catch (error) {
+      setNotice({
+        text: (error instanceof Error && error.message) || "The product could not be changed. Please try again.",
+        failed: true,
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
+  const archivedCount = products.filter(({ status }) => status === "Archived").length;
+  // Nothing left to show once the last archived product is restored.
+  const showArchived = statusFilter === "Archived" && archivedCount > 0;
+  const activeFilter = statusFilter === "Archived" ? "" : statusFilter;
   const stockProduct = products.find((product) => product.id === stockProductId);
   const normalizedSearch = search.trim().toLowerCase();
   const filterCategories = getDistinctOptions([
@@ -204,7 +241,9 @@ export function ProductManagement({
       product.sku.toLowerCase().includes(normalizedSearch);
     const matchesCategory =
       !categoryFilter || [product.category, ...product.extraCategories].includes(categoryFilter);
-    const matchesStatus = !statusFilter || product.status === statusFilter;
+    const matchesStatus = showArchived
+      ? product.status === "Archived"
+      : product.status !== "Archived" && (!activeFilter || product.status === activeFilter);
     return matchesSearch && matchesCategory && matchesStatus;
   });
   const emptyState =
@@ -392,10 +431,10 @@ export function ProductManagement({
                   ) ?? "",
                 )
               }
-              value={statusFilter}
+              value={showArchived ? "Archived" : activeFilter}
             >
               <option value="">All statuses</option>
-              {PRODUCT_STATUSES.map((status) => (
+              {PRODUCT_STATUSES.filter((status) => status !== "Archived" || archivedCount > 0).map((status) => (
                 <option key={status} value={status}>
                   {status}
                 </option>
@@ -420,14 +459,24 @@ export function ProductManagement({
           </div>
         </div>
 
-        {filteredProducts.length > 0 && (
+        {(filteredProducts.length > 0 || archivedCount > 0) && (
           <div className="product-results-summary">
-            {filteredProducts.length}{" "}
+            {filteredProducts.length} {showArchived ? "archived " : ""}
             {filteredProducts.length === 1 ? "product" : "products"}
+            {archivedCount > 0 && (
+              <button
+                className="product-archived-link"
+                onClick={() => setStatusFilter(showArchived ? "" : "Archived")}
+                type="button"
+              >
+                {showArchived ? "Back to all products" : `Archived products (${archivedCount})`}
+              </button>
+            )}
           </div>
         )}
         <ProductList
           emptyState={emptyState}
+          onArchive={setArchived}
           onStock={(product) => {
             setNotice(null);
             setStockProductId(product.id);
@@ -436,7 +485,7 @@ export function ProductManagement({
           onRemove={removeProduct}
           onView={(productId) => setActivePanel({ type: "view", productId })}
           products={filteredProducts}
-          removingId={removingId}
+          busyId={busyId}
           view={view}
         />
       </section>

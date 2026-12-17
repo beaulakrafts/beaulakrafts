@@ -362,7 +362,7 @@ export function statusNeedsPermission(
       : null;
   }
   if (
-    nextStatus === "Discontinued" &&
+    nextStatus === "Archived" &&
     currentState?.sales_status !== "discontinued"
   ) {
     return "products.discontinue";

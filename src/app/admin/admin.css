@@ -1013,6 +1013,17 @@
   font-size: 13px;
 }
 
+.product-archived-link {
+  min-height: 32px;
+  margin-left: 14px;
+  border: 0;
+  background: none;
+  color: var(--admin-plum);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
 .product-table-wrap {
   overflow-x: auto;
   padding: 10px 18px 18px;
@@ -1084,7 +1095,7 @@
   color: #616161;
 }
 
-.product-status-discontinued {
+.product-status-archived {
   background: #ebebeb;
   color: #765d5d;
 }
