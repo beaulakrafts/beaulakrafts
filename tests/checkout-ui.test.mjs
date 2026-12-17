@@ -94,7 +94,7 @@ function harness({ checkoutEnabled = true, integrity = null, initialProductState
     stateIndex = 0;
     refIndex = 0;
     effects = [];
-    return exports.CheckoutPage({ checkoutEnabled, deliveryFee: "79.00" });
+    return exports.CheckoutPage({ checkoutEnabled, deliveryFee: "79.00", policyVersion: 3 });
   }
   function nodes(node) {
     if (!node || typeof node !== "object") return [];
@@ -138,7 +138,8 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
     "@/components/guest-shipping": { GuestShipping },
     "@/components/shop-closed": { shopClosedPage: async () => closedPage },
     "@/lib/public-catalog": { getPublicCategories: async () => [] },
-    "@/lib/public-content": { getStoreSettings: async () => ({ storefront: { deliveryFee: "79.00" } }) },
+    "@/lib/public-content": { getStoreSettings: async () => ({ storefront: { deliveryFee: "79.00" } }),
+      getPrivacyPolicy: async () => ({ version: 3 }) },
   };
   function load(path) {
     const source = readFileSync(new URL(path, import.meta.url), "utf8");
@@ -165,6 +166,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   const enabledPage = await load("../src/app/checkout/page.tsx")();
   const checkout = enabledPage.props.children.find((child) => child.type === CheckoutPage);
   assert.equal(checkout.props.checkoutEnabled, true);
+  assert.equal(checkout.props.policyVersion, 3);
   assert.equal((await orderView()).props.checkoutEnabled, true);
 
   // A closed shop hides checkout, but customers can still reach their order.
@@ -419,6 +421,14 @@ const validationResponse = { ok: true, status: 200, data: {
   items: [{ productId: id, quantity: 2, unitPrice: "99.95", lineTotal: "199.90" }],
 } };
 
+test("checkout links the policies the customer agrees to by ordering", () => {
+  const ui = harness();
+  const nodes = ui.nodes(ui.render());
+  const links = nodes.filter((node) => node.type === "a" && node.props.target === "_blank").map((node) => node.props.href);
+  assert.deepEqual(links, ["/policies/terms", "/policies/privacy"]);
+  assert.match(JSON.stringify(nodes), /By placing your order, you agree to our/);
+});
+
 test("disabled checkout validates details but never submits an order or changes the cart", async () => {
   const calls = [];
   const ui = harness({ checkoutEnabled: false, fetchCheckoutJson: async (url) => {
@@ -472,6 +482,7 @@ test("successful guest checkout submits the cart and displays its order referenc
   const token = JSON.parse(calls[1].init.body).accessToken;
   assert.match(token, /^[0-9a-f]{64}$/);
   assert.equal(JSON.parse(calls[1].init.body).expectedShipping, "79.00");
+  assert.equal(JSON.parse(calls[1].init.body).policyVersion, 3);
   assert.deepEqual(ui.payments.map((payment) => payment.token), [token]);
   assert.equal(ui.payments[0].contact.email, "customer@example.test");
   assert.ok(ui.nodes(tree).some((node) => node.type === "button" && node.props.children === "Pay now"));

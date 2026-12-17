@@ -7,6 +7,7 @@ import {
   mergeStoredContent,
   type HomepageContent,
 } from "@/lib/content-validation";
+import { DEFAULT_PRIVACY_POLICY, readPrivacyPolicy, type PrivacyPolicy } from "@/lib/privacy-policy";
 import {
   DEFAULT_SETTINGS,
   SETTINGS_SECTIONS,
@@ -33,6 +34,14 @@ export async function getHomepageContent(): Promise<HomepageContent> {
     return DEFAULT_HOMEPAGE_CONTENT;
   }
 }
+
+export const getPrivacyPolicy = cache(async (): Promise<PrivacyPolicy> => {
+  try {
+    return await readPrivacyPolicy(db);
+  } catch {
+    return DEFAULT_PRIVACY_POLICY;
+  }
+});
 
 // Cached for one page view, because several parts of a page read it.
 export const getStoreSettings = cache(async (): Promise<StoreSettings> => {

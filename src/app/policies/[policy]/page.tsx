@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { Announcement } from "@/components/announcement";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
+import { PolicyText } from "@/components/policy-text";
 import {
   ORDER_EMAIL,
   ORDER_PHONE_DISPLAY,
@@ -11,7 +12,9 @@ import {
   whatsAppOrderUrl,
 } from "@/lib/order-contact";
 import { POLICIES, POLICIES_UPDATED } from "@/lib/policies";
+import { PRIVACY_SECTIONS, formatPolicyDate } from "@/lib/privacy-policy";
 import { getPublicCategories } from "@/lib/public-catalog";
+import { getPrivacyPolicy } from "@/lib/public-content";
 
 // The header and footer read live categories and settings.
 export const dynamic = "force-dynamic";
@@ -32,7 +35,10 @@ export async function generateMetadata({
 export default async function PolicyPage({ params }: PageProps<"/policies/[policy]">) {
   const policy = await findPolicy(params);
   if (!policy) notFound();
-  const categories = await getPublicCategories();
+  const [categories, privacy] = await Promise.all([
+    getPublicCategories(),
+    policy.slug === "privacy" ? getPrivacyPolicy() : null,
+  ]);
 
   return (
     <>
@@ -56,6 +62,12 @@ export default async function PolicyPage({ params }: PageProps<"/policies/[polic
             ) : null}
           </section>
         ))}
+        {privacy && PRIVACY_SECTIONS.map(({ id, heading }) => (
+          <section key={id}>
+            <h2>{heading}</h2>
+            <PolicyText text={privacy.sections[id]} />
+          </section>
+        ))}
         <section>
           <h2>Contact us</h2>
           <p>
@@ -65,7 +77,11 @@ export default async function PolicyPage({ params }: PageProps<"/policies/[polic
             {" "}· <a href={`mailto:${ORDER_EMAIL}`}>{ORDER_EMAIL}</a>
           </p>
         </section>
-        <p className="policy-updated">Last updated {POLICIES_UPDATED}</p>
+        <p className="policy-updated">
+          {privacy
+            ? `Last updated ${formatPolicyDate(privacy.updatedOn)} · Version ${privacy.version}`
+            : `Last updated ${POLICIES_UPDATED}`}
+        </p>
         <nav aria-label="Other policies" className="policy-links">
           {POLICIES.filter((other) => other.slug !== policy.slug).map((other) => (
             <Link href={`/policies/${other.slug}`} key={other.slug}>

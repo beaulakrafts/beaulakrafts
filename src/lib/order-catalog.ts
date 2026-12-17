@@ -65,6 +65,8 @@ export type OrderDetail = {
   placedAt: string;
   paidAt: string | null;
   cancelledAt: string | null;
+  policyVersion: number | null;
+  policyAcceptedAt: string | null;
   itemsSubtotal: string;
   shippingAmount: string | null;
   totalAmount: string | null;
@@ -281,10 +283,13 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     items_subtotal: string;
     shipping_amount: string | null;
     total_amount: string | null;
+    policy_version: number | null;
+    policy_accepted_at: Date | null;
   }>(
     `SELECT id, order_number, status, contact_name, contact_email,
             contact_phone_e164, placed_at, paid_at, cancelled_at,
-            items_subtotal::text, shipping_amount::text, total_amount::text
+            items_subtotal::text, shipping_amount::text, total_amount::text,
+            policy_version, policy_accepted_at
      FROM orders WHERE id = $1`,
     [id],
   );
@@ -440,6 +445,8 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     placedAt: row.placed_at.toISOString(),
     paidAt: row.paid_at?.toISOString() ?? null,
     cancelledAt: row.cancelled_at?.toISOString() ?? null,
+    policyVersion: row.policy_version,
+    policyAcceptedAt: row.policy_accepted_at?.toISOString() ?? null,
     itemsSubtotal: row.items_subtotal,
     shippingAmount: row.shipping_amount,
     totalAmount: row.total_amount,

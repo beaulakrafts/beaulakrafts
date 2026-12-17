@@ -11,6 +11,7 @@ import { finaliseShippingQuoteInTransaction } from "./checkout-quote.ts";
 import { currentDeliveryFee } from "./upfront-shipping.ts";
 import { assertShopOpen } from "./shop-closure.ts";
 import { createOrderNumber } from "./order-number.ts";
+import { readPrivacyPolicy } from "./privacy-policy.ts";
 
 type GuestItem = { productId: string; quantity: number; customisation: CartCustomisation };
 export class GuestOrderKeyConflictError extends OrderValidationError {}
@@ -68,6 +69,10 @@ export async function createGuestOrder(
     throw new OrderValidationError("A valid idempotency key is required.", 400);
   }
   const { details, items } = parseInput(body);
+  const policyVersion = body.policyVersion;
+  if (typeof policyVersion !== "number" || !Number.isSafeInteger(policyVersion) || policyVersion < 1) {
+    throw new OrderValidationError("Please refresh this page and try again.", 400);
+  }
   const tokenHash = hashGuestToken(body.accessToken);
   const ttl = process.env.GUEST_ORDER_ACCESS_TTL_HOURS ?? "24";
   if (!/^\d+$/.test(ttl) || Number(ttl) < 1 || Number(ttl) > 720) {
@@ -105,6 +110,10 @@ export async function createGuestOrder(
       return { id: prior.id, orderNumber: prior.order_number, status: prior.status, paymentStatus: prior.payment_status, replayed: true };
     }
     await assertShopOpen(client);
+    // A policy updated during checkout doesn't stop the order: it records the version the customer saw.
+    if (policyVersion > (await readPrivacyPolicy(client)).version) {
+      throw new OrderValidationError("The policy version is not valid. Refresh this page and try again.", 400);
+    }
     const ids = items.map((item) => item.productId);
     await lockCheckoutCatalog(client, ids);
     const deliveryFee = await currentDeliveryFee(client);
@@ -147,10 +156,11 @@ export async function createGuestOrder(
       orderNumber = createOrderNumber();
       const orders = await client.query(
         `INSERT INTO orders (order_number, status, contact_name, contact_email, contact_phone_e164,
-                             items_subtotal, shipping_amount, total_amount)
-         VALUES ($1, 'pending_shipping', $2, $3, $4, $5, NULL, NULL)
+                             items_subtotal, shipping_amount, total_amount,
+                             policy_version, policy_accepted_at)
+         VALUES ($1, 'pending_shipping', $2, $3, $4, $5, NULL, NULL, $6, clock_timestamp())
          ON CONFLICT (order_number) DO NOTHING RETURNING id`,
-        [orderNumber, details.name, details.email, details.mobile, cart.subtotal],
+        [orderNumber, details.name, details.email, details.mobile, cart.subtotal, policyVersion],
       );
       orderId = orders.rows[0]?.id as string | undefined;
     }

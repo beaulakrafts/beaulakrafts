@@ -66,7 +66,9 @@ function AddressFields({ prefix, errors }: { prefix: string; errors: CheckoutErr
   );
 }
 
-export function CheckoutPage({ checkoutEnabled, deliveryFee }: { checkoutEnabled: boolean; deliveryFee: string }) {
+export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
+  checkoutEnabled: boolean; deliveryFee: string; policyVersion: number;
+}) {
   const { items, hydrated, integrity, updateCustomisation, clearCustomisation } = useCart();
   const [billingSame, setBillingSame] = useState(true);
   const [errors, setErrors] = useState<CheckoutErrors>({});
@@ -327,7 +329,7 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee }: { checkoutEnabled
           response = await fetchCheckoutJson("/api/public/checkout/orders", {
             method: "POST", headers: { "Content-Type": "application/json", "Idempotency-Key": pending.key },
             cache: "no-store", body: JSON.stringify({ details, items: requestItems, expectedPrices: pending.expectedPrices, accessToken,
-              expectedShipping: deliveryFee }),
+              expectedShipping: deliveryFee, policyVersion }),
           }, controller.signal, 25_000);
         } catch {
           throw new Error("We could not confirm whether your order was created. Retry with the same details and cart; do not start another order.");
@@ -589,9 +591,18 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee }: { checkoutEnabled
               <p className="checkout-grand-total"><strong>Total</strong><span>{grandTotal ? formatCheckoutMoney(grandTotal) : "—"}</span></p>
             </div>
             <p className="checkout-policies">
-              By ordering you agree to our <Link href="/policies/terms">terms</Link> and{" "}
-              <Link href="/policies/returns">returns policy</Link>. Please record a complete unboxing video when
-              your parcel arrives: we need it for any damage or return request.
+              Please record a complete unboxing video when your parcel arrives: we need it for any damage or
+              return request. See our <Link href="/policies/returns">returns policy</Link>.
+            </p>
+            <p className="checkout-policies">
+              By placing your order, you agree to our{" "}
+              <a href="/policies/terms" rel="noopener" target="_blank">
+                Terms and Conditions<span className="sr-only"> (opens in a new tab)</span>
+              </a>{" "}
+              and{" "}
+              <a href="/policies/privacy" rel="noopener" target="_blank">
+                Privacy Policy<span className="sr-only"> (opens in a new tab)</span>
+              </a>.
             </p>
             <button className="button button-dark checkout-submit" disabled={checking || (attempt?.state !== "pending" && cart.errors.length > 0)} type="submit">
               {checking ? "Please wait…" : !checkoutEnabled ? "Check details and prices" : attempt?.state === "pending" ? "Retry order"

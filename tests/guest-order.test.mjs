@@ -52,6 +52,7 @@ test("guest order snapshots server prices and replays its idempotency key withou
         return { rows: [] };
       }
       if (q.startsWith("SELECT value FROM store_settings")) return { rows: [] };
+      if (q.startsWith("SELECT content FROM website_content")) return { rows: [{ content: { version: 2 } }] };
       if (q.startsWith("SELECT public.lock_checkout_catalog")) return { rows: [] };
       if (q.startsWith("SELECT o.id, o.order_number, o.status")) {
         return { rows: state.order ? [{ ...state.order, payment_status: "awaiting_shipping",
@@ -66,7 +67,8 @@ test("guest order snapshots server prices and replays its idempotency key withou
         }] };
       }
       if (q.startsWith("INSERT INTO orders ")) {
-        state.order = { id: "order", order_number: params[0], status: "pending_shipping", subtotal: params[4] };
+        state.order = { id: "order", order_number: params[0], status: "pending_shipping", subtotal: params[4],
+          policyVersion: params[5] };
         return { rows: [{ id: "order" }] };
       }
       if (q.startsWith("INSERT INTO guest_order_access")) {
@@ -138,15 +140,22 @@ test("guest order snapshots server prices and replays its idempotency key withou
   const orderPool = { connect: async () => client };
   const key = randomUUID();
   const body = { details, items: [{ ...item, price: "0.01" }], subtotal: "0.02",
-    accessToken: "a".repeat(64), expectedPrices: { [item.productId]: "99.95" }, expectedShipping: "79.00" };
+    accessToken: "a".repeat(64), expectedPrices: { [item.productId]: "99.95" }, expectedShipping: "79.00", policyVersion: 1 };
   const tampered = await handleGuestOrderRequest(
     request(JSON.stringify({ ...body, expectedShipping: "1.00" })), orderPool, true);
   assert.equal(tampered.status, 409);
   assert.match((await tampered.json()).error, /delivery charge has changed/);
+  const missing = await handleGuestOrderRequest(
+    request(JSON.stringify({ ...body, policyVersion: undefined })), orderPool, true);
+  assert.equal(missing.status, 400);
+  const unknown = await handleGuestOrderRequest(
+    request(JSON.stringify({ ...body, policyVersion: 3 })), orderPool, true);
+  assert.equal(unknown.status, 400);
   assert.equal(state.order, null);
   const first = await handleGuestOrderRequest(request(JSON.stringify(body), key), orderPool, true);
   assert.equal(first.status, 201);
   assert.equal(Object.hasOwn(await first.json(), "id"), false);
+  assert.equal(state.order.policyVersion, 1);
   assert.equal(state.order.subtotal, "199.90");
   assert.equal(state.order.unitPrice, "99.95");
   assert.equal(state.order.lineTotal, "199.90");

@@ -356,7 +356,7 @@ function orderRequest(body, key) {
   return new Request("https://store.example.test/api/public/checkout/orders", {
     method: "POST",
     headers: { "content-type": "application/json", "idempotency-key": key },
-    body: JSON.stringify({ expectedShipping: "79.00", ...body,
+    body: JSON.stringify({ expectedShipping: "79.00", policyVersion: 1, ...body,
       expectedPrices: body.expectedPrices ?? Object.fromEntries((body.items ?? []).map((item) => [item.productId, "100.00"])),
       accessToken: body.accessToken ?? createHash("sha256").update(key.toLowerCase()).digest("hex") }),
   });
@@ -1626,7 +1626,7 @@ test("guest bulk pricing is server-calculated, snapshotted and rejects stale or 
       expectedPrices: { [f.product]: "90.00" }, subtotal: "0.05" };
     const missing = new Request("https://store.example.test/api/public/checkout/orders", {
       method: "POST", headers: { "content-type": "application/json", "idempotency-key": randomUUID() },
-      body: JSON.stringify({ details: guestDetails, items: body.items, accessToken: "a".repeat(64), expectedShipping: "79.00" }),
+      body: JSON.stringify({ details: guestDetails, items: body.items, accessToken: "a".repeat(64), expectedShipping: "79.00", policyVersion: 1 }),
     });
     assert.equal((await handleGuestOrderRequest(missing, pool, true)).status, 400);
     const stale = await handleGuestOrderRequest(orderRequest({

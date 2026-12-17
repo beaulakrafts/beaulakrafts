@@ -3637,3 +3637,9 @@ a.settings-button {
 .product-management > [aria-live]:empty {
   margin-top: -20px;
 }
+
+.privacy-important {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+}

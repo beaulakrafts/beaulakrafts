@@ -1,7 +1,10 @@
+import { cookies } from "next/headers";
 import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
+import { CookieNotice } from "./cookie-notice";
 import { WhatsAppIcon } from "./icons";
-import { getStoreSettings } from "@/lib/public-content";
+import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
+import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
 import { ORDER_EMAIL, ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import { POLICIES } from "@/lib/policies";
 
@@ -10,7 +13,11 @@ export async function Footer({
 }: {
   categories?: PublicCategory[];
 }) {
-  const { store, storefront } = await getStoreSettings();
+  const [{ store, storefront }, policy, cookieStore] = await Promise.all([
+    getStoreSettings(),
+    getPrivacyPolicy(),
+    cookies(),
+  ]);
   return (
     <footer className="site-footer" id="footer">
       <div className="footer-main">
@@ -71,6 +78,9 @@ export async function Footer({
       >
         <WhatsAppIcon />
       </a>
+      {!noticeSeen(cookieStore.get(NOTICE_COOKIE)?.value, policy.version) && (
+        <CookieNotice text={policy.notice} />
+      )}
     </footer>
   );
 }

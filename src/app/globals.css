@@ -2470,3 +2470,55 @@ body:has(.checkout-page) .whatsapp-float {
     display: none;
   }
 }
+
+/* ---- Cookie notice: a bar on computers, a sheet on phones ---- */
+.cookie-notice {
+  position: fixed;
+  z-index: 30;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 14px 24px;
+  border-top: 1px solid var(--line);
+  background: var(--stone);
+  box-shadow: 0 -4px 16px rgb(36 31 34 / 12%);
+  color: var(--charcoal);
+  gap: 24px;
+}
+
+.cookie-notice:focus {
+  outline: none;
+}
+
+.cookie-notice p {
+  max-width: 760px;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.cookie-notice a {
+  color: var(--plum);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+/* Both sit in the bottom corner, so WhatsApp waits until the notice is closed. */
+body:has(.cookie-notice) .whatsapp-float {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .cookie-notice {
+    display: block;
+    padding: 18px 18px 20px;
+  }
+
+  .cookie-notice .button {
+    width: 100%;
+    margin-top: 14px;
+  }
+}

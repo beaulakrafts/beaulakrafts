@@ -9,6 +9,8 @@ export type Policy = {
 export const POLICIES_UPDATED = "17 December 2026";
 
 // Wording agreed with the shop owner. Keep it in line with what the site does.
+// Customers agree to the terms at checkout, so after changing them, raise the policy
+// version in admin (Website Content, Privacy policy, "important change").
 export const POLICIES: Policy[] = [
   {
     slug: "shipping",
@@ -83,44 +85,8 @@ export const POLICIES: Policy[] = [
     slug: "privacy",
     title: "Privacy Policy",
     summary: "What we collect, why we need it and who helps us process it.",
-    sections: [
-      {
-        heading: "What we collect",
-        text: [
-          "When you order, we collect your name, mobile number, email address, delivery and billing address, and the items and choices in your order. If you contact us by WhatsApp, phone or email, we also receive what you send us.",
-        ],
-      },
-      {
-        heading: "How we use it",
-        text: [
-          "We use these details to prepare and deliver your order, take payment, answer your questions, handle refunds and keep the business records we need. We do not sell your personal information.",
-        ],
-      },
-      {
-        heading: "Payments",
-        text: [
-          "Online payments are processed by Razorpay. Your card, UPI and bank details are entered with Razorpay, and we do not receive or store your full card details.",
-        ],
-      },
-      {
-        heading: "Who we share it with",
-        text: [
-          "We share only what is needed with the services that help us run the shop: Razorpay for payments, the courier that delivers your order, the email service that sends your order updates, and our website and database hosting providers, whose servers may be outside India. We may also share information when the law requires it.",
-        ],
-      },
-      {
-        heading: "Information kept in your browser",
-        text: [
-          "Your browser stores your cart and the progress of your checkout so they are there when you return. You can remove them by clearing this site's data in your browser. We do not use advertising or analytics trackers.",
-        ],
-      },
-      {
-        heading: "Your choices",
-        text: [
-          "You can ask us to show, correct or delete the personal information we hold about you. We may need to keep some order and payment records where the law requires it.",
-        ],
-      },
-    ],
+    // Written in privacy-policy.ts and edited in admin.
+    sections: [],
   },
   {
     slug: "terms",

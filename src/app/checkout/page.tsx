@@ -8,7 +8,7 @@ import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import { getPublicCategories } from "@/lib/public-catalog";
-import { getStoreSettings } from "@/lib/public-content";
+import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
 
 export const metadata: Metadata = {
   title: "Checkout | BeaulaKrafts",
@@ -25,12 +25,12 @@ export default async function CheckoutRoutePage() {
   if (closed) return closed;
   const categories = await getPublicCategories();
   if (isOnlineCheckoutEnabled()) {
-    const { storefront } = await getStoreSettings();
+    const [{ storefront }, policy] = await Promise.all([getStoreSettings(), getPrivacyPolicy()]);
     return (
       <>
         <Announcement />
         <Header categories={categories} />
-        <CheckoutPage checkoutEnabled deliveryFee={storefront.deliveryFee} />
+        <CheckoutPage checkoutEnabled deliveryFee={storefront.deliveryFee} policyVersion={policy.version} />
         <Footer categories={categories} />
       </>
     );

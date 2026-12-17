@@ -69,6 +69,12 @@ export default async function OrderDetailPage({
               {address.recipientName}, {address.lines.join(", ")} · {address.phone}
             </p>
           ))}
+          <p>
+            <strong>Agreed to terms and privacy policy:</strong>{" "}
+            {order.policyAcceptedAt
+              ? `version ${order.policyVersion}, ${formatDate(order.policyAcceptedAt)}`
+              : "not recorded (older order)"}
+          </p>
         </section>
 
         <section className="fragrance-list-panel" aria-label="Items">
