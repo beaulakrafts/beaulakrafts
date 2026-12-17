@@ -57,7 +57,7 @@ You can remove these at any time by clearing this site's data in your browser. D
     sharing: `We share only what is needed with the services that help us run the shop:
 
 - Razorpay, for payments and refunds
-- the courier that delivers your order: [TO CONFIRM: courier names]
+- the courier company that delivers your order (we use more than one)
 - Resend, which sends your order emails
 - Netlify, Neon and Cloudflare, which host our website, database and photos
 
@@ -75,10 +75,20 @@ For WhatsApp messages and emails:
 - delete it
 - stop using it, if you change your mind about a consent you gave us
 
-Message or email us using the details below. We will reply within [TO CONFIRM: number of days]. We may need to keep some order and payment records where the law requires it.`,
-    contact: `BeaulaKrafts is run by [TO CONFIRM: registered business name and address].
+Email or WhatsApp our grievance officer, using the details below.
 
-Our grievance officer is [TO CONFIRM: name, email and phone]. Contact them if you have a complaint about how we handle your information.`,
+- We will confirm that we have your request within 3 working days.
+- We will complete it within 30 days. If it is complex, we will tell you why, and finish within 90 days at the most.
+
+We may need to keep some order and payment records where the law requires it.`,
+    contact: `BeaulaKrafts is run by [TO CONFIRM: business name and full address].
+
+Our grievance officer is [TO CONFIRM: name]. Contact them with any privacy request, or a complaint about how we handle your information:
+
+- Email: beaulakrafts@gmail.com
+- WhatsApp or phone: +91 90004 60042
+
+They will confirm that they have your message within 3 working days.`,
     updates: `When we change this policy, we update the date and version number below. If the change is important, we show our cookie notice again so you can read the new version.`,
   },
 };
