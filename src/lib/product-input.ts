@@ -2,6 +2,7 @@ import {
   isValidOriginalTierIds,
   type ProductInputTier,
 } from "./bulk-pricing.ts";
+import { readColours } from "./colours.ts";
 import {
   PRODUCT_EDITABLE_STATUSES,
   PRODUCT_TAGS,
@@ -38,6 +39,7 @@ export type ProductInput = {
   productWeightUnit: "" | "g" | "kg";
   fragranceNames: string[];
   tags: ProductTag[];
+  colours: string[];
   customisation: ProductCustomisation;
   status: EditableProductStatus;
   seoTitle: string;
@@ -265,6 +267,9 @@ export function parseProductInput(formData: FormData): ProductInput {
   }
   const tags = [...new Set(rawTags as ProductTag[])];
 
+  const { colours, error: colourError } = readColours(readString(data, "colours", 500));
+  if (colourError) throw new ProductCatalogError(400, colourError);
+
   const rawOriginalTierIds = data.originalBulkPricingTierIds;
   if (!isValidOriginalTierIds(rawOriginalTierIds)) {
     throw new ProductCatalogError(400, "The original bulk pricing tiers are invalid. Reload the page and try again.");
@@ -336,6 +341,7 @@ export function parseProductInput(formData: FormData): ProductInput {
     productWeightUnit: weightUnit as "" | "g" | "kg",
     fragranceNames,
     tags,
+    colours,
     customisation: readBooleanRecord(data.customisation),
     status: status as EditableProductStatus,
     seoTitle: readString(data, "seoTitle", 200),

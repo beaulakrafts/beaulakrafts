@@ -1,4 +1,5 @@
 import type { CartCustomisation } from "./cart.ts";
+import { splitProblem } from "./colours.ts";
 import type { CheckoutPriceTier, PublicProduct } from "./public-catalog.ts";
 
 export type CheckoutErrors = Record<string, string>;
@@ -148,6 +149,11 @@ export function validateCheckoutCart(
       errors.push(`${product.name}: minimum order quantity is ${product.minimumOrderQuantity}.`);
     }
     const customisation = item.customisation === undefined ? {} : record(item.customisation);
+    const hasColours = product.colours?.length > 0;
+    if (hasColours) {
+      const problem = splitProblem(product.colours, customisation?.colour, quantity);
+      if (problem) errors.push(`${product.name}: ${problem}`);
+    }
     if (!customisation) {
       errors.push(`${product.name}: invalid customisation. Update it before continuing.`);
     } else {
@@ -158,6 +164,7 @@ export function validateCheckoutCart(
         }
         const selection = rawValue.trim();
         const option = key as keyof CartCustomisation;
+        if (option === "colour" && hasColours) continue;
         if (selection && (!product.customisations[option] ||
           (option === "fragrance" && !product.fragrances.includes(selection)))) {
           errors.push(`${product.name}: ${customisationLabels[option]} is no longer available. Update it before continuing.`);

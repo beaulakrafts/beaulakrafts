@@ -116,6 +116,7 @@ test("restricted checkout catalog locks and reads current tier boundaries", asyn
   await applyMigration("20261212090000_checkout_catalog_access");
   await applyMigration("20261212180000_checkout_bulk_pricing");
   await applyMigration("20261212190000_lock_checkout_catalog");
+  await applyMigration("20261218200000_product_colours");
   const productId = await createProduct();
   await db.query("UPDATE products SET publication_status = 'published' WHERE id = $1", [productId]);
   const tierId = await addTier(productId, 10, 19, "80.00");

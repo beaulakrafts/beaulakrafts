@@ -8,6 +8,7 @@ import { useCart } from "@/components/cart-provider";
 import type { PublicProduct } from "@/lib/public-catalog";
 import { checkoutLineTotal, checkoutUnitPricing } from "@/lib/checkout-validation";
 import { formatPrice } from "@/lib/format-price";
+import { parseSplit, splitProblem, splitTotal } from "@/lib/colours";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 
 function CartQuantityControl({
@@ -141,6 +142,77 @@ function CartQuantityControl({
   );
 }
 
+// One row per colour. The product's quantity is the sum of the rows.
+function CartColourControl({
+  colours, maximum, name, productId, quantity, refreshStock, selection, updateColour,
+}: {
+  colours: string[];
+  maximum: number;
+  name: string;
+  productId: string;
+  quantity: number;
+  refreshStock: () => void;
+  selection: string | undefined;
+  updateColour: (productId: string, colour: string, count: number) => Promise<void>;
+}) {
+  const [pending, setPending] = useState(false);
+  const [error, setError] = useState("");
+  const split = parseSplit(selection);
+  const total = splitTotal(split);
+  const needsChoice = splitProblem(colours, selection, quantity) !== "";
+  // A colour that is no longer sold stays listed until it is taken off.
+  const rows = [...colours, ...split.map(({ colour }) => colour).filter((colour) => !colours.includes(colour))];
+
+  async function change(colour: string, count: number) {
+    if (pending) return;
+    setPending(true);
+    setError("");
+    try {
+      await updateColour(productId, colour, count);
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The colour could not be changed.");
+      refreshStock();
+    } finally {
+      setPending(false);
+    }
+  }
+
+  return (
+    <div className="cart-item-controls cart-colours">
+      {rows.map((colour) => {
+        const count = split.find((entry) => entry.colour === colour)?.count ?? 0;
+        return (
+          <div className="cart-colour" key={colour}>
+            <span>{colour}</span>
+            <div className="cart-stepper">
+              <button
+                aria-label={`Fewer ${colour}: ${name}`}
+                disabled={pending || count === 0}
+                onClick={() => change(colour, count - 1)}
+                type="button"
+              >
+                −
+              </button>
+              <output aria-label={`${colour} quantity`}>{count}</output>
+              <button
+                aria-label={`More ${colour}: ${name}`}
+                disabled={pending || total >= maximum || !colours.includes(colour)}
+                onClick={() => change(colour, count + 1)}
+                type="button"
+              >
+                +
+              </button>
+            </div>
+          </div>
+        );
+      })}
+      <span className="cart-item-limit">{maximum} in stock.</span>
+      {pending ? <span role="status">Checking availability…</span> : null}
+      {error || needsChoice ? <p role="alert">{error || "Please choose a colour for each piece."}</p> : null}
+    </div>
+  );
+}
+
 export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee: string; onlineCheckout?: boolean }) {
   const {
     items,
@@ -148,6 +220,7 @@ export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee:
     integrity,
     repair,
     updateQuantity,
+    updateColour,
     reconcileStock,
     removeItem,
   } = useCart();
@@ -365,7 +438,18 @@ export function CartPage({ deliveryFee, onlineCheckout = false }: { deliveryFee:
                         {formatPrice(checkoutUnitPricing(product!, item.quantity).unitPrice)}
                       </p>
                     )}
-                    {!cannotPurchase ? (
+                    {!cannotPurchase && product!.colours.length > 0 ? (
+                      <CartColourControl
+                        colours={product!.colours}
+                        maximum={maximum}
+                        name={item.name}
+                        productId={item.productId}
+                        quantity={item.quantity}
+                        refreshStock={() => setRefreshKey((current) => current + 1)}
+                        selection={item.customisation?.colour}
+                        updateColour={updateColour}
+                      />
+                    ) : !cannotPurchase ? (
                       <CartQuantityControl
                         maximum={maximum}
                         minimum={product!.minimumOrderQuantity}

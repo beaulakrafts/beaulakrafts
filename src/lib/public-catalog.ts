@@ -48,6 +48,7 @@ export type PublicProduct = {
   // Shown on the photo while the matching season is on.
   seasonBadge?: string | null;
   fragrances: string[];
+  colours: string[];
   customisations: {
     fragrance: boolean;
     colour: boolean;
@@ -60,6 +61,7 @@ export type PublicProduct = {
 
 type ProductRow = {
   tags: string[];
+  colours: string[];
   id: string;
   name: string;
   seo_slug: string | null;
@@ -184,6 +186,7 @@ async function mapPublicProducts(
       availableQuantity,
       inStock: availableQuantity > 0,
       tags: row.tags,
+      colours: row.colours,
       seasonBadge: season && row.tags.includes(CHRISTMAS_TAG) ? season.christmas.products.badge : null,
       fragrances: fragrancesByProduct.get(row.id) ?? [],
       customisations: {
@@ -230,7 +233,7 @@ export async function getActiveCategories(): Promise<PublicCategory[]> {
 
 export async function getPublicProducts(): Promise<PublicProduct[]> {
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags, p.colours,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -264,7 +267,7 @@ export async function getPublicCategoryProducts(
   if (!category) return null;
 
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags, p.colours,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -286,7 +289,7 @@ export async function getPublicProductBySlug(
   slug: string,
 ): Promise<PublicProduct | null> {
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags, p.colours,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -307,7 +310,7 @@ export async function getPublicProductBySlug(
 async function getBasicCartProducts(ids: string[]): Promise<PublicProduct[]> {
   if (!ids.length) return [];
   const result = await db.query<ProductRow>(
-    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags,
+    `SELECT p.id, p.name, p.seo_slug, p.description, p.tags, p.colours,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
@@ -344,7 +347,7 @@ export async function getPublicCartProducts(
     bulkPricingTiers: product.bulkPricingTiers,
     weight: product.weight, weightUnit: product.weightUnit,
     minimumOrderQuantity: product.minimumOrderQuantity, availableQuantity: product.availableQuantity,
-    inStock: product.inStock, fragrances: product.fragrances, customisations: product.customisations,
+    inStock: product.inStock, fragrances: product.fragrances, colours: product.colours, customisations: product.customisations,
     images: product.images.map((image) => {
       let url: string | null = null;
       try {

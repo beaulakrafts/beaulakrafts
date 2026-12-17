@@ -185,6 +185,10 @@ export async function createGuestOrder(
       if (!product) throw new OrderValidationError("A product is no longer available.", 409);
       const { unitPrice, tier } = checkoutUnitPricing(product, item.quantity);
       const lineTotal = checkoutLineTotal(unitPrice, item.quantity);
+      // The name carries the colours, so the order, emails and tracking page all show them.
+      const nameWithColours = product.colours.length
+        ? `${product.name} (${item.customisation.colour})`
+        : product.name;
       const snapshot = {
         name: product.name, sku: product.sku, unit: product.unit, price: unitPrice,
         category: product.category, checkoutRequestHash: hash,
@@ -194,7 +198,7 @@ export async function createGuestOrder(
                                   quantity, pricing_source, unit_price_snapshot, line_total_snapshot,
                                   product_snapshot, customisation_snapshot, bulk_pricing_tier_id, bulk_tier_snapshot)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10::jsonb, $11::jsonb, $12, $13::jsonb)`,
-        [orderId, item.productId, product.name, product.sku, product.unit, item.quantity,
+        [orderId, item.productId, nameWithColours, product.sku, product.unit, item.quantity,
           tier ? "bulk_tier" : "product_price", unitPrice, lineTotal, JSON.stringify(snapshot),
           JSON.stringify(item.customisation), tier?.id ?? null, tier ? JSON.stringify(tier) : null],
       );

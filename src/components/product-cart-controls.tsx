@@ -10,6 +10,7 @@ type ProductCartControlsProps = {
   price: string;
   imageUrl: string | null;
   availableQuantity: number;
+  colours: string[];
   minimumOrderQuantity: number;
 };
 
@@ -20,11 +21,13 @@ export function ProductCartControls({
   price,
   imageUrl,
   availableQuantity,
+  colours,
   minimumOrderQuantity,
 }: ProductCartControlsProps) {
   const { addItem } = useCart();
   const [quantity, setQuantity] = useState(String(minimumOrderQuantity));
   const [addedQuantity, setAddedQuantity] = useState<number | null>(null);
+  const [colour, setColour] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
   const minimum = minimumOrderQuantity;
@@ -44,6 +47,11 @@ export function ProductCartControls({
 
   async function handleAdd() {
     if (!canAdd || adding) return;
+    if (colours.length > 0 && !colour) {
+      setAddedQuantity(null);
+      setError("Please choose a colour first.");
+      return;
+    }
     setAdding(true);
     setAddedQuantity(null);
     setError("");
@@ -59,6 +67,7 @@ export function ProductCartControls({
           imageUrl,
         },
         submittedQuantity,
+        colour || undefined,
       );
       setAddedQuantity(submittedQuantity);
     } catch (reason) {
@@ -72,6 +81,27 @@ export function ProductCartControls({
 
   return (
     <div className="product-cart-controls">
+      {colours.length > 0 && (
+        <fieldset className="colour-choice">
+          <legend>Colour{colour ? `: ${colour}` : ""}</legend>
+          {colours.map((name) => (
+            <label key={name}>
+              <input
+                checked={colour === name}
+                name={`colour-${productId}`}
+                onChange={() => {
+                  setColour(name);
+                  setAddedQuantity(null);
+                  setError("");
+                }}
+                type="radio"
+                value={name}
+              />
+              <span>{name}</span>
+            </label>
+          ))}
+        </fieldset>
+      )}
       <div className="product-cart-quantity">
         <label htmlFor={`quantity-${productId}`}>Quantity</label>
         <div className="product-cart-stepper">

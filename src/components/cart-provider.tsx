@@ -15,6 +15,7 @@ import {
   readCart,
   readCartState,
   repairCart,
+  setCartItemColour,
   setCartItemCustomisation,
   setCartItemQuantity,
   writeCart,
@@ -29,7 +30,8 @@ type CartContextValue = {
   hydrated: boolean;
   integrity: CartState["integrity"];
   repair: () => void;
-  addItem: (item: Omit<CartItem, "quantity">, quantity: number) => Promise<void>;
+  addItem: (item: Omit<CartItem, "quantity">, quantity: number, colour?: string) => Promise<void>;
+  updateColour: (productId: string, colour: string, count: number) => Promise<void>;
   updateQuantity: (productId: string, quantity: number) => Promise<void>;
   updateCustomisation: (productId: string, key: keyof CartCustomisation, value: string) => void;
   clearCustomisation: (productId: string) => void;
@@ -66,8 +68,8 @@ export function CartProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const addItem = useCallback(
-    async (item: Omit<CartItem, "quantity">, quantity: number) => {
-      await addCartItem(item, quantity);
+    async (item: Omit<CartItem, "quantity">, quantity: number, colour?: string) => {
+      await addCartItem(item, quantity, colour);
       setCart(readCartState());
     },
     [],
@@ -76,6 +78,14 @@ export function CartProvider({ children }: { children: ReactNode }) {
   const updateQuantity = useCallback(
     async (productId: string, quantity: number) => {
       await setCartItemQuantity(productId, quantity);
+      setCart(readCartState());
+    },
+    [],
+  );
+
+  const updateColour = useCallback(
+    async (productId: string, colour: string, count: number) => {
+      await setCartItemColour(productId, colour, count);
       setCart(readCartState());
     },
     [],
@@ -139,6 +149,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       repair,
       addItem,
       updateQuantity,
+      updateColour,
       updateCustomisation,
       clearCustomisation,
       reconcileStock,
@@ -152,6 +163,7 @@ export function CartProvider({ children }: { children: ReactNode }) {
       repair,
       addItem,
       updateQuantity,
+      updateColour,
       updateCustomisation,
       clearCustomisation,
       reconcileStock,

@@ -21,6 +21,7 @@ import { ProductMultiSelect } from "./product-multi-select";
 import { ProductPhotoEditor } from "./product-photo-editor";
 import { ImagePicker } from "../images/image-picker";
 import type { LibraryImage } from "../images/library-image";
+import { readColours } from "@/lib/colours";
 import type { PhotoEdit } from "./photo-edit";
 
 type FieldErrors = Record<string, string>;
@@ -222,6 +223,8 @@ function validateProduct(values: ProductFormValues): FieldErrors {
   if (!values.name.trim()) errors.name = "Enter a product name.";
   if (!values.category.trim()) errors.category = "Choose a category.";
   if (!values.unit) errors.unit = "Choose a unit.";
+  const colourError = readColours(values.colours).error;
+  if (colourError) errors.colours = colourError;
 
   for (const field of numericFields) {
     const rawValue = values[field.key].trim();
@@ -335,7 +338,7 @@ export function ProductForm({
   const isNew = !initialValues.name;
   const [moreOpen, setMoreOpen] = useState(
     () => initialValues.unit !== "Piece" || initialValues.minimumOrderQuantity !== "1" ||
-      initialValues.bulkPricingTiers.length > 0,
+      initialValues.bulkPricingTiers.length > 0 || initialValues.colours !== "",
   );
   const [originalBulkPricingTierIds] = useState(() =>
     initialValues.bulkPricingTiers.map((tier) => tier.id),
@@ -521,7 +524,7 @@ export function ProductForm({
     if (stockError) validationErrors.addStock = stockError;
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length) {
-      if (Object.keys(validationErrors).some((key) => key.startsWith("tier-") || key === "unit" || key === "minimumOrderQuantity")) {
+      if (Object.keys(validationErrors).some((key) => key.startsWith("tier-") || ["unit", "minimumOrderQuantity", "colours"].includes(key))) {
         setMoreOpen(true);
       }
       setSubmitError("Check the highlighted boxes before saving.");
@@ -791,6 +794,15 @@ export function ProductForm({
             step={1}
             type="number"
             value={values.minimumOrderQuantity}
+          />
+          <TextField
+            error={errors.colours}
+            hint="Only if this product comes in different colours. Put commas between them. All colours share the same price and stock."
+            id="product-colours"
+            label="Colours (optional)"
+            onChange={(value) => updateField("colours", value)}
+            placeholder="Red, White, Gold"
+            value={values.colours}
           />
         <div className="product-field product-field-wide">
           <div className="product-subsection-heading">

@@ -98,6 +98,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
             <ProductCartControls
               availableQuantity={product.availableQuantity}
+              colours={product.colours}
               minimumOrderQuantity={product.minimumOrderQuantity}
               imageUrl={photos[0]?.url ?? null}
               name={product.name}

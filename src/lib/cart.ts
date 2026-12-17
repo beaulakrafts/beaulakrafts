@@ -1,3 +1,5 @@
+import { formatSplit, parseSplit, setColour, splitTotal } from "./colours.ts";
+
 export type CartCustomisation = {
   fragrance?: string;
   colour?: string;
@@ -159,6 +161,7 @@ function findCartItem(items: CartItem[], productId: string) {
 export async function addCartItem(
   item: Omit<CartItem, "quantity">,
   quantity: number,
+  colour?: string,
 ): Promise<CartItem[]> {
   return withProductUpdate(item.productId, async () => {
     if (!Number.isSafeInteger(quantity) || quantity < 1) {
@@ -180,13 +183,22 @@ export async function addCartItem(
     if (!existing && current.length >= 100) {
       throw new Error("Your cart can contain up to 100 products.");
     }
+    const split = parseSplit(existing?.customisation?.colour);
+    const chosen = colour
+      ? { customisation: {
+          ...existing?.customisation,
+          colour: formatSplit(setColour(
+            split, colour, (split.find((entry) => entry.colour === colour)?.count ?? 0) + quantity,
+          )),
+        } }
+      : {};
     const next = existing
       ? current.map((entry) =>
           entry.productId === item.productId
-            ? { ...entry, ...item, quantity: total }
+            ? { ...entry, ...item, ...chosen, quantity: total }
             : entry,
         )
-      : [...current, { ...item, quantity: total }];
+      : [...current, { ...item, ...chosen, quantity: total }];
     writeCart(next);
     return next;
   });
@@ -209,6 +221,40 @@ export async function setCartItemQuantity(
 
     const next = current.map((item) =>
       item.productId === productId ? { ...item, quantity } : item,
+    );
+    writeCart(next);
+    return next;
+  });
+}
+
+// For a product with colours, the quantity is always the sum of its colours.
+export async function setCartItemColour(
+  productId: string,
+  colour: string,
+  count: number,
+): Promise<CartItem[]> {
+  return withProductUpdate(productId, async () => {
+    const previous = findCartItem(readCart(), productId);
+    if (!previous) throw new Error("This product is no longer in your cart.");
+    if (!Number.isSafeInteger(count) || count < 0) throw new Error("Choose a valid quantity.");
+    const split = setColour(parseSplit(previous.customisation?.colour), colour, count);
+    const quantity = splitTotal(split);
+    if (quantity < 1) throw new Error("Keep at least one, or remove the product.");
+    const text = formatSplit(split);
+    await validateQuantity(productId, quantity);
+
+    const current = readCart();
+    const existing = findCartItem(current, productId);
+    if (
+      !existing || existing.quantity !== previous.quantity ||
+      existing.customisation?.colour !== previous.customisation?.colour
+    ) {
+      throw new Error("Your cart changed. Please try again.");
+    }
+    const next = current.map((item) =>
+      item.productId === productId
+        ? { ...item, quantity, customisation: { ...item.customisation, colour: text } }
+        : item,
     );
     writeCart(next);
     return next;

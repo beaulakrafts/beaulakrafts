@@ -76,6 +76,8 @@ export type ProductFormValues = {
   productWeightUnit: string;
   fragranceNames: string[];
   tags: ProductTag[];
+  // As typed, with commas between them.
+  colours: string;
   customisation: ProductCustomisation;
   status: EditableProductStatus;
   seoTitle: string;
@@ -114,6 +116,7 @@ export function createEmptyProductForm(): ProductFormValues {
     productWeightUnit: "",
     fragranceNames: [],
     tags: [],
+    colours: "",
     customisation: {
       fragrance: false,
       colour: false,

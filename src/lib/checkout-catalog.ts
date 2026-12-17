@@ -19,7 +19,8 @@ export async function getCheckoutCatalog(client: StockQueryClient, ids: string[]
      SELECT p.*, COALESCE(
        (SELECT jsonb_agg(to_jsonb(t) ORDER BY t.minimum_quantity) FROM tiers t WHERE t.product_id = p.id),
        '[]'::jsonb
-     ) AS bulk_pricing_tiers
+     ) AS bulk_pricing_tiers,
+     (SELECT c.colours FROM public.checkout_colours($1::uuid[]) c WHERE c.product_id = p.id) AS colours
      FROM public.checkout_catalog($1::uuid[]) p`, [ids],
   );
   const tiersByProduct = new Map<string, CheckoutPriceTier[]>();
@@ -61,6 +62,7 @@ export async function getCheckoutCatalog(client: StockQueryClient, ids: string[]
       availableQuantity,
       inStock: availableQuantity > 0,
       fragrances: row.fragrances as string[],
+      colours: (row.colours as string[] | null) ?? [],
       customisations: row.customisations as PublicProduct["customisations"],
       images: row.images as CatalogImage[],
     };

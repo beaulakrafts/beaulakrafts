@@ -12,7 +12,7 @@ const id = "a1561f37-f273-4a43-91d2-8ebd67352e3b";
 const item = { productId: id, quantity: 2, name: "Candle", slug: "candle", price: "99.95", imageUrl: null };
 const product = {
   id, name: "Candle", price: "99.95", bulkPricingTiers: [], inStock: true, availableQuantity: 8,
-  minimumOrderQuantity: 2, fragrances: [], images: [],
+  minimumOrderQuantity: 2, fragrances: [], colours: [], images: [],
   customisations: { fragrance: false, colour: false, personalisedLabels: false, packaging: false, customQuantities: false },
 };
 
@@ -645,7 +645,7 @@ test("product controls enforce the minimum and disable adding when stock is belo
     if (Array.isArray(node)) return node.flatMap(nodes);
     return [node, ...nodes(node.props?.children)];
   }
-  const props = { ...item, availableQuantity: 8, minimumOrderQuantity: 3 };
+  const props = { ...item, colours: [], availableQuantity: 8, minimumOrderQuantity: 3 };
   let rendered = nodes(exports.ProductCartControls(props));
   assert.equal(rendered.find((node) => node.type === "input").props.min, 3);
   const add = rendered.find((node) => node.type === "button" && node.props.className === "product-cart-button");
@@ -673,4 +673,19 @@ test("the flat delivery charge and full total show before any address is typed",
   const rendered = JSON.stringify(harness().nodes(harness().render()));
   assert.match(rendered, /₹79\.00/);
   assert.match(rendered, /Pay ₹278\.90/);
+});
+
+test("the order summary shows the chosen colours and blocks payment when one is missing", () => {
+  const coloured = { ...product, colours: ["Red", "White"] };
+  const summary = (customisation) => {
+    const ui = harness({ initialProductState: { ids: id, products: [coloured], error: "" } });
+    ui.setItems([{ ...item, customisation }]);
+    ui.render();
+    return JSON.stringify(ui.nodes(ui.render()));
+  };
+  const chosen = summary({ colour: "Red × 1, White × 1" });
+  assert.match(chosen, /"Colour: ","Red × 1, White × 1"/);
+  assert.doesNotMatch(chosen, /Clear saved customisations/);
+  assert.match(chosen, /"disabled":false,"type":"submit"/);
+  assert.match(summary(undefined), /"disabled":true,"type":"submit"/);
 });

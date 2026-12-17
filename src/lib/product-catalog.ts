@@ -43,6 +43,7 @@ type CatalogProductRow = {
   sku: string;
   description: string | null;
   tags: ProductTag[];
+  colours: string[];
   category: string;
   extra_categories: string[];
   unit: ProductUnit;
@@ -102,7 +103,7 @@ export async function getProductManagementData() {
 
   const [productResult, categoryResult, fragranceResult] = await Promise.all([
     db.query<CatalogProductRow>(
-      `SELECT p.id, p.name, p.sku, p.description, p.tags, c.name AS category, p.unit,
+      `SELECT p.id, p.name, p.sku, p.description, p.tags, p.colours, c.name AS category, p.unit,
               ARRAY(
                 SELECT other.name
                 FROM product_extra_categories AS extra
@@ -231,6 +232,7 @@ export async function getProductManagementData() {
     productWeightUnit: (product.product_weight_unit ?? "") as "" | "g" | "kg",
     fragranceNames: fragrancesByProduct.get(product.id) ?? [],
     tags: product.tags,
+    colours: product.colours.join(", "),
     customisation: {
       fragrance: product.fragrance,
       colour: product.colour,
@@ -539,9 +541,9 @@ async function persistProduct(
 
     // Photos taken off a product stay in Images, where they can be deleted.
     await client.query(
-      `UPDATE products SET main_image_id = $2, updated_by = $3, tags = $4, updated_at = now()
+      `UPDATE products SET main_image_id = $2, updated_by = $3, tags = $4, colours = $5, updated_at = now()
        WHERE id = $1`,
-      [id, input.mainImageId || null, adminUserId, input.tags],
+      [id, input.mainImageId || null, adminUserId, input.tags, input.colours],
     );
 
     await client.query("DELETE FROM product_extra_categories WHERE product_id = $1", [id]);

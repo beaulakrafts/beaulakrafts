@@ -547,6 +547,9 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
                     <div>
                       <strong>{product?.name ?? item.name}</strong>
                       <p>Quantity: {item.quantity}</p>
+                      {product && product.colours.length > 0 && typeof selected.colour === "string" && (
+                        <p>Colour: {selected.colour}</p>
+                      )}
                       <p>{product ? `${formatCheckoutMoney(checkoutUnitPricing(product, item.quantity).unitPrice)} each` : "Unavailable"}</p>
                       {validated && <p>Line total: {formatCheckoutMoney(validated.lineTotal)}</p>}
                     </div>
@@ -577,7 +580,7 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
                     </fieldset>
                   )}
                   {item.customisation !== undefined &&
-                    (typeof item.customisation !== "object" || item.customisation === null || Object.keys(item.customisation).length > 0) && (
+                    (typeof item.customisation !== "object" || item.customisation === null || Object.keys(item.customisation).some((key) => key !== "colour" || !product?.colours.length)) && (
                     <button className="checkout-clear" disabled={checking} onClick={() => clearSavedCustomisation(item.productId)} type="button">Clear saved customisations</button>
                   )}
                 </article>

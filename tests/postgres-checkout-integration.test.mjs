@@ -241,7 +241,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261218180000_product_extra_categories.js");
+  assert.equal(migrationsApplied.at(-1), "20261218200000_product_colours.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,
@@ -1614,6 +1614,29 @@ test("restricted checkout catalog reads only published products and supported op
     await admin.query("UPDATE products SET publication_status = 'draft' WHERE id = $1", [f.product]);
     assert.deepEqual(await getCheckoutCatalog(c, [f.product]), []);
   } finally { await c.end(); }
+});
+
+test("a guest order keeps the chosen colours and refuses invented ones", async () => {
+  const f = await publishedFixture([6]);
+  await admin.query("UPDATE products SET colours = '{Red,White}' WHERE id = $1", [f.product]);
+  const pool = appPool();
+  try {
+    const place = (customisation) => handleGuestOrderRequest(orderRequest({
+      details: guestDetails, items: [{ productId: f.product, quantity: 3, customisation }],
+      expectedPrices: { [f.product]: "100.00" },
+    }, randomUUID()), pool, true);
+    assert.equal((await place({})).status, 409);
+    assert.equal((await place({ colour: "Blue × 3" })).status, 409);
+    const response = await place({ colour: "Red × 2, White × 1" });
+    assert.equal(response.status, 201);
+    const { rows: [saved] } = await admin.query(
+      `SELECT i.product_name_snapshot AS name, p.name AS product, i.customisation_snapshot AS choice, i.quantity
+       FROM order_items i JOIN products p ON p.id = i.product_id WHERE i.order_id = $1`,
+      [(await response.json()).id],
+    );
+    assert.equal(saved.name, `${saved.product} (Red × 2, White × 1)`);
+    assert.deepEqual([saved.choice, saved.quantity], [{ colour: "Red × 2, White × 1" }, 3]);
+  } finally { await pool.end(); }
 });
 
 test("guest bulk pricing is server-calculated, snapshotted and rejects stale or missing acceptance", async () => {

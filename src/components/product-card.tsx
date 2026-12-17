@@ -32,7 +32,11 @@ export function ProductCard({ product, eager = false }: { product: PublicProduct
         <span className="product-name">{name}</span>
         <span className="product-price">{formatPrice(price)}</span>
       </Link>
-      {canAdd ? (
+      {canAdd && product.colours.length > 0 ? (
+        <Link aria-label={`Choose a colour: ${name}`} className="card-button" href={href}>
+          Choose colour
+        </Link>
+      ) : canAdd ? (
         <CardCartButton
           imageUrl={image}
           minimumOrderQuantity={minimumOrderQuantity}
