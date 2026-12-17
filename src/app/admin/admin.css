@@ -3734,6 +3734,29 @@ a.settings-button {
   font-weight: 400;
 }
 
+.product-extra-categories {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  border: 0;
+  gap: 8px;
+}
+
+.product-extra-categories legend {
+  margin-bottom: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.product-extra-categories .product-tag-choice {
+  font-weight: 400;
+}
+
+.product-extra-categories > small {
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
 .theme-cards {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));

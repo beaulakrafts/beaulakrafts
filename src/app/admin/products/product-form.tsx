@@ -886,7 +886,10 @@ export function ProductForm({
           error={errors.category}
           id="product-category"
           label="Category"
-          onChange={(value) => updateField("category", value)}
+          onChange={(value) => {
+            updateField("category", value);
+            updateField("extraCategories", values.extraCategories.filter((name) => name !== value));
+          }}
           options={[
             { value: "", label: categoryOptions.length ? "Choose a category" : "Add a category first" },
             ...categoryOptions.map((category) => ({ value: category, label: category })),
@@ -894,6 +897,25 @@ export function ProductForm({
           required
           value={values.category}
         />
+        {values.category && categoryOptions.length > 1 && (
+          <fieldset className="product-extra-categories">
+            <legend>Also show in (optional)</legend>
+            {categoryOptions.filter((name) => name !== values.category).map((name) => (
+              <label className="product-tag-choice" key={name}>
+                <input
+                  checked={values.extraCategories.includes(name)}
+                  onChange={(event) =>
+                    updateField("extraCategories", event.target.checked
+                      ? [...values.extraCategories, name]
+                      : values.extraCategories.filter((item) => item !== name))}
+                  type="checkbox"
+                />
+                <span>{name}</span>
+              </label>
+            ))}
+            <small>Pick the all-year category above, and tick a seasonal one like Christmas here.</small>
+          </fieldset>
+        )}
         <ProductMultiSelect
           id="product-fragrance-names"
           label="Fragrance (optional)"

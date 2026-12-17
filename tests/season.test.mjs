@@ -124,3 +124,18 @@ test("the database change adds tags, and a hero photo in use cannot be deleted",
   await run("20261217200000_seasonal_theme", "down");
   await db.close();
 });
+
+test("a product can be listed in extra categories, never twice in its main one", () => {
+  const parse = (extraCategories) => {
+    const form = new FormData();
+    form.set("product", JSON.stringify({
+      name: "Sachet", category: "Wax Sachets", extraCategories, unit: "Piece", retailPrice: "99", status: "Active",
+      images: [], fragranceNames: [], bulkPricingTiers: [], originalBulkPricingTierIds: [],
+      customisation: { fragrance: false, colour: false, personalisedLabels: false, packaging: false, customQuantities: false },
+    }));
+    return parseProductInput(form).extraCategories;
+  };
+  assert.deepEqual(parse(undefined), []);
+  assert.deepEqual(parse([" Christmas Menu ", "Christmas Menu", "wax sachets"]), ["Christmas Menu"]);
+  for (const bad of ["Christmas Menu", [""], [1]]) assert.throws(() => parse(bad), /extra categories/);
+});

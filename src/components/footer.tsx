@@ -2,7 +2,6 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
 import { CookieNotice } from "./cookie-notice";
-import { WhatsAppIcon } from "./icons";
 import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
 import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
 import { ORDER_EMAIL, phoneLink, whatsAppOrderUrl } from "@/lib/order-contact";
@@ -70,15 +69,6 @@ export async function Footer({
       <div className="footer-bottom">
         <span>© {new Date().getFullYear()} BeaulaKrafts</span>
       </div>
-      <a
-        aria-label="Chat with us on WhatsApp"
-        className="whatsapp-float"
-        href={whatsAppOrderUrl()}
-        rel="noopener noreferrer"
-        target="_blank"
-      >
-        <WhatsAppIcon />
-      </a>
       {!noticeSeen(cookieStore.get(NOTICE_COOKIE)?.value, policy.version) && (
         <CookieNotice text={policy.notice} />
       )}

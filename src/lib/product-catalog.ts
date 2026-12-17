@@ -44,6 +44,7 @@ type CatalogProductRow = {
   description: string | null;
   tags: ProductTag[];
   category: string;
+  extra_categories: string[];
   unit: ProductUnit;
   product_price: string;
   minimum_order_quantity: number;
@@ -102,6 +103,13 @@ export async function getProductManagementData() {
   const [productResult, categoryResult, fragranceResult] = await Promise.all([
     db.query<CatalogProductRow>(
       `SELECT p.id, p.name, p.sku, p.description, p.tags, c.name AS category, p.unit,
+              ARRAY(
+                SELECT other.name
+                FROM product_extra_categories AS extra
+                JOIN categories AS other ON other.id = extra.category_id
+                WHERE extra.product_id = p.id
+                ORDER BY other.sort_order, lower(other.name)
+              ) AS extra_categories,
               p.main_image_id,
               p.product_price::text, p.minimum_order_quantity,
               p.product_weight::text, p.product_weight_unit,
@@ -205,6 +213,7 @@ export async function getProductManagementData() {
     sku: product.sku,
     description: product.description ?? "",
     category: product.category,
+    extraCategories: product.extra_categories,
     unit: product.unit,
     images: imagesByProduct.get(product.id) ?? [],
     mainImageId: product.main_image_id ?? "",
@@ -293,6 +302,24 @@ async function persistProduct(
         "Choose an existing active category before saving this product.",
       );
     }
+  }
+
+  const extraNames = input.extraCategories.map((name) => name.toLowerCase());
+  const extraResult = await db.query<{ id: string }>(
+    `SELECT c.id
+     FROM categories AS c
+     WHERE lower(btrim(c.name)) = ANY($1::text[])
+       AND (c.is_active OR EXISTS (
+         SELECT 1 FROM product_extra_categories AS extra
+         WHERE extra.category_id = c.id AND extra.product_id = $2
+       ))`,
+    [extraNames, productId],
+  );
+  if (extraResult.rows.length !== new Set(extraNames).size) {
+    throw new ProductCatalogError(
+      422,
+      "One of the extra categories is no longer available. Reload the page and try again.",
+    );
   }
 
   const fragranceNames = input.fragranceNames.map((name) => name.toLowerCase());
@@ -515,6 +542,13 @@ async function persistProduct(
       `UPDATE products SET main_image_id = $2, updated_by = $3, tags = $4, updated_at = now()
        WHERE id = $1`,
       [id, input.mainImageId || null, adminUserId, input.tags],
+    );
+
+    await client.query("DELETE FROM product_extra_categories WHERE product_id = $1", [id]);
+    await client.query(
+      `INSERT INTO product_extra_categories (product_id, category_id)
+       SELECT $1, unnest($2::uuid[])`,
+      [id, extraResult.rows.map((category) => category.id)],
     );
 
     await syncBulkPricingTiers(

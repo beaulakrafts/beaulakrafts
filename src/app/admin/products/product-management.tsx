@@ -195,7 +195,7 @@ export function ProductManagement({
   const normalizedSearch = search.trim().toLowerCase();
   const filterCategories = getDistinctOptions([
     ...categories,
-    ...products.map((product) => product.category),
+    ...products.flatMap((product) => [product.category, ...product.extraCategories]),
   ]);
   const filteredProducts = products.filter((product) => {
     const matchesSearch =
@@ -203,7 +203,7 @@ export function ProductManagement({
       product.name.toLowerCase().includes(normalizedSearch) ||
       product.sku.toLowerCase().includes(normalizedSearch);
     const matchesCategory =
-      !categoryFilter || product.category === categoryFilter;
+      !categoryFilter || [product.category, ...product.extraCategories].includes(categoryFilter);
     const matchesStatus = !statusFilter || product.status === statusFilter;
     return matchesSearch && matchesCategory && matchesStatus;
   });
@@ -277,7 +277,7 @@ export function ProductManagement({
       : createEmptyProductForm();
     const availableCategories = getDistinctOptions([
       ...categories,
-      ...(editingProduct ? [editingProduct.category] : []),
+      ...(editingProduct ? [editingProduct.category, ...editingProduct.extraCategories] : []),
     ]);
     const availableFragrances = getDistinctOptions(fragranceOptions);
 

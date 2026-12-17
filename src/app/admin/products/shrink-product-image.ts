@@ -1,7 +1,8 @@
 // Netlify accepts about 4.5 MB of binary data per request, and a product can
 // carry ten photos, so each one is reduced in the browser before it is sent.
 const MAX_SIDE = 1600;
-const MAX_BYTES = 400 * 1024;
+// The server saves the photo again, which can add a little; the site's limit is 300 KB.
+const MAX_BYTES = 240 * 1024;
 const ATTEMPTS = [
   { side: MAX_SIDE, quality: 0.85 },
   { side: MAX_SIDE, quality: 0.72 },

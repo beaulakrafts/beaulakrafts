@@ -28,7 +28,6 @@
   --field-line-soft: #bcaea3;
   --disabled: #bbb1a7;
   --error: #873a3a;
-  --whatsapp: #14713b;
   --progress: #b5793f;
 }
 
@@ -1770,34 +1769,11 @@ img {
   display: flex;
   flex-wrap: wrap;
   justify-content: space-between;
-  /* Leaves room for the floating WhatsApp button, which reaches 74px up. */
-  padding: 20px 0 88px;
+  padding: 20px 0 28px;
   border-top: 1px solid rgb(255 255 255 / 18%);
   color: var(--footer-muted);
   font-size: 13px;
   gap: 6px 20px;
-}
-
-/* On the left: the hosting badge occupies the bottom-right corner. */
-.whatsapp-float {
-  position: fixed;
-  z-index: 4;
-  bottom: 20px;
-  left: 16px;
-  display: grid;
-  width: 54px;
-  height: 54px;
-  place-items: center;
-  border: 1px solid rgb(255 255 255 / 45%);
-  border-radius: 50%;
-  background: var(--whatsapp);
-  box-shadow: 0 4px 16px rgb(36 31 34 / 25%);
-  color: var(--white);
-}
-
-.whatsapp-float svg {
-  width: 30px;
-  height: 30px;
 }
 
 @media (max-width: 1080px) {
@@ -2613,18 +2589,6 @@ summary:active {
   text-decoration: underline;
 }
 
-/* The floating button would cover form fields while customers check out. */
-body:has(.checkout-page) .whatsapp-float {
-  display: none;
-}
-
-/* On phones it would cover the quantity buttons; the page has its own WhatsApp link. */
-@media (max-width: 760px) {
-  body:has(.product-detail-page) .whatsapp-float {
-    display: none;
-  }
-}
-
 /* ---- Cookie notice: a bar on computers, a sheet on phones ---- */
 .cookie-notice {
   position: fixed;
@@ -2658,11 +2622,6 @@ body:has(.checkout-page) .whatsapp-float {
   color: var(--brand);
   text-decoration: underline;
   text-underline-offset: 3px;
-}
-
-/* Both sit in the bottom corner, so WhatsApp waits until the notice is closed. */
-body:has(.cookie-notice) .whatsapp-float {
-  display: none;
 }
 
 @media (max-width: 760px) {

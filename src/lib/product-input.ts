@@ -30,6 +30,7 @@ export type ProductInput = {
   sku: string;
   description: string;
   category: string;
+  extraCategories: string[];
   unit: ProductUnit;
   retailPrice: string;
   minimumOrderQuantity: number;
@@ -139,6 +140,16 @@ export function parseProductInput(formData: FormData): ProductInput {
   const sku = readString(data, "sku", 100);
   const description = readString(data, "description", 10000);
   const category = readString(data, "category", 200, true);
+  const rawExtras = data.extraCategories ?? [];
+  if (
+    !Array.isArray(rawExtras) || rawExtras.length > 20 ||
+    !rawExtras.every((item) => typeof item === "string" && item.trim() && item.length <= 200)
+  ) {
+    throw new ProductCatalogError(400, "The extra categories are invalid.");
+  }
+  // The main category is never listed twice.
+  const extraCategories = [...new Set(rawExtras.map((item: string) => item.trim()))]
+    .filter((item) => item.toLowerCase() !== category.toLowerCase());
   const unit = readString(data, "unit", 20, true);
   if (!PRODUCT_UNITS.includes(unit as ProductUnit)) {
     throw new ProductCatalogError(400, "Choose a valid product unit.");
@@ -317,6 +328,7 @@ export function parseProductInput(formData: FormData): ProductInput {
     sku,
     description,
     category,
+    extraCategories,
     unit: unit as ProductUnit,
     retailPrice,
     minimumOrderQuantity,

@@ -74,6 +74,7 @@ export function ProductDetails({
             <DetailValue label="Name" value={product.name} />
             <DetailValue label="SKU" value={product.sku} />
             <DetailValue label="Category" value={product.category} />
+            <DetailValue label="Also shown in" value={product.extraCategories.join(", ")} />
             <DetailValue label="Unit" value={product.unit} />
             <DetailValue label="Description" value={product.description} />
           </DetailSection>

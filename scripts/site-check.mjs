@@ -140,20 +140,6 @@ function inspect() {
   };
 }
 
-// The floating button must not cover text once the visitor reaches the end.
-function inspectEnd() {
-  const float = document.querySelector(".whatsapp-float")?.getBoundingClientRect();
-  if (!float) return [];
-  return [...document.querySelectorAll(".site-footer *")].filter((element) =>
-    [...element.childNodes].some((node) => node.nodeType === 3 && node.textContent.trim())).filter((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
-    const box = range.getBoundingClientRect();
-    return Math.min(box.right, float.right) - Math.max(box.left, float.left) > 2 &&
-      Math.min(box.bottom, float.bottom) - Math.max(box.top, float.top) > 2;
-  }).map((element) => `WhatsApp button covers "${element.textContent.trim().slice(0, 40)}" at the end of the page`);
-}
-
 const browser = await chromium.launch({ executablePath: chrome });
 const findings = new Map();
 const styles = { buttons: new Map(), headings: new Map(), fonts: new Map() };
@@ -222,7 +208,6 @@ async function review(width, [label, path, before, after]) {
   }
   await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
   await page.waitForTimeout(250);
-  const end = after ? [] : await page.evaluate(inspectEnd);
   await page.evaluate(() => scrollTo(0, 0));
   const result = await page.evaluate(inspect);
   const { violations } = await new AxeBuilder({ page }).exclude("nextjs-portal").analyze();
@@ -231,7 +216,7 @@ async function review(width, [label, path, before, after]) {
       extra.push(`accessibility (${impact}) ${id}: ${help}: ${nodes[0].target.join(" ").slice(0, 90)}`);
     }
   }
-  for (const problem of [...result.problems, ...end, ...extra]) note(findings, problem, `${label}@${width}`);
+  for (const problem of [...result.problems, ...extra]) note(findings, problem, `${label}@${width}`);
   for (const [key, text] of result.buttons) note(styles.buttons, key, `${text} ${label}@${width}`);
   for (const [key, text] of result.headings) note(styles.headings, key, `${text} ${label}@${width}`);
   for (const font of result.fonts) note(styles.fonts, font, label);

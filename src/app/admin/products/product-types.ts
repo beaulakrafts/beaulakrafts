@@ -64,6 +64,7 @@ export type ProductFormValues = {
   sku: string;
   description: string;
   category: string;
+  extraCategories: string[];
   unit: ProductUnit | "";
   images: ProductImageFile[];
   mainImageId: string;
@@ -101,6 +102,7 @@ export function createEmptyProductForm(): ProductFormValues {
     sku: "",
     description: "",
     category: "",
+    extraCategories: [],
     unit: "Piece",
     images: [],
     mainImageId: "",

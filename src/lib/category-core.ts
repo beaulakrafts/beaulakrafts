@@ -13,6 +13,11 @@ export async function deleteCategoryRecord(
        DELETE FROM categories AS c
        WHERE c.id = $1
          AND NOT EXISTS (SELECT 1 FROM products AS p WHERE p.category_id = c.id)
+         AND NOT EXISTS (
+           SELECT 1 FROM product_extra_categories AS extra
+           JOIN products AS p ON p.id = extra.product_id AND p.removed_at IS NULL
+           WHERE extra.category_id = c.id
+         )
        RETURNING c.id
      ), tidied AS (
        UPDATE website_content AS w

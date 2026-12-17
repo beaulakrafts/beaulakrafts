@@ -5,7 +5,7 @@ import { db } from "@/lib/db";
 import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
 import { getSeason } from "@/lib/public-content";
-import { publicProductWhere } from "@/lib/public-product-filter";
+import { listedInCategory, publicProductWhere } from "@/lib/public-product-filter";
 import { CHRISTMAS_TAG } from "@/lib/season";
 
 export type PublicProductImage = {
@@ -208,8 +208,9 @@ export const getPublicCategories = cache(async (): Promise<PublicCategory[]> => 
        AND EXISTS (
          SELECT 1
          FROM products AS p
+         JOIN categories AS main ON main.id = p.category_id AND main.is_active
          JOIN product_availability AS pa ON pa.product_id = p.id
-         WHERE ${publicProductWhere("AND p.category_id = c.id")}
+         WHERE ${publicProductWhere(`AND ${listedInCategory("c.id")}`)}
        )
      ORDER BY c.sort_order, lower(c.name)`,
   );
@@ -271,9 +272,9 @@ export async function getPublicCategoryProducts(
      FROM products AS p
      JOIN categories AS c ON c.id = p.category_id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
-     WHERE ${publicProductWhere("AND c.is_active AND c.slug = $1")}
+     WHERE ${publicProductWhere(`AND c.is_active AND ${listedInCategory("$1::uuid")}`)}
      ORDER BY p.created_at DESC, lower(p.name), p.id`,
-    [categorySlug],
+    [category.id],
   );
   return {
     category,

@@ -12,6 +12,7 @@ import {
 } from "@/lib/category-validation";
 import { deleteCategoryRecord } from "@/lib/category-core";
 import { db } from "@/lib/db";
+import { listedInCategory } from "@/lib/public-product-filter";
 
 export type CategoryRecord = {
   id: string;
@@ -62,7 +63,7 @@ export async function getCategoryManagementData(): Promise<CategoryRecord[]> {
     `SELECT c.id, c.name, c.slug, c.description, c.sort_order, c.is_active,
             COUNT(p.id)::text AS product_count
      FROM categories AS c
-     LEFT JOIN products AS p ON p.category_id = c.id AND p.removed_at IS NULL
+     LEFT JOIN products AS p ON ${listedInCategory("c.id")} AND p.removed_at IS NULL
      GROUP BY c.id
      ORDER BY c.sort_order, lower(btrim(c.name)), c.id`,
   );

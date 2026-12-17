@@ -127,7 +127,7 @@ export function ProductList({
                     </div>
                     <div>
                       <dt>Category</dt>
-                      <dd>{product.category}</dd>
+                      <dd>{[product.category, ...product.extraCategories].join(", ")}</dd>
                     </div>
                     <div>
                       <dt>Product Price</dt>
@@ -189,7 +189,7 @@ export function ProductList({
                   <ProductStatus status={product.status} />
                 </td>
                 <td>{product.stockQuantity} in stock</td>
-                <td>{product.category}</td>
+                <td>{[product.category, ...product.extraCategories].join(", ")}</td>
                 <td>{formatPrice(product.retailPrice)}</td>
                 <td>
                   <ProductActions
