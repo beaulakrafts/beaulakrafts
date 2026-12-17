@@ -60,12 +60,10 @@ export default async function Home() {
 
   const christmas = season?.christmas;
   const giftsHref = season?.hasGifts ? CHRISTMAS_GIFTS_PATH : "/shop";
-  const heroProduct = photographed.find(({ product }) => /peony/i.test(product.name)) ?? photographed[0];
+  // Text only unless a photo is chosen in Themes.
   const heroImage = season?.heroImageUrl
     ? { url: season.heroImageUrl, alt: season.christmas.hero.imageAlt }
-    : heroProduct
-      ? { url: heroProduct.image, alt: heroProduct.product.name }
-      : null;
+    : null;
   const productWords = christmas
     ? { ...christmas.products, eyebrow: christmas.products.label }
     : content.bestsellers;

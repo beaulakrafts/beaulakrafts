@@ -208,7 +208,7 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
               {photo ? (
                 <Image alt="" height={140} src={photo} unoptimized width={140} />
               ) : (
-                <p className="settings-note">No photo chosen, so the Peony candle photo is used.</p>
+                <p className="settings-note">No photo chosen, so the banner shows text only.</p>
               )}
               {canEdit && (
                 <div className="season-photo-actions">

@@ -2753,7 +2753,7 @@ body:has(.cookie-notice) .whatsapp-float {
   text-align: center;
 }
 
-.christmas-hero-plain .hero-description {
+.christmas-hero .christmas-hero-plain .hero-description {
   margin-inline: auto;
 }
 
