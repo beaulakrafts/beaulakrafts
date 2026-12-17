@@ -269,8 +269,6 @@ export function ContentEditor(props: Props) {
     { key: "announcement", label: "Top bar messages", type: "Every shop page", shown: null, href: "#content-announcement" },
     { key: "promo", label: "Promotional banner", type: "Banner", shown: content.promoBanner.visible, href: "#content-promo" },
     { key: "hero", label: "Hero", type: "Hero", shown: null, href: "#content-hero" },
-    { key: "usp", label: "Selling points", type: "Strip under the hero", shown: content.usp.visible, href: "#content-usp" },
-    { key: "story", label: "Our Story page", type: "Its own page", shown: null, href: "#content-story" },
     ...content.sectionOrder.map((id) => ({
       key: id,
       label: HOMEPAGE_SECTION_LABELS[id],
@@ -278,6 +276,8 @@ export function ContentEditor(props: Props) {
       shown: content[id].visible,
       href: `#${anchorFor(id)}`,
     })),
+    { key: "usp", label: "Selling points", type: "Strip above the footer", shown: content.usp.visible, href: "#content-usp" },
+    { key: "story", label: "Our Story page", type: "Its own page", shown: null, href: "#content-story" },
   ];
 
   const isEmpty = !props.hasPublished && !props.draft;
@@ -379,7 +379,7 @@ export function ContentEditor(props: Props) {
           </div>
         </Card>
 
-        <Card id="content-usp" title="Selling points" description="The strip of four points under the hero.">
+        <Card id="content-usp" title="Selling points" description="The strip of four points above the footer.">
           <div className="settings-form">
             {toggle("Show this strip", content.usp.visible, (v) => setVisible("usp", v))}
           </div>
@@ -505,15 +505,6 @@ export function ContentEditor(props: Props) {
               [{content.hero.ctaText}]
             </p>
           </div>
-          {content.usp.visible ? (
-            <div className="content-preview-block">
-              {content.usp.items.map(({ heading, text }, index) => (
-                <p key={index}><strong>{heading}:</strong> {text}</p>
-              ))}
-            </div>
-          ) : (
-            <p className="content-preview-muted">Selling points — hidden</p>
-          )}
           {content.sectionOrder.map((id) => {
             if (!content[id].visible) {
               return (
@@ -550,6 +541,15 @@ export function ContentEditor(props: Props) {
               </p>
             );
           })}
+          {content.usp.visible ? (
+            <div className="content-preview-block">
+              {content.usp.items.map(({ heading, text }, index) => (
+                <p key={index}><strong>{heading}:</strong> {text}</p>
+              ))}
+            </div>
+          ) : (
+            <p className="content-preview-muted">Selling points — hidden</p>
+          )}
         </div>
       </section>
     </>

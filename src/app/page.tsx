@@ -158,7 +158,6 @@ export default async function Home() {
         ) : (
           <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
         )}
-        {content.usp.visible && <UspStrip items={content.usp.items} />}
         {content.sectionOrder.map((id) => (
           <Fragment key={id}>
             {content[id].visible && sections[id]}
@@ -167,6 +166,7 @@ export default async function Home() {
             )}
           </Fragment>
         ))}
+        {content.usp.visible && <UspStrip items={content.usp.items} />}
       </main>
       <Footer categories={categories} />
     </>
