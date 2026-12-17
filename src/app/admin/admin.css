@@ -3145,7 +3145,25 @@ a.settings-button {
   overflow-wrap: anywhere;
 }
 
-.image-tile .product-remove-image {
+.image-tile-actions {
+  display: flex;
+  gap: 16px;
+}
+
+.image-tile-edit {
+  border: 0;
+  background: none;
+  color: var(--admin-plum);
+  cursor: pointer;
+  font: inherit;
+}
+
+.image-tile-edit:disabled {
+  cursor: wait;
+  opacity: 0.6;
+}
+
+.image-tile :is(.image-tile-edit, .product-remove-image) {
   min-height: 32px;
   padding: 0;
   font-size: 13px;

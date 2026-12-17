@@ -35,6 +35,34 @@ export async function listImages(client: Queryable): Promise<LibraryImageRow[]> 
   }));
 }
 
+export async function findImage(client: Queryable, imageId: string) {
+  const result = isUuid(imageId)
+    ? await client.query("SELECT object_key, content_type FROM media_assets WHERE id = $1", [imageId])
+    : { rows: [] };
+  if (!result.rows.length) throw new ProductCatalogError(404, "The photo was not found.");
+  return {
+    objectKey: result.rows[0].object_key as string,
+    contentType: result.rows[0].content_type as string,
+  };
+}
+
+// Products point at the saved photo, so every one that uses it gets the new version.
+export async function replaceImageFile(
+  client: Queryable,
+  imageId: string,
+  file: { bucketName: string; objectKey: string; contentType: string; byteSize: number; checksumSha256: string },
+) {
+  const result = await client.query(
+    `UPDATE media_assets
+     SET bucket_name = $2, object_key = $3, content_type = $4,
+         byte_size = $5, checksum_sha256 = $6
+     WHERE id = $1
+     RETURNING id`,
+    [imageId, file.bucketName, file.objectKey, file.contentType, file.byteSize, file.checksumSha256],
+  );
+  if (!result.rows.length) throw new ProductCatalogError(404, "The photo was not found.");
+}
+
 // A photo still shown somewhere is kept, so deleting one never leaves a gap.
 export async function deleteImageRecord(client: Queryable, imageId: string) {
   if (!isUuid(imageId)) throw new ProductCatalogError(404, "The photo was not found.");

@@ -1,4 +1,5 @@
 import {
+  deleteCategory,
   getCategoryApiError,
   setCategoryActive,
   updateCategory,
@@ -43,6 +44,22 @@ export async function PATCH(
     const { id } = await context.params;
     const body = (await request.json()) as { isActive?: unknown };
     return Response.json(await setCategoryActive(id, body?.isActive));
+  } catch (error) {
+    const result = getCategoryApiError(error);
+    return Response.json({ error: result.message }, { status: result.status });
+  }
+}
+
+export async function DELETE(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  if (!isSameOrigin(request)) {
+    return Response.json({ error: "The request origin is not allowed." }, { status: 403 });
+  }
+  try {
+    const { id } = await context.params;
+    return Response.json(await deleteCategory(id));
   } catch (error) {
     const result = getCategoryApiError(error);
     return Response.json({ error: result.message }, { status: result.status });

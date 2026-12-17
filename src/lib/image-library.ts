@@ -1,13 +1,16 @@
 import "server-only";
 
+import { revalidatePath } from "next/cache";
 import { requireAdmin, requirePermission } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
-import { deleteImageRecord, listImages } from "@/lib/image-library-core";
+import { deleteImageRecord, findImage, listImages, replaceImageFile } from "@/lib/image-library-core";
 import { ProductCatalogError } from "@/lib/product-input";
 import {
+  ProductMediaError,
   deleteProductImageObject,
   getProductImageUrl,
   uploadProductImage,
+  type UploadedProductImage,
 } from "@/lib/product-media";
 import type { LibraryImage } from "@/app/admin/images/library-image";
 
@@ -20,14 +23,24 @@ export async function getImageLibrary(): Promise<LibraryImage[]> {
   }));
 }
 
-export async function addLibraryImage(request: Request): Promise<LibraryImage> {
-  const { adminUserId } = await requireAdmin();
-  await requirePermission("products.update");
+async function uploadFromForm(request: Request) {
   const file = (await request.formData()).get("image");
   if (!file || typeof file === "string") {
     throw new ProductCatalogError(400, "Choose a photo to upload.");
   }
-  const uploaded = await uploadProductImage(file);
+  return uploadProductImage(file);
+}
+
+async function discardUpload({ objectKey, bucketName }: UploadedProductImage) {
+  await deleteProductImageObject(objectKey, bucketName).catch((error) =>
+    console.error("An unsaved photo was left in storage.", error),
+  );
+}
+
+export async function addLibraryImage(request: Request): Promise<LibraryImage> {
+  const { adminUserId } = await requireAdmin();
+  await requirePermission("products.update");
+  const uploaded = await uploadFromForm(request);
   try {
     const result = await db.query<{ id: string }>(
       `INSERT INTO media_assets (
@@ -53,11 +66,42 @@ export async function addLibraryImage(request: Request): Promise<LibraryImage> {
       products: [],
     };
   } catch (error) {
-    await deleteProductImageObject(uploaded.objectKey, uploaded.bucketName).catch(
-      (cleanupError) => console.error("An unsaved photo was left in storage.", cleanupError),
-    );
+    await discardUpload(uploaded);
     throw error;
   }
+}
+
+// The browser may only edit a photo that comes from this site, so it is passed through here.
+export async function openLibraryImage(imageId: string): Promise<Response> {
+  await requireAdmin();
+  await requirePermission("products.update");
+  const { objectKey, contentType } = await findImage(db, imageId);
+  const photo = await fetch(getProductImageUrl(objectKey), {
+    cache: "no-store",
+    signal: AbortSignal.timeout(8_000),
+  }).catch(() => null);
+  if (!photo?.ok) {
+    throw new ProductMediaError(502, "The photo could not be opened. Please try again.");
+  }
+  return new Response(photo.body, {
+    headers: { "Content-Type": contentType, "Cache-Control": "private, no-store" },
+  });
+}
+
+// The earlier file stays in storage: open pages and saved baskets may still show it.
+export async function replaceLibraryImage(imageId: string, request: Request) {
+  await requireAdmin();
+  await requirePermission("products.update");
+  await findImage(db, imageId);
+  const uploaded = await uploadFromForm(request);
+  try {
+    await replaceImageFile(db, imageId, uploaded);
+  } catch (error) {
+    await discardUpload(uploaded);
+    throw error;
+  }
+  revalidatePath("/", "layout");
+  return { id: imageId, url: getProductImageUrl(uploaded.objectKey) };
 }
 
 export async function removeLibraryImage(imageId: string) {

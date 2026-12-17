@@ -42,7 +42,9 @@ type ProductPhotoEditorProps = {
   initialEdit?: PhotoEdit;
   progress?: string;
   skipLabel: string;
-  onApply: (file: File, edit: PhotoEdit) => void;
+  note?: string;
+  applyLabel?: string;
+  onApply: (file: File, edit: PhotoEdit) => void | Promise<void>;
   onSkip: () => void;
   onClose: () => void;
 };
@@ -52,6 +54,8 @@ export function ProductPhotoEditor({
   initialEdit = DEFAULT_PHOTO_EDIT,
   progress,
   skipLabel,
+  note,
+  applyLabel = "Use this photo",
   onApply,
   onSkip,
   onClose,
@@ -140,7 +144,7 @@ export function ProductPhotoEditor({
     setWorking(true);
     setError("");
     try {
-      onApply(await exportPhoto(bitmap, edit, file.name), edit);
+      await onApply(await exportPhoto(bitmap, edit, file.name), edit);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The photo could not be edited.");
       setWorking(false);
@@ -171,6 +175,7 @@ export function ProductPhotoEditor({
       <div className="photo-editor-heading">
         <h2 id="photo-editor-title">Edit photo</h2>
         <p>{progress ? `${progress} · ${file.name}` : file.name}</p>
+        {note && <p>{note}</p>}
       </div>
 
       <div className="photo-editor-stage">
@@ -261,7 +266,7 @@ export function ProductPhotoEditor({
           {skipLabel}
         </button>
         <button className="product-button product-button-primary" disabled={!bitmap || working} onClick={apply} type="button">
-          {working ? "Preparing…" : "Use this photo"}
+          {working ? "Preparing…" : applyLabel}
         </button>
       </div>
     </dialog>

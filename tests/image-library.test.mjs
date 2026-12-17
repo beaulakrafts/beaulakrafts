@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
-import { deleteImageRecord, listImages } from "../src/lib/image-library-core.ts";
+import { deleteImageRecord, findImage, listImages, replaceImageFile } from "../src/lib/image-library-core.ts";
 
 const require = createRequire(import.meta.url);
 const db = new PGlite({ extensions: { btree_gist } });
@@ -63,6 +63,22 @@ test("lists every photo once with the current products that use it", async () =>
   assert.deepEqual(images.get(ids.used).products, ["Lily", "Peony"]);
   assert.deepEqual(images.get(ids.free).products, []);
   assert.equal(images.get(ids.free).objectKey, "products/free.jpg");
+});
+
+test("an edited photo replaces the file but stays on its products", async () => {
+  await replaceImageFile(db, ids.used, {
+    bucketName: "photos", objectKey: "products/edited.jpg", contentType: "image/webp",
+    byteSize: 20, checksumSha256: "a".repeat(64),
+  });
+  assert.deepEqual(await findImage(db, ids.used), { objectKey: "products/edited.jpg", contentType: "image/webp" });
+  const image = (await listImages(db)).find(({ id }) => id === ids.used);
+  assert.deepEqual([image.name, image.products], ["used.jpg", ["Lily", "Peony"]]);
+  await assert.rejects(findImage(db, randomUUID()), { status: 404 });
+  await assert.rejects(findImage(db, "nope"), { status: 404 });
+  await assert.rejects(replaceImageFile(db, randomUUID(), {
+    bucketName: "photos", objectKey: "products/x.jpg", contentType: "image/jpeg",
+    byteSize: 20, checksumSha256: "a".repeat(64),
+  }), { status: 404 });
 });
 
 test("deletes only photos that nothing uses", async () => {

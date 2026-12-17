@@ -10,6 +10,7 @@ import {
   CategoryValidationError,
   parseCategoryInput,
 } from "@/lib/category-validation";
+import { deleteCategoryRecord } from "@/lib/category-core";
 import { db } from "@/lib/db";
 
 export type CategoryRecord = {
@@ -160,6 +161,27 @@ export async function setCategoryActive(id: string, isActive: unknown) {
   }
 }
 
+const CATEGORY_IN_USE =
+  "This category still has products, or products you removed earlier, so it was kept. Deactivate it to hide it from the shop.";
+
+export async function deleteCategory(id: string) {
+  validateId(id);
+  await requireAdmin();
+  await requirePermission("categories.manage");
+
+  try {
+    const outcome = await deleteCategoryRecord(db, id);
+    if (outcome === "in-use") throw new CategoryCatalogError(409, CATEGORY_IN_USE);
+    if (outcome === "missing") {
+      throw new CategoryCatalogError(404, "This category has already been deleted. Reload the page.");
+    }
+    revalidateStorefront();
+    return { id };
+  } catch (error) {
+    throw normalizeDatabaseError(error);
+  }
+}
+
 export function getCategoryApiError(error: unknown) {
   if (error instanceof AdminAuthorizationError) {
     return { status: error.status, message: error.message };
@@ -194,6 +216,10 @@ function normalizeDatabaseError(error: unknown) {
       );
     }
     return new CategoryCatalogError(409, "This category already exists.");
+  }
+  // A product was added to the category at the same moment.
+  if (databaseError.code === "23503" || databaseError.code === "23001") {
+    return new CategoryCatalogError(409, CATEGORY_IN_USE);
   }
   if (databaseError.code === "42501") {
     return new CategoryCatalogError(

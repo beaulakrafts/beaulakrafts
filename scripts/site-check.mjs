@@ -106,10 +106,13 @@ function inspect() {
     return false;
   };
   const boxes = texts.filter((element) => !fixed(element)).map((element) => {
-    const range = document.createRange();
-    range.selectNodeContents(element);
+    // Only its own words: text inside it is measured on its own, and screen-reader text is skipped.
     // One box per line, because a link that wraps is not one solid rectangle.
-    return [...range.getClientRects()].map((box) => ({ element, box }));
+    return [...element.childNodes].filter((node) => node.nodeType === 3 && node.textContent.trim()).flatMap((node) => {
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      return [...range.getClientRects()].map((box) => ({ element, box }));
+    });
   }).flat().filter(({ box }) => box.width && box.height);
   boxes.forEach(({ element, box }, index) => {
     for (const other of boxes.slice(index + 1)) {

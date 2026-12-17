@@ -125,9 +125,12 @@ img {
   letter-spacing: 0.02em;
   line-height: 24px;
   list-style: none;
+  overflow: hidden;
+  /* Unlike hidden, clip cannot be scrolled when a waiting link takes focus. */
+  overflow: clip;
 }
 
-/* Half out, then half in: a 400ms fade where two messages never overlap. */
+/* Each message slides in from the left and out to the right. The others wait, unseen, on the left. */
 .announcement-messages li {
   display: grid;
   min-width: 0;
@@ -135,13 +138,27 @@ img {
   justify-items: center;
   opacity: 0;
   pointer-events: none;
-  transition: opacity 200ms ease;
+  transform: translateX(-100%);
+}
+
+.announcement-messages li:is(.is-active, .is-leaving) {
+  transition: transform 700ms ease, opacity 700ms ease;
 }
 
 .announcement-messages li.is-active {
   opacity: 1;
   pointer-events: auto;
-  transition-delay: 200ms;
+  transform: none;
+}
+
+.announcement-messages li.is-leaving {
+  transform: translateX(100%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .announcement-messages li:is(.is-active, .is-leaving) {
+    transition: none;
+  }
 }
 
 .announcement-messages span,

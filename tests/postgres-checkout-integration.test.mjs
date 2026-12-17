@@ -241,7 +241,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261217200000_seasonal_theme.js");
+  assert.equal(migrationsApplied.at(-1), "20261218120000_category_delete_and_photo_edit.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,

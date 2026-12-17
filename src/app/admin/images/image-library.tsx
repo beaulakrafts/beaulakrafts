@@ -2,6 +2,8 @@
 
 import Image from "next/image";
 import { useRef, useState, type DragEvent } from "react";
+import { DEFAULT_PHOTO_EDIT, wholePhoto, type PhotoEdit } from "../products/photo-edit";
+import { ProductPhotoEditor } from "../products/product-photo-editor";
 import { shrinkProductImage } from "../products/shrink-product-image";
 import type { LibraryImage } from "./library-image";
 
@@ -20,6 +22,8 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
   const [problems, setProblems] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [openingId, setOpeningId] = useState<string | null>(null);
+  const [editing, setEditing] = useState<{ image: LibraryImage; file: File; start: PhotoEdit } | null>(null);
   const [dragging, setDragging] = useState(false);
   const uploading = useRef(false);
 
@@ -77,6 +81,40 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
     }
   }
 
+  async function openEditor(image: LibraryImage) {
+    setOpeningId(image.id);
+    setNotice("");
+    setProblems([]);
+    try {
+      const response = await fetch(`/api/admin/images/${image.id}`, { cache: "no-store" });
+      if (!response.ok) await readResult(response, "The photo could not be opened.");
+      const photo = await response.blob();
+      const file = new File([photo], image.name, { type: photo.type });
+      // Nothing is cut off until you choose to crop.
+      const bitmap = await createImageBitmap(file);
+      const start = wholePhoto(bitmap, DEFAULT_PHOTO_EDIT);
+      bitmap.close();
+      setEditing({ image, file, start });
+    } catch (error) {
+      setProblems([error instanceof Error ? error.message : "The photo could not be opened."]);
+    } finally {
+      setOpeningId(null);
+    }
+  }
+
+  // If this fails, the editor stays open and shows why, so no work is lost.
+  async function saveEdit(image: LibraryImage, file: File) {
+    const body = new FormData();
+    body.set("image", await shrinkProductImage(file), image.name);
+    const { url } = await readResult<{ url: string }>(
+      await fetch(`/api/admin/images/${image.id}`, { method: "PUT", body }),
+      "The photo could not be saved.",
+    );
+    setImages((current) => current.map((item) => (item.id === image.id ? { ...item, url } : item)));
+    setEditing(null);
+    setNotice(`"${image.name}" was updated.`);
+  }
+
   const words = search.trim().toLowerCase();
   const shown = images.filter(
     (image) =>
@@ -86,6 +124,21 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
 
   return (
     <div className="product-management">
+      {editing && (
+        <ProductPhotoEditor
+          applyLabel="Save photo"
+          file={editing.file}
+          initialEdit={editing.start}
+          key={editing.image.id}
+          note={editing.image.products.length
+            ? `Saving also changes this photo in: ${editing.image.products.join(", ")}.`
+            : undefined}
+          onApply={(file) => saveEdit(editing.image, file)}
+          onClose={() => setEditing(null)}
+          onSkip={() => setEditing(null)}
+          skipLabel="Cancel"
+        />
+      )}
       <header className="product-page-header">
         <div>
           <p className="admin-eyebrow">Catalogue</p>
@@ -156,17 +209,28 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
                 <span className="image-tile-use">
                   {image.products.length ? `Used in ${image.products.join(", ")}` : "Not used yet"}
                 </span>
-                {image.products.length === 0 && (
+                <span className="image-tile-actions">
                   <button
-                    aria-label={`Delete ${image.name}`}
-                    className="product-remove-image"
-                    disabled={deletingId !== null}
-                    onClick={() => remove(image)}
+                    aria-label={`Edit ${image.name}`}
+                    className="image-tile-edit"
+                    disabled={openingId !== null || deletingId !== null}
+                    onClick={() => openEditor(image)}
                     type="button"
                   >
-                    {deletingId === image.id ? "Deleting…" : "Delete"}
+                    {openingId === image.id ? "Opening…" : "Edit"}
                   </button>
-                )}
+                  {image.products.length === 0 && (
+                    <button
+                      aria-label={`Delete ${image.name}`}
+                      className="product-remove-image"
+                      disabled={openingId !== null || deletingId !== null}
+                      onClick={() => remove(image)}
+                      type="button"
+                    >
+                      {deletingId === image.id ? "Deleting…" : "Delete"}
+                    </button>
+                  )}
+                </span>
               </li>
             ))}
           </ul>

@@ -153,13 +153,41 @@ export function CategoryManagement({
     }
   }
 
+  async function remove(category: CategoryRecord) {
+    if (busyId) return;
+    if (!window.confirm(`Delete "${category.name}"? This cannot be undone.`)) return;
+    setMessage("");
+    setError("");
+    setBusyId(category.id);
+    try {
+      const response = await fetch(`/api/admin/categories/${category.id}`, {
+        method: "DELETE",
+      });
+      const result = (await response.json()) as { error?: string };
+      if (!response.ok) {
+        throw new Error(result.error || "The category could not be deleted.");
+      }
+      if (editingId === category.id) resetForm();
+      setCategories((current) => current.filter(({ id }) => id !== category.id));
+      setMessage(`"${category.name}" was deleted.`);
+    } catch (mutationError) {
+      setError(
+        mutationError instanceof Error
+          ? mutationError.message
+          : "The category could not be deleted.",
+      );
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   return (
     <div className="fragrance-management category-management">
       <header className="product-page-header">
         <div>
           <p className="admin-eyebrow">Catalogue</p>
           <h1>Categories</h1>
-          <p>Manage the shop categories shown on the storefront.</p>
+          <p>Manage the shop categories shown on the storefront. You can delete a category once it has no products.</p>
         </div>
       </header>
 
@@ -330,6 +358,17 @@ export function CategoryManagement({
                         >
                           {category.isActive ? "Deactivate" : "Activate"}
                         </button>
+                        {category.productCount === 0 && (
+                          <button
+                            aria-label={`Delete ${category.name}`}
+                            className="fragrance-action-button"
+                            disabled={busyId !== null}
+                            onClick={() => void remove(category)}
+                            type="button"
+                          >
+                            Delete
+                          </button>
+                        )}
                       </div>
                     </td>
                   </tr>

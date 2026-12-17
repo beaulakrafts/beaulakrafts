@@ -10,16 +10,20 @@ const INTERVAL_MS = 4000;
 // Every message stays in the page for screen readers; only sighted visitors see them take turns.
 // There is no live region, so a change is never announced.
 export function AnnouncementBar({ christmas, messages }: { christmas: boolean; messages: ShownMessage[] }) {
-  const [active, setActive] = useState(0);
+  const [{ active, leaving }, setShown] = useState<{ active: number; leaving: number | null }>({ active: 0, leaving: null });
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [still, setStill] = useState(true);
+
+  function show(next: number) {
+    setShown((current) => (current.active === next ? current : { active: next, leaving: current.active }));
+  }
 
   useEffect(() => {
     const query = window.matchMedia("(prefers-reduced-motion: reduce)");
     const update = () => {
       setStill(query.matches);
-      if (query.matches) setActive(0);
+      if (query.matches) setShown({ active: 0, leaving: null });
     };
     update();
     query.addEventListener("change", update);
@@ -30,7 +34,7 @@ export function AnnouncementBar({ christmas, messages }: { christmas: boolean; m
   useEffect(() => {
     if (paused) return;
     const timer = window.setInterval(
-      () => setActive((current) => (current + 1) % messages.length),
+      () => setShown((current) => ({ active: (current.active + 1) % messages.length, leaving: current.active })),
       INTERVAL_MS,
     );
     return () => window.clearInterval(timer);
@@ -41,7 +45,7 @@ export function AnnouncementBar({ christmas, messages }: { christmas: boolean; m
       className={christmas ? "announcement christmas-banner" : "announcement"}
       onBlur={() => {
         setFocused(false);
-        if (still) setActive(0);
+        if (still) show(0);
       }}
       onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
       onPointerLeave={() => setHovered(false)}
@@ -52,10 +56,10 @@ export function AnnouncementBar({ christmas, messages }: { christmas: boolean; m
           // A focused link has to be visible, so focusing one brings up its message.
           const onFocus = () => {
             setFocused(true);
-            setActive(index);
+            show(index);
           };
           return (
-            <li className={index === active ? "is-active" : undefined} key={index}>
+            <li className={index === active ? "is-active" : index === leaving ? "is-leaving" : undefined} key={index}>
               {!href ? (
                 <span>{text}</span>
               ) : external ? (
