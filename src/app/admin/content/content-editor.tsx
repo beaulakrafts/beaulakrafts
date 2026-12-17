@@ -2,11 +2,18 @@
 
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
+import { UspIcon } from "@/components/usp-icon";
 import {
   HOMEPAGE_SECTION_LABELS,
+  MAX_ANNOUNCEMENTS,
   MAX_FEATURED_ITEMS,
+  USP_ICON_LABELS,
+  WHATSAPP_LINK,
+  type AnnouncementMessage,
   type HomepageContent,
   type HomepageSectionId,
+  type UspIconId,
+  type UspItem,
 } from "@/lib/content-validation";
 
 type Option = { id: string; name: string };
@@ -55,6 +62,48 @@ function Card({
   );
 }
 
+function LinkField({
+  id,
+  href,
+  disabled,
+  onChange,
+}: {
+  id: string;
+  href: string;
+  disabled: boolean;
+  onChange: (href: string) => void;
+}) {
+  // Keeps the address box open while it is still empty.
+  const [typing, setTyping] = useState(false);
+  const kind = href === WHATSAPP_LINK ? "whatsapp" : href || typing ? "address" : "none";
+  return (
+    <>
+      <div className="settings-field">
+        <label htmlFor={`${id}-kind`}>When tapped</label>
+        <select
+          disabled={disabled}
+          id={`${id}-kind`}
+          onChange={(e) => {
+            setTyping(e.target.value === "address");
+            onChange(e.target.value === "whatsapp" ? WHATSAPP_LINK : "");
+          }}
+          value={kind}
+        >
+          <option value="none">Nothing (text only)</option>
+          <option value="whatsapp">Open WhatsApp</option>
+          <option value="address">Open a page</option>
+        </select>
+      </div>
+      {kind === "address" && (
+        <div className="settings-field">
+          <label htmlFor={`${id}-href`}>Page address (/shop or https://)</label>
+          <input disabled={disabled} id={`${id}-href`} maxLength={200} onChange={(e) => onChange(e.target.value)} value={href} />
+        </div>
+      )}
+    </>
+  );
+}
+
 export function ContentEditor(props: Props) {
   const router = useRouter();
   const initial = props.draft ?? props.live;
@@ -79,8 +128,29 @@ export function ContentEditor(props: Props) {
     }));
   }
 
+  function setMessages(update: (messages: AnnouncementMessage[]) => AnnouncementMessage[]) {
+    setContent((current) => ({
+      ...current,
+      announcement: { messages: update(current.announcement.messages) },
+    }));
+  }
+
+  function setMessageAt(index: number, change: Partial<AnnouncementMessage>) {
+    setMessages((messages) => messages.map((item, i) => (i === index ? { ...item, ...change } : item)));
+  }
+
+  function setUspAt(index: number, change: Partial<UspItem>) {
+    setContent((current) => ({
+      ...current,
+      usp: {
+        ...current.usp,
+        items: current.usp.items.map((item, i) => (i === index ? { ...item, ...change } : item)),
+      },
+    }));
+  }
+
   function setVisible(
-    section: "promoBanner" | "collections" | "bestsellers" | "story" | "instagram",
+    section: "usp" | "promoBanner" | "collections" | "bestsellers" | "story" | "instagram",
     visible: boolean,
   ) {
     setContent((current) => ({
@@ -251,8 +321,10 @@ export function ContentEditor(props: Props) {
     shown: boolean | null;
     href: string;
   }[] = [
+    { key: "announcement", label: "Top bar messages", type: "Every shop page", shown: null, href: "#content-announcement" },
     { key: "promo", label: "Promotional banner", type: "Banner", shown: content.promoBanner.visible, href: "#content-promo" },
     { key: "hero", label: "Hero", type: "Hero", shown: null, href: "#content-hero" },
+    { key: "usp", label: "Selling points", type: "Strip under the hero", shown: content.usp.visible, href: "#content-usp" },
     ...content.sectionOrder.map((id) => ({
       key: id,
       label: HOMEPAGE_SECTION_LABELS[id],
@@ -313,10 +385,10 @@ export function ContentEditor(props: Props) {
               <span
                 className={`content-pill${row.shown === false ? " content-pill-off" : ""}`}
               >
-                {row.shown === null ? "Always shown" : row.shown ? "Shown" : "Hidden"}
+                {row.key === "announcement" ? "Show or hide in Settings" : row.shown === null ? "Always shown" : row.shown ? "Shown" : "Hidden"}
               </span>
               <span className="content-list-position">
-                {index >= 2 ? `Position ${index - 1}` : ""}
+                {index >= 4 ? `Position ${index - 3}` : ""}
               </span>
               <a className="settings-button-secondary" href={row.href}>
                 {editable ? "Edit" : "View"}
@@ -329,6 +401,38 @@ export function ContentEditor(props: Props) {
       <form className="content-form" onSubmit={saveDraft}>
         {message && <p className="settings-feedback settings-feedback-success" role="status">{message}</p>}
         {error && <p className="settings-feedback settings-feedback-error" role="alert">{error}</p>}
+
+        <Card id="content-announcement" title="Top bar messages" description="Shown one at a time at the top of every shop page, changing every 4 seconds.">
+          <p className="settings-note content-repeat-note">
+            Write {"{delivery}"} where you want your delivery charge to appear. It always matches Settings.
+            A message that opens a category page stays hidden until that category has a product to buy.
+          </p>
+          {content.announcement.messages.map((item, index) => (
+            <fieldset className="content-repeat" key={`${index}-${content.announcement.messages.length}`}>
+              <legend>Message {index + 1}</legend>
+              <div className="settings-form">
+                {field(`announcement-${index}`, "Text", item.text, (v) => setMessageAt(index, { text: v }), { max: 80, wide: true })}
+                <LinkField disabled={!editable} href={item.href} id={`announcement-${index}`} onChange={(href) => setMessageAt(index, { href })} />
+              </div>
+              {editable && (
+                <button
+                  aria-label={`Remove message ${index + 1}`}
+                  className="settings-button-secondary"
+                  disabled={content.announcement.messages.length === 1}
+                  onClick={() => setMessages((messages) => messages.filter((_, i) => i !== index))}
+                  type="button"
+                >
+                  Remove
+                </button>
+              )}
+            </fieldset>
+          ))}
+          {editable && content.announcement.messages.length < MAX_ANNOUNCEMENTS && (
+            <button className="settings-button-secondary" onClick={() => setMessages((messages) => [...messages, { text: "", href: "" }])} type="button">
+              Add a message
+            </button>
+          )}
+        </Card>
 
         <Card id="content-promo" title="Promotional banner" description="Optional strip shown above the header.">
           <div className="settings-form">
@@ -346,6 +450,27 @@ export function ContentEditor(props: Props) {
             {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
             {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
           </div>
+        </Card>
+
+        <Card id="content-usp" title="Selling points" description="The strip of four points under the hero.">
+          <div className="settings-form">
+            {toggle("Show this strip", content.usp.visible, (v) => setVisible("usp", v))}
+          </div>
+          {content.usp.items.map((item, index) => (
+            <fieldset className="content-repeat" key={index}>
+              <legend><UspIcon icon={item.icon} /> Point {index + 1}</legend>
+              <div className="settings-form">
+                {field(`usp-heading-${index}`, "Heading", item.heading, (v) => setUspAt(index, { heading: v }), { max: 40 })}
+                <div className="settings-field">
+                  <label htmlFor={`usp-icon-${index}`}>Icon</label>
+                  <select disabled={!editable} id={`usp-icon-${index}`} onChange={(e) => setUspAt(index, { icon: e.target.value as UspIconId })} value={item.icon}>
+                    {Object.entries(USP_ICON_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+                  </select>
+                </div>
+                {field(`usp-text-${index}`, "Text", item.text, (v) => setUspAt(index, { text: v }), { max: 120, wide: true })}
+              </div>
+            </fieldset>
+          ))}
         </Card>
 
         <Card id="content-collections" title="Collections" description="Featured categories on the homepage.">
@@ -429,6 +554,9 @@ export function ContentEditor(props: Props) {
           <p>This draft only. It is not live.</p>
         </header>
         <div className="content-preview">
+          <p className="content-preview-banner">
+            {content.announcement.messages.map(({ text }) => text).join("  |  ")}
+          </p>
           {content.promoBanner.visible && (
             <p className="content-preview-banner">
               <strong>{content.promoBanner.text}</strong>
@@ -443,6 +571,15 @@ export function ContentEditor(props: Props) {
               [{content.hero.ctaText}]
             </p>
           </div>
+          {content.usp.visible ? (
+            <div className="content-preview-block">
+              {content.usp.items.map(({ heading, text }, index) => (
+                <p key={index}><strong>{heading}:</strong> {text}</p>
+              ))}
+            </div>
+          ) : (
+            <p className="content-preview-muted">Selling points — hidden</p>
+          )}
           {content.sectionOrder.map((id) => {
             if (!content[id].visible) {
               return (

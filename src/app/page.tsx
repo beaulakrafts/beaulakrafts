@@ -8,6 +8,7 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { Hero } from "../components/hero";
 import { CollectionCard } from "../components/collection-card";
 import { ProductCard } from "../components/product-card";
+import { UspStrip } from "../components/usp-strip";
 import type { HomepageSectionId } from "@/lib/content-validation";
 import {
   getPublicCategories,
@@ -170,6 +171,7 @@ export default async function Home() {
       <Header categories={categories} />
       <main>
         <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
+        {content.usp.visible && <UspStrip items={content.usp.items} />}
         {content.sectionOrder.map((id) =>
           content[id].visible ? sections[id] : null,
         )}

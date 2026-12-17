@@ -52,6 +52,9 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
         <header className="catalogue-heading">
           <p className="eyebrow">The collection</p>
           <h1>{data.category.name}</h1>
+          {data.category.description && data.products.length > 0 && (
+            <p className="catalogue-intro">{data.category.description}</p>
+          )}
         </header>
 
         <CategoryNav activeSlug={data.category.slug} categories={categories} />

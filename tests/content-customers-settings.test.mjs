@@ -22,6 +22,8 @@ import {
   parseSettingsSection,
 } from "../src/lib/settings-validation.ts";
 
+import { shownAnnouncements } from "../src/lib/announcement-messages.ts";
+
 const require = createRequire(import.meta.url);
 const db = new PGlite({ extensions: { btree_gist } });
 const migrations = [
@@ -91,6 +93,42 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
   assert.equal(parsed.sectionOrder[0], "story");
 });
 
+test("top bar messages and selling points are validated", () => {
+  const cases = [
+    (c) => { c.announcement.messages = []; },
+    (c) => { c.announcement.messages = Array.from({ length: 9 }, () => ({ text: "Hi", href: "" })); },
+    (c) => { c.announcement.messages[0].text = " "; },
+    (c) => { c.announcement.messages[0].text = "x".repeat(81); },
+    (c) => { c.announcement.messages[0].href = "javascript:alert(1)"; },
+    (c) => { c.usp.items.pop(); },
+    (c) => { c.usp.items[0].icon = "toString"; },
+    (c) => { c.usp.items[0].heading = ""; },
+  ];
+  for (const mutate of cases) {
+    const content = clone();
+    mutate(content);
+    assert.throws(() => parseHomepageContent(content), ContentValidationError);
+  }
+  // Content published before these existed keeps its own text and gains the defaults.
+  const { announcement, usp, ...older } = clone();
+  older.hero.heading = "Mine";
+  const merged = mergeStoredContent(older);
+  assert.equal(merged.hero.heading, "Mine");
+  assert.deepEqual([merged.announcement, merged.usp], [announcement, usp]);
+});
+
+test("the top bar follows the delivery charge and hides links to empty categories", () => {
+  const { messages } = DEFAULT_HOMEPAGE_CONTENT.announcement;
+  const show = (deliveryFee, categorySlugs) =>
+    shownAnnouncements(messages, { deliveryFee, categorySlugs, whatsAppUrl: "https://wa.me/1" });
+  const usual = show("79.00", []);
+  assert.equal(usual.length, 4);
+  assert.equal(usual[2].text, "Flat ₹79 delivery anywhere in India");
+  assert.deepEqual(usual[3], { text: "Gifting or bulk orders? WhatsApp us", href: "https://wa.me/1", external: true });
+  assert.equal(show("0.00", [])[2].text, "Free delivery anywhere in India");
+  assert.equal(show("79.00", ["wax-sachets"])[4].href, "/category/wax-sachets");
+});
+
 test("stored content falls back to defaults when partial or invalid", () => {
   assert.deepEqual(mergeStoredContent(undefined), DEFAULT_HOMEPAGE_CONTENT);
   assert.deepEqual(mergeStoredContent({ hero: { heading: "" } }), DEFAULT_HOMEPAGE_CONTENT);
@@ -119,7 +157,6 @@ test("settings validation covers store and storefront sections", () => {
     ["store", { name: "A", email: "", phone: "abc", address: "" }],
     ["storefront", { ...DEFAULT_SETTINGS.storefront, timezone: "Mars/Base" }],
     ["storefront", { ...DEFAULT_SETTINGS.storefront, instagramUrl: "http://insecure.example" }],
-    ["storefront", { ...DEFAULT_SETTINGS.storefront, announcementText: "" }],
     ["operations", {}],
     ["store", null],
   ];
@@ -129,7 +166,6 @@ test("settings validation covers store and storefront sections", () => {
   const hidden = parseSettingsSection("storefront", {
     ...DEFAULT_SETTINGS.storefront,
     announcementVisible: false,
-    announcementText: "",
     instagramUrl: "https://instagram.com/beaulakrafts",
   });
   assert.equal(hidden.values.announcementVisible, false);

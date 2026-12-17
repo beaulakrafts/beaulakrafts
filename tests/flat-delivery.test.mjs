@@ -19,7 +19,7 @@ test("checkout charges 79 until the owner sets another amount", async () => {
 });
 
 test("settings saved before the charge existed still load, and bad amounts are refused", () => {
-  const saved = { timezone: "Asia/Kolkata", announcementVisible: false, announcementText: "", contactUrl: "", instagramUrl: "", facebookUrl: "" };
+  const saved = { timezone: "Asia/Kolkata", announcementVisible: false, contactUrl: "", instagramUrl: "", facebookUrl: "" };
   assert.equal(mergeStoredSettings({ storefront: saved }).storefront.deliveryFee, "79.00");
   assert.equal(parseSettingsSection("storefront", { ...saved, deliveryFee: "85" }).values.deliveryFee, "85.00");
   assert.throws(() => parseSettingsSection("storefront", { ...saved, deliveryFee: "abc" }), /delivery charge/);

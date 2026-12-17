@@ -9,7 +9,6 @@ export type StoreSettings = {
     timezone: string;
     deliveryFee: string;
     announcementVisible: boolean;
-    announcementText: string;
     contactUrl: string;
     instagramUrl: string;
     facebookUrl: string;
@@ -31,7 +30,6 @@ export const DEFAULT_SETTINGS: StoreSettings = {
     timezone: "Asia/Kolkata",
     deliveryFee: "79.00",
     announcementVisible: true,
-    announcementText: "Handmade with care, for the moments that matter",
     contactUrl: "",
     instagramUrl: "",
     facebookUrl: "",
@@ -178,19 +176,12 @@ export function parseSettingsSection(
     if (deliveryFee === null) {
       throw new SettingsValidationError("Enter the delivery charge in rupees, for example 79.");
     }
-    const announcementText = text(source, "announcementText", "Announcement", 160);
-    if (source.announcementVisible && !announcementText) {
-      throw new SettingsValidationError(
-        "Enter announcement text or hide the announcement bar.",
-      );
-    }
     return {
       section: "storefront",
       values: {
         timezone,
         deliveryFee,
         announcementVisible: source.announcementVisible,
-        announcementText,
         contactUrl: url(source, "contactUrl", "Contact link"),
         instagramUrl: url(source, "instagramUrl", "Instagram link"),
         facebookUrl: url(source, "facebookUrl", "Facebook link"),

@@ -20,7 +20,8 @@ export const HOMEPAGE_DRAFT_KEY = "homepage.draft";
 
 // The storefront must keep rendering if content or settings cannot be read,
 // so failures fall back to the built-in defaults.
-export async function getHomepageContent(): Promise<HomepageContent> {
+// Cached for one page view, because the top bar and the home page both read it.
+export const getHomepageContent = cache(async (): Promise<HomepageContent> => {
   try {
     const result = await db.query<{ content: unknown }>(
       `SELECT content FROM website_content
@@ -33,7 +34,7 @@ export async function getHomepageContent(): Promise<HomepageContent> {
   } catch {
     return DEFAULT_HOMEPAGE_CONTENT;
   }
-}
+});
 
 export const getPrivacyPolicy = cache(async (): Promise<PrivacyPolicy> => {
   try {

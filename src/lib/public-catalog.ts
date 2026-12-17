@@ -1,5 +1,6 @@
 import "server-only";
 
+import { cache } from "react";
 import { db } from "@/lib/db";
 import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
@@ -15,6 +16,8 @@ export type PublicCategory = {
   name: string;
   slug: string;
 };
+
+export type PublicCategoryPage = PublicCategory & { description: string | null };
 
 export type CheckoutPriceTier = {
   id: string;
@@ -192,7 +195,8 @@ async function mapPublicProducts(
 }
 
 // The categories customers see: one with nothing to buy stays hidden.
-export async function getPublicCategories(): Promise<PublicCategory[]> {
+// Cached for one page view, because the top bar and the menu both read it.
+export const getPublicCategories = cache(async (): Promise<PublicCategory[]> => {
   const result = await db.query<PublicCategory>(
     `SELECT c.id, c.name, c.slug
      FROM categories AS c
@@ -206,7 +210,7 @@ export async function getPublicCategories(): Promise<PublicCategory[]> {
      ORDER BY c.sort_order, lower(c.name)`,
   );
   return result.rows;
-}
+});
 
 // Every active category, for choosing them in the admin.
 export async function getActiveCategories(): Promise<PublicCategory[]> {
@@ -237,9 +241,9 @@ export async function getPublicProducts(): Promise<PublicProduct[]> {
 
 export async function getPublicCategoryBySlug(
   slug: string,
-): Promise<PublicCategory | null> {
-  const result = await db.query<PublicCategory>(
-    `SELECT id, name, slug
+): Promise<PublicCategoryPage | null> {
+  const result = await db.query<PublicCategoryPage>(
+    `SELECT id, name, slug, description
      FROM categories
      WHERE is_active
        AND slug = $1`,
@@ -250,7 +254,7 @@ export async function getPublicCategoryBySlug(
 
 export async function getPublicCategoryProducts(
   categorySlug: string,
-): Promise<{ category: PublicCategory; products: PublicProduct[] } | null> {
+): Promise<{ category: PublicCategoryPage; products: PublicProduct[] } | null> {
   const category = await getPublicCategoryBySlug(categorySlug);
   if (!category) return null;
 

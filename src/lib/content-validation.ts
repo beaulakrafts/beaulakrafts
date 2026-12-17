@@ -14,8 +14,28 @@ export const HOMEPAGE_SECTION_LABELS: Record<HomepageSectionId, string> = {
 };
 
 export const MAX_FEATURED_ITEMS = 8;
+export const MAX_ANNOUNCEMENTS = 8;
+
+// Saved in place of an address, so the number lives in one place only.
+export const WHATSAPP_LINK = "whatsapp";
+export type AnnouncementMessage = { text: string; href: string };
+
+export const USP_ICON_LABELS = {
+  leaf: "Leaf",
+  scent: "Fragrance",
+  hand: "Hand and heart",
+  gift: "Gift box",
+  flame: "Flame",
+  heart: "Heart",
+  drop: "Drop",
+  star: "Sparkle",
+} as const;
+export type UspIconId = keyof typeof USP_ICON_LABELS;
+export type UspItem = { icon: UspIconId; heading: string; text: string };
+export const USP_ITEM_COUNT = 4;
 
 export type HomepageContent = {
+  announcement: { messages: AnnouncementMessage[] };
   promoBanner: {
     visible: boolean;
     text: string;
@@ -28,6 +48,7 @@ export type HomepageContent = {
     description: string;
     ctaText: string;
   };
+  usp: { visible: boolean; items: UspItem[] };
   collections: {
     visible: boolean;
     eyebrow: string;
@@ -47,8 +68,17 @@ export type HomepageContent = {
   sectionOrder: HomepageSectionId[];
 };
 
-// These match the text the storefront rendered before content management.
+// The storefront shows this until something is published from the admin.
 export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
+  announcement: {
+    messages: [
+      { text: "100% soy wax · Premium fragrances", href: "" },
+      { text: "Hand-poured in small batches in Hyderabad", href: "" },
+      { text: "Flat {delivery} delivery anywhere in India", href: "" },
+      { text: "Gifting or bulk orders? WhatsApp us", href: WHATSAPP_LINK },
+      { text: "Flame-free wax sachets for wardrobes and drawers", href: "/category/wax-sachets" },
+    ],
+  },
   promoBanner: { visible: false, text: "", ctaText: "", ctaHref: "" },
   hero: {
     eyebrow: "Small-batch, handmade with heart",
@@ -56,6 +86,15 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
     description:
       "Handmade soy candles and scented creations, made to bring a little calm to your home and a little joy to someone's day.",
     ctaText: "Shop Collection",
+  },
+  usp: {
+    visible: true,
+    items: [
+      { icon: "leaf", heading: "100% soy wax", text: "Natural, plant-based wax for a slow, clean burn" },
+      { icon: "scent", heading: "Premium fragrances", text: "Rich, long-lasting scents that fill the room without being overpowering" },
+      { icon: "hand", heading: "Hand-poured in Hyderabad", text: "Made by hand in small batches, never mass-produced" },
+      { icon: "gift", heading: "Gift-ready", text: "Beautifully packed and ready to give" },
+    ],
   },
   collections: {
     visible: true,
@@ -156,6 +195,46 @@ export function isSafeLink(value: string) {
   return /^(\/(?!\/)|#|https:\/\/)[^\s<>"']*$/.test(value);
 }
 
+function announcements(source: Record<string, unknown>): AnnouncementMessage[] {
+  const raw = source.messages;
+  if (!Array.isArray(raw) || raw.length === 0) {
+    throw new ContentValidationError(
+      "Keep at least one top bar message. To hide the bar, use Settings.",
+    );
+  }
+  if (raw.length > MAX_ANNOUNCEMENTS) {
+    throw new ContentValidationError(`Use at most ${MAX_ANNOUNCEMENTS} top bar messages.`);
+  }
+  return raw.map((item, index) => {
+    const label = `Top bar message ${index + 1}`;
+    const message = record(item, label);
+    const href = text(message, "href", `${label} link`, 200, false);
+    if (href && href !== WHATSAPP_LINK && !isSafeLink(href)) {
+      throw new ContentValidationError(`${label}: the link must start with /, # or https://.`);
+    }
+    return { text: text(message, "text", label, 80, true), href };
+  });
+}
+
+function uspItems(source: Record<string, unknown>): UspItem[] {
+  const raw = source.items;
+  if (!Array.isArray(raw) || raw.length !== USP_ITEM_COUNT) {
+    throw new ContentValidationError(`The selling points need ${USP_ITEM_COUNT} items.`);
+  }
+  return raw.map((item, index) => {
+    const label = `Selling point ${index + 1}`;
+    const point = record(item, label);
+    if (typeof point.icon !== "string" || !Object.hasOwn(USP_ICON_LABELS, point.icon)) {
+      throw new ContentValidationError(`${label}: choose an icon.`);
+    }
+    return {
+      icon: point.icon as UspIconId,
+      heading: text(point, "heading", `${label} heading`, 40, true),
+      text: text(point, "text", `${label} text`, 120, true),
+    };
+  });
+}
+
 export function parseHomepageContent(input: unknown): HomepageContent {
   const root = record(input, "Content");
 
@@ -175,7 +254,9 @@ export function parseHomepageContent(input: unknown): HomepageContent {
     );
   }
 
+  const announcement = record(root.announcement, "Top bar");
   const hero = record(root.hero, "Hero");
+  const usp = record(root.usp, "Selling points");
   const collections = record(root.collections, "Collections");
   const bestsellers = record(root.bestsellers, "Bestsellers");
   const story = record(root.story, "Our story");
@@ -195,6 +276,7 @@ export function parseHomepageContent(input: unknown): HomepageContent {
   }
 
   return {
+    announcement: { messages: announcements(announcement) },
     promoBanner: {
       visible: promoVisible,
       text: promoText,
@@ -206,6 +288,10 @@ export function parseHomepageContent(input: unknown): HomepageContent {
       heading: text(hero, "heading", "Hero heading", 120, true),
       description: text(hero, "description", "Hero description", 400, true),
       ctaText: text(hero, "ctaText", "Hero button text", 40, true),
+    },
+    usp: {
+      visible: flag(usp, "visible", "Selling points"),
+      items: uspItems(usp),
     },
     collections: {
       visible: flag(collections, "visible", "Collections"),

@@ -2695,6 +2695,37 @@ a.settings-button {
   accent-color: var(--settings-maroon);
 }
 
+.content-repeat {
+  min-width: 0;
+  margin: 14px 0;
+  padding: 14px 16px 16px;
+  border: 1px solid var(--admin-line);
+  border-radius: 10px;
+}
+
+.content-repeat legend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 0 6px;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.content-repeat legend .usp-icon {
+  width: 24px;
+  height: 24px;
+  margin: 0;
+}
+
+.content-repeat > button {
+  margin-top: 12px;
+}
+
+.content-repeat-note {
+  margin: 0;
+}
+
 .content-picker {
   min-width: 0;
   margin: 0;

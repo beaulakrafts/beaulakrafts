@@ -154,6 +154,7 @@ function StorefrontForm({
         <div className="settings-field">
           <label htmlFor="storefront-announcement-visible">Announcement bar</label>
           <select
+            aria-describedby="storefront-announcement-note"
             disabled={!canManage}
             id="storefront-announcement-visible"
             onChange={(e) => set("announcementVisible")(e.target.value === "yes")}
@@ -162,10 +163,7 @@ function StorefrontForm({
             <option value="yes">Shown</option>
             <option value="no">Hidden</option>
           </select>
-        </div>
-        <div className="settings-field settings-field-wide">
-          <label htmlFor="storefront-announcement">Announcement text</label>
-          <input disabled={!canManage} id="storefront-announcement" maxLength={160} onChange={(e) => set("announcementText")(e.target.value)} value={values.announcementText} />
+          <small id="storefront-announcement-note">Edit the messages in Website Content.</small>
         </div>
         <div className="settings-field">
           <label htmlFor="storefront-contact">Contact link (https)</label>

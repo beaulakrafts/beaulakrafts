@@ -1,0 +1,70 @@
+"use client";
+
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import type { ShownMessage } from "@/lib/announcement-messages";
+
+const INTERVAL_MS = 4000;
+
+// Every message stays in the page for screen readers; only sighted visitors see them take turns.
+// There is no live region, so a change is never announced.
+export function AnnouncementBar({ messages }: { messages: ShownMessage[] }) {
+  const [active, setActive] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [still, setStill] = useState(true);
+
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => {
+      setStill(query.matches);
+      if (query.matches) setActive(0);
+    };
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+
+  const paused = still || hovered || focused || messages.length < 2;
+  useEffect(() => {
+    if (paused) return;
+    const timer = window.setInterval(
+      () => setActive((current) => (current + 1) % messages.length),
+      INTERVAL_MS,
+    );
+    return () => window.clearInterval(timer);
+  }, [paused, messages.length]);
+
+  return (
+    <div
+      className="announcement"
+      onBlur={() => {
+        setFocused(false);
+        if (still) setActive(0);
+      }}
+      onPointerEnter={(event) => setHovered(event.pointerType === "mouse")}
+      onPointerLeave={() => setHovered(false)}
+    >
+      <ul className="announcement-messages">
+        {messages.map(({ text, href, external }, index) => {
+          // A focused link has to be visible, so focusing one brings up its message.
+          const onFocus = () => {
+            setFocused(true);
+            setActive(index);
+          };
+          return (
+            <li className={index === active ? "is-active" : undefined} key={index}>
+              {!href ? (
+                <span>{text}</span>
+              ) : external ? (
+                <a href={href} onFocus={onFocus} rel="noopener noreferrer" target="_blank">{text}</a>
+              ) : (
+                <Link href={href} onFocus={onFocus}>{text}</Link>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </div>
+  );
+}
