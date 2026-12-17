@@ -51,9 +51,9 @@ export default async function Home() {
     ? pick(photographed, content.bestsellers.productIds)
     : photographed.slice(0, 8);
   const studioProducts = photographed.slice(0, 3);
-  const heroProduct = featuredProducts[0] ?? photographed[0];
-  // The story never repeats the photo at the top of the page.
-  const storyProduct = photographed.find(({ id }) => id !== heroProduct?.id);
+  // The story never repeats the first photo on the page.
+  const firstProduct = featuredProducts[0] ?? photographed[0];
+  const storyProduct = photographed.find(({ id }) => id !== firstProduct?.id);
 
   const sections: Record<HomepageSectionId, ReactNode> = {
     collections: !showCollections ? null : (
@@ -169,17 +169,7 @@ export default async function Home() {
       )}
       <Header categories={categories} />
       <main>
-        <Hero
-          content={content.hero}
-          ctaHref={showCollections ? "#collections" : "/shop"}
-          photo={
-            heroProduct && {
-              href: `/product/${heroProduct.product.slug}`,
-              name: heroProduct.product.name,
-              url: heroProduct.image,
-            }
-          }
-        />
+        <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
         {content.sectionOrder.map((id) =>
           content[id].visible ? sections[id] : null,
         )}
