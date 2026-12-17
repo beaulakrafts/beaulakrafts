@@ -95,6 +95,8 @@ export function AdminNavigation({
 }) {
   const pathname = usePathname();
   const [hash, setHash] = useState("");
+  // Only used on small screens; the menu is always visible on wide ones.
+  const [menuOpen, setMenuOpen] = useState(false);
   const visibleItems = ADMIN_NAVIGATION_ITEMS.filter((item) =>
     permissions.includes(item.viewPermission),
   );
@@ -107,7 +109,22 @@ export function AdminNavigation({
   }, []);
 
   return (
-    <nav aria-label="Admin navigation" className="admin-navigation">
+    <details className="admin-menu" open={menuOpen}>
+      <summary
+        onClick={(event) => {
+          event.preventDefault();
+          setMenuOpen((open) => !open);
+        }}
+      >
+        Menu
+      </summary>
+    <nav
+      aria-label="Admin navigation"
+      className="admin-navigation"
+      onClick={(event) => {
+        if ((event.target as HTMLElement).closest("a")) setMenuOpen(false);
+      }}
+    >
       {visibleItems.map((item) => {
         const href = item.href ?? `/admin#${item.id}`;
         const active = item.href
@@ -117,7 +134,7 @@ export function AdminNavigation({
         return (
           <Link
             aria-current={active ? "page" : undefined}
-            className="admin-navigation-link"
+            className={`admin-navigation-link${item.parent ? " admin-navigation-child" : ""}`}
             href={href}
             key={item.id}
           >
@@ -138,5 +155,6 @@ export function AdminNavigation({
         );
       })}
     </nav>
+    </details>
   );
 }

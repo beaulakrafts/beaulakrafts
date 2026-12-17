@@ -1,5 +1,6 @@
 import Image from "next/image";
 import type { ReactNode } from "react";
+import { formatPrice } from "@/lib/format-price";
 import type { ProductRecord } from "./product-types";
 
 type ProductListProps = {
@@ -130,7 +131,7 @@ export function ProductList({
                     </div>
                     <div>
                       <dt>Product Price</dt>
-                      <dd>{product.retailPrice}</dd>
+                      <dd>{formatPrice(product.retailPrice)}</dd>
                     </div>
                     <div>
                       <dt>Available quantity</dt>
@@ -158,20 +159,19 @@ export function ProductList({
       <table className="product-table">
         <thead>
           <tr>
-            <th scope="col">Product image</th>
-            <th scope="col">Name</th>
-            <th scope="col">SKU</th>
-            <th scope="col">Category</th>
-            <th scope="col">Product Price</th>
-            <th scope="col">Available quantity</th>
+            <th scope="col"><span className="sr-only">Photo</span></th>
+            <th scope="col">Product</th>
             <th scope="col">Status</th>
-            <th scope="col">Actions</th>
+            <th scope="col">Stock</th>
+            <th scope="col">Category</th>
+            <th scope="col">Price</th>
+            <th scope="col"><span className="sr-only">Actions</span></th>
           </tr>
         </thead>
         <tbody>
           {products.length === 0 ? (
             <tr>
-              <td className="product-table-empty-cell" colSpan={8}>
+              <td className="product-table-empty-cell" colSpan={7}>
                 {emptyState}
               </td>
             </tr>
@@ -181,14 +181,16 @@ export function ProductList({
                 <td>
                   <ProductThumbnail product={product} />
                 </td>
-                <td className="product-table-name">{product.name}</td>
-                <td>{product.sku}</td>
-                <td>{product.category}</td>
-                <td>{product.retailPrice}</td>
-                <td>{product.stockQuantity}</td>
+                <td className="product-table-name">
+                  <button onClick={() => onEdit(product.id)} type="button">{product.name}</button>
+                  <small>{product.sku}</small>
+                </td>
                 <td>
                   <ProductStatus status={product.status} />
                 </td>
+                <td>{product.stockQuantity} in stock</td>
+                <td>{product.category}</td>
+                <td>{formatPrice(product.retailPrice)}</td>
                 <td>
                   <ProductActions
                     onStock={onStock}

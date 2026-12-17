@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { ProductDetails } from "./product-details";
@@ -337,9 +336,6 @@ export function ProductManagement({
         </button>
       </header>
 
-      <div className="product-session-note">
-        Product information is loaded from the catalogue database.
-      </div>
       {notice && (
         <p
           className={`settings-banner${notice.failed ? " settings-banner-error" : ""}`}
@@ -444,10 +440,6 @@ export function ProductManagement({
           view={view}
         />
       </section>
-
-      <p className="product-back-link">
-        <Link href="/admin">← Back to admin overview</Link>
-      </p>
     </div>
   );
 }

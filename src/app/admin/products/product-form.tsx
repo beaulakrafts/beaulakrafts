@@ -592,6 +592,8 @@ export function ProductForm({
         </p>
       )}
 
+      <div className="product-form-columns">
+      <div className="product-form-column">
       <ProductFormSection title="Product">
         <TextField
           error={errors.name}
@@ -601,88 +603,12 @@ export function ProductForm({
           required
           value={values.name}
         />
-        <SelectField
-          error={errors.category}
-          id="product-category"
-          label="Category"
-          onChange={(value) => updateField("category", value)}
-          options={[
-            { value: "", label: categoryOptions.length ? "Choose a category" : "Add a category first" },
-            ...categoryOptions.map((category) => ({ value: category, label: category })),
-          ]}
-          required
-          value={values.category}
-        />
         <TextareaField
           hint="Burn time, wax type and what makes it special."
           id="product-description"
           label="Description"
           onChange={(value) => updateField("description", value)}
           value={values.description}
-        />
-        <TextField
-          error={errors.retailPrice}
-          id="product-retail-price"
-          label="Price (₹)"
-          min={0}
-          onChange={(value) => updateField("retailPrice", value)}
-          required
-          step={0.01}
-          type="number"
-          value={values.retailPrice}
-        />
-        <TextField
-          error={errors.addStock}
-          hint={isNew
-            ? "With none in stock, it stays hidden from your shop."
-            : `${values.stockQuantity} available now. To reduce stock, use the Stock button in the product list.`}
-          id="product-add-stock"
-          label={isNew ? "How many do you have?" : "Add more stock"}
-          min={1}
-          onChange={(value) => {
-            setAddStock(value);
-            setErrors((current) => {
-              const next = { ...current };
-              delete next.addStock;
-              return next;
-            });
-          }}
-          step={1}
-          type="number"
-          value={addStock}
-        />
-        <TextField
-          error={errors.productWeight}
-          id="product-weight"
-          label="Weight in grams (optional)"
-          min={0}
-          onChange={(value) => {
-            updateField("productWeight", value);
-            updateField("productWeightUnit", value.trim() ? "g" : "");
-          }}
-          step={0.001}
-          type="number"
-          value={values.productWeight}
-        />
-        <SelectField
-          id="product-status"
-          label="Show in shop"
-          onChange={(value) =>
-            updateField(
-              "status",
-              value === "yes" ? "Active" : initialValues.status === "Discontinued" ? "Discontinued" : "Draft",
-            )
-          }
-          options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No, keep it hidden" }]}
-          value={values.status === "Active" ? "yes" : "no"}
-        />
-        <ProductMultiSelect
-          id="product-fragrance-names"
-          label="Fragrance (optional)"
-          onChange={(fragranceNames) => updateField("fragranceNames", fragranceNames)}
-          options={fragranceOptions}
-          placeholder="Choose a fragrance"
-          values={values.fragranceNames}
         />
       </ProductFormSection>
 
@@ -788,6 +714,53 @@ export function ProductForm({
         </div>
       </ProductFormSection>
 
+      <ProductFormSection title="Price and stock">
+        <TextField
+          error={errors.retailPrice}
+          id="product-retail-price"
+          label="Price (₹)"
+          min={0}
+          onChange={(value) => updateField("retailPrice", value)}
+          required
+          step={0.01}
+          type="number"
+          value={values.retailPrice}
+        />
+        <TextField
+          error={errors.addStock}
+          hint={isNew
+            ? "With none in stock, it stays hidden from your shop."
+            : `${values.stockQuantity} available now. To reduce stock, use the Stock button in the product list.`}
+          id="product-add-stock"
+          label={isNew ? "How many do you have?" : "Add more stock"}
+          min={1}
+          onChange={(value) => {
+            setAddStock(value);
+            setErrors((current) => {
+              const next = { ...current };
+              delete next.addStock;
+              return next;
+            });
+          }}
+          step={1}
+          type="number"
+          value={addStock}
+        />
+        <TextField
+          error={errors.productWeight}
+          id="product-weight"
+          label="Weight in grams (optional)"
+          min={0}
+          onChange={(value) => {
+            updateField("productWeight", value);
+            updateField("productWeightUnit", value.trim() ? "g" : "");
+          }}
+          step={0.001}
+          type="number"
+          value={values.productWeight}
+        />
+      </ProductFormSection>
+
       <details
         className="product-form-section product-more"
         onToggle={(event) => setMoreOpen(event.currentTarget.open)}
@@ -886,6 +859,48 @@ export function ProductForm({
         </div>
         </div>
       </details>
+      </div>
+
+      <div className="product-form-column">
+      <ProductFormSection title="Status">
+        <SelectField
+          id="product-status"
+          label="Show in shop"
+          onChange={(value) =>
+            updateField(
+              "status",
+              value === "yes" ? "Active" : initialValues.status === "Discontinued" ? "Discontinued" : "Draft",
+            )
+          }
+          options={[{ value: "yes", label: "Yes" }, { value: "no", label: "No, keep it hidden" }]}
+          value={values.status === "Active" ? "yes" : "no"}
+        />
+      </ProductFormSection>
+
+      <ProductFormSection title="Organisation">
+        <SelectField
+          error={errors.category}
+          id="product-category"
+          label="Category"
+          onChange={(value) => updateField("category", value)}
+          options={[
+            { value: "", label: categoryOptions.length ? "Choose a category" : "Add a category first" },
+            ...categoryOptions.map((category) => ({ value: category, label: category })),
+          ]}
+          required
+          value={values.category}
+        />
+        <ProductMultiSelect
+          id="product-fragrance-names"
+          label="Fragrance (optional)"
+          onChange={(fragranceNames) => updateField("fragranceNames", fragranceNames)}
+          options={fragranceOptions}
+          placeholder="Choose a fragrance"
+          values={values.fragranceNames}
+        />
+      </ProductFormSection>
+      </div>
+      </div>
 
       <div className="product-form-actions">
         <button className="product-button product-button-secondary" onClick={cancelForm} type="button">

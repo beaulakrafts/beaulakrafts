@@ -21,30 +21,22 @@ export async function AdminShell({ children }: { children: ReactNode }) {
   return (
     <div className="admin-shell">
       <NavigationProgress />
-      <aside className="admin-sidebar">
-        <Link aria-label="BeaulaKrafts storefront" className="admin-brand" href="/">
-          <span className="admin-brand-name">BeaulaKrafts</span>
-          <span className="admin-brand-label">Store administration</span>
-        </Link>
-        <AdminNavigation permissions={permissions} />
-        <div className="admin-sidebar-footer">
-          <span className="admin-status-dot" />
-          <span>Signed in as {displayName}</span>
+      <header className="admin-topbar">
+        <Link className="admin-brand" href="/admin">BeaulaKrafts</Link>
+        <div className="admin-topbar-end">
+          <Link className="admin-storefront-link" href="/">View shop</Link>
+          <span className="admin-user" title={`Signed in as ${displayName}`}>
+            <span className="admin-user-name">{displayName}</span>
+            <span aria-hidden="true" className="admin-user-mark">
+              {displayName.trim().charAt(0).toUpperCase() || "A"}
+            </span>
+          </span>
         </div>
+      </header>
+      <aside className="admin-sidebar">
+        <AdminNavigation permissions={permissions} />
       </aside>
-      <div className="admin-main-column">
-        <header className="admin-topbar">
-          <p>
-            <span>BeaulaKrafts</span>
-            <span aria-hidden="true">/</span>
-            <strong>Admin workspace</strong>
-          </p>
-          <Link className="admin-storefront-link" href="/">
-            View storefront <span aria-hidden="true">↗</span>
-          </Link>
-        </header>
-        <main className="admin-main">{children}</main>
-      </div>
+      <main className="admin-main">{children}</main>
     </div>
   );
 }

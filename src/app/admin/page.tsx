@@ -73,7 +73,7 @@ export default async function AdminPage() {
       <div className="settings-page">
         <header className="settings-header">
           <p className="admin-eyebrow">Store administration</p>
-          <h1>Overview</h1>
+          <h1>Home</h1>
           <p>A live summary of your catalogue, stock, orders and enquiries.</p>
         </header>
 
