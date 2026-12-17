@@ -73,9 +73,9 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
     (c) => { c.collections.categoryIds = ["not-a-uuid"]; },
     (c) => { c.collections.categoryIds = [uuid, uuid]; },
     (c) => { c.bestsellers.productIds = Array.from({ length: 9 }, (_, i) => `3f2b8c1e-9d4a-4b6e-8a1c-2d7e5f9a0b${10 + i}`); },
-    (c) => { c.sectionOrder = ["collections", "collections", "story", "instagram"]; },
+    (c) => { c.sectionOrder = ["collections", "collections", "instagram"]; },
     (c) => { c.sectionOrder = ["collections"]; },
-    (c) => { c.story.visible = "yes"; },
+    (c) => { c.story.text = " "; },
   ];
   for (const mutate of cases) {
     const content = clone();
@@ -87,10 +87,10 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
   const ok = clone();
   ok.promoBanner = { visible: true, text: " Sale ", ctaText: "Shop", ctaHref: "/shop" };
   ok.collections.categoryIds = [uuid];
-  ok.sectionOrder = ["story", "collections", "bestsellers", "instagram"];
+  ok.sectionOrder = ["instagram", "collections", "bestsellers"];
   const parsed = parseHomepageContent(ok);
   assert.equal(parsed.promoBanner.text, "Sale");
-  assert.equal(parsed.sectionOrder[0], "story");
+  assert.equal(parsed.sectionOrder[0], "instagram");
 });
 
 test("top bar messages and selling points are validated", () => {
@@ -135,11 +135,11 @@ test("stored content falls back to defaults when partial or invalid", () => {
   const merged = mergeStoredContent({ hero: { heading: "Hello" } });
   assert.equal(merged.hero.heading, "Hello");
   assert.equal(merged.hero.ctaText, "Shop Collection");
-  // Content saved while the Gifting section existed keeps its own text and order.
-  const older = mergeStoredContent({ hero: { heading: "Hello", secondaryCtaText: "Explore Gifting" }, gifting: { visible: true },
+  // Content saved while Gifting and Our Story were on the home page keeps its own text and order.
+  const older = mergeStoredContent({ hero: { heading: "Hello", secondaryCtaText: "Explore Gifting" }, gifting: { visible: true }, story: { visible: true },
     sectionOrder: ["story", "gifting", "collections", "bestsellers", "instagram"] });
   assert.equal(older.hero.heading, "Hello");
-  assert.deepEqual(older.sectionOrder, ["story", "collections", "bestsellers", "instagram"]);
+  assert.deepEqual(older.sectionOrder, ["collections", "bestsellers", "instagram"]);
 });
 
 test("settings validation covers store and storefront sections", () => {

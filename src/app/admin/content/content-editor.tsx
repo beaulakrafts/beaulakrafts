@@ -73,7 +73,7 @@ export function ContentEditor(props: Props) {
   const dirty = JSON.stringify(content) !== saved;
   const editable = props.canUpdate;
 
-  function setText<S extends "promoBanner" | "hero" | "collections" | "bestsellers">(
+  function setText<S extends "promoBanner" | "hero" | "story" | "collections" | "bestsellers">(
     section: S,
     key: TextKey<HomepageContent[S]>,
     value: string,
@@ -95,7 +95,7 @@ export function ContentEditor(props: Props) {
   }
 
   function setVisible(
-    section: "usp" | "promoBanner" | "collections" | "bestsellers" | "story" | "instagram",
+    section: "usp" | "promoBanner" | "collections" | "bestsellers" | "instagram",
     visible: boolean,
   ) {
     setContent((current) => ({
@@ -210,7 +210,7 @@ export function ContentEditor(props: Props) {
   );
 
   const visibility = (
-    section: "collections" | "bestsellers" | "story" | "instagram",
+    section: "collections" | "bestsellers" | "instagram",
     label = "Show this section",
   ) => toggle(label, content[section].visible, (v) => setVisible(section, v));
 
@@ -257,7 +257,7 @@ export function ContentEditor(props: Props) {
       : { label: "Published", tone: "live" };
 
   const anchorFor = (id: HomepageSectionId) =>
-    id === "story" || id === "instagram" ? "content-other" : `content-${id}`;
+    id === "instagram" ? "content-other" : `content-${id}`;
 
   const overviewRows: {
     key: string;
@@ -270,6 +270,7 @@ export function ContentEditor(props: Props) {
     { key: "promo", label: "Promotional banner", type: "Banner", shown: content.promoBanner.visible, href: "#content-promo" },
     { key: "hero", label: "Hero", type: "Hero", shown: null, href: "#content-hero" },
     { key: "usp", label: "Selling points", type: "Strip under the hero", shown: content.usp.visible, href: "#content-usp" },
+    { key: "story", label: "Our Story page", type: "Its own page", shown: null, href: "#content-story" },
     ...content.sectionOrder.map((id) => ({
       key: id,
       label: HOMEPAGE_SECTION_LABELS[id],
@@ -333,7 +334,7 @@ export function ContentEditor(props: Props) {
                 {row.key === "announcement" ? "Show or hide in Settings" : row.shown === null ? "Always shown" : row.shown ? "Shown" : "Hidden"}
               </span>
               <span className="content-list-position">
-                {index >= 4 ? `Position ${index - 3}` : ""}
+                {index >= 5 ? `Position ${index - 4}` : ""}
               </span>
               <a className="settings-button-secondary" href={row.href}>
                 {editable ? "Edit" : "View"}
@@ -399,6 +400,14 @@ export function ContentEditor(props: Props) {
           ))}
         </Card>
 
+        <Card id="content-story" title="Our Story page" description="A page of its own, opened from the menu.">
+          <div className="settings-form">
+            {field("story-eyebrow", "Small label", content.story.eyebrow, (v) => setText("story", "eyebrow", v), { max: 80 })}
+            {field("story-heading", "Heading", content.story.heading, (v) => setText("story", "heading", v), { max: 120 })}
+            {field("story-text", "Text (leave an empty line between paragraphs)", content.story.text, (v) => setText("story", "text", v), { max: 5000, multiline: true, wide: true })}
+          </div>
+        </Card>
+
         <Card id="content-collections" title="Collections" description="Featured categories on the homepage.">
           <div className="settings-form">
             {visibility("collections")}
@@ -419,9 +428,8 @@ export function ContentEditor(props: Props) {
           </div>
         </Card>
 
-        <Card id="content-other" title="Other sections" description="These keep their standard content; only visibility can be changed.">
+        <Card id="content-other" title="Studio / Instagram" description="Shows your latest product photos.">
           <div className="settings-form">
-            {visibility("story", "Show “Our story”")}
             {visibility("instagram", "Show “Studio / Instagram”")}
           </div>
         </Card>

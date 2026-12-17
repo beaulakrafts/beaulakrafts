@@ -1,7 +1,6 @@
 export const HOMEPAGE_SECTION_IDS = [
   "collections",
   "bestsellers",
-  "story",
   "instagram",
 ] as const;
 export type HomepageSectionId = (typeof HOMEPAGE_SECTION_IDS)[number];
@@ -9,7 +8,6 @@ export type HomepageSectionId = (typeof HOMEPAGE_SECTION_IDS)[number];
 export const HOMEPAGE_SECTION_LABELS: Record<HomepageSectionId, string> = {
   collections: "Collections",
   bestsellers: "Bestsellers",
-  story: "Our story",
   instagram: "Studio / Instagram",
 };
 
@@ -63,7 +61,8 @@ export type HomepageContent = {
     intro: string;
     productIds: string[];
   };
-  story: { visible: boolean };
+  // The Our Story page.
+  story: { eyebrow: string; heading: string; text: string };
   instagram: { visible: boolean };
   sectionOrder: HomepageSectionId[];
 };
@@ -111,7 +110,11 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
     intro: "Discover handcrafted candles and thoughtful gifts.",
     productIds: [],
   },
-  story: { visible: true },
+  story: {
+    eyebrow: "A little about us",
+    heading: "Created to be remembered.",
+    text: "BeaulaKrafts is a handmade candle and gifting brand, creating warm, thoughtful pieces for the everyday and the occasions you hold close.\n\nEach creation begins with a love for making the ordinary feel a little more personal.",
+  },
   instagram: { visible: true },
   sectionOrder: [...HOMEPAGE_SECTION_IDS],
 };
@@ -262,9 +265,9 @@ export function parseHomepageContent(input: unknown): HomepageContent {
   const story = record(root.story, "Our story");
   const instagram = record(root.instagram, "Studio");
 
-  // Content saved before the Gifting section was removed still lists it.
+  // Older saved content still lists sections that have left the home page.
   const order = Array.isArray(root.sectionOrder)
-    ? root.sectionOrder.filter((id) => id !== "gifting")
+    ? root.sectionOrder.filter((id) => id !== "gifting" && id !== "story")
     : root.sectionOrder;
   if (
     !Array.isArray(order) ||
@@ -307,7 +310,11 @@ export function parseHomepageContent(input: unknown): HomepageContent {
       intro: text(bestsellers, "intro", "Bestsellers description", 400, true),
       productIds: ids(bestsellers, "productIds", "Products"),
     },
-    story: { visible: flag(story, "visible", "Our story") },
+    story: {
+      eyebrow: text(story, "eyebrow", "Our story small label", 80, true),
+      heading: text(story, "heading", "Our story heading", 120, true),
+      text: text(story, "text", "Our story text", 5000, true),
+    },
     instagram: { visible: flag(instagram, "visible", "Studio") },
     sectionOrder: order as HomepageSectionId[],
   };

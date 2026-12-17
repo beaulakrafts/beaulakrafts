@@ -57,9 +57,6 @@ export default async function Home() {
     ? pick(photographed, content.bestsellers.productIds)
     : photographed.slice(0, 8);
   const studioProducts = photographed.slice(0, 3);
-  // The story never repeats the first photo on the page.
-  const firstProduct = featuredProducts[0] ?? photographed[0];
-  const storyProduct = photographed.find(({ id }) => id !== firstProduct?.id);
 
   const christmas = season?.christmas;
   const giftsHref = season?.hasGifts ? CHRISTMAS_GIFTS_PATH : "/shop";
@@ -106,40 +103,6 @@ export default async function Home() {
           {featuredProducts.map(({ product }) => (
             <ProductCard key={product.id} product={product} />
           ))}
-        </div>
-      </section>
-    ),
-    story: (
-      <section
-        className={storyProduct ? "story-section" : "story-section story-section-plain"}
-        id="story"
-      >
-        {storyProduct && (
-          <div className="story-image-wrap">
-            <Image
-              src={storyProduct.image}
-              alt={storyProduct.product.name}
-              fill
-              sizes="(max-width: 760px) 100vw, 50vw"
-              unoptimized
-            />
-          </div>
-        )}
-        <div className="story-copy">
-          <p className="eyebrow">A little about us</p>
-          <h2>Created to be remembered.</h2>
-          <p>
-            BeaulaKrafts is a handmade candle and gifting brand, creating
-            warm, thoughtful pieces for the everyday and the occasions you
-            hold close.
-          </p>
-          <p>
-            Each creation begins with a love for making the ordinary feel a
-            little more personal.
-          </p>
-          <Link className="text-link" href="/shop">
-            Shop the collection <span aria-hidden="true">→</span>
-          </Link>
         </div>
       </section>
     ),
