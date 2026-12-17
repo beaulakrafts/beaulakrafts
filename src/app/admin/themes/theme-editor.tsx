@@ -178,14 +178,14 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
             {date("season-end", "Last day (optional)", "Your normal shop returns at midnight after this day.", settings.endsOn, (endsOn) => setSettings({ ...settings, endsOn }))}
             {date("season-order-by", "Last day to order for Christmas", "Shown where you write {date}. Those lines hide when this is empty or has passed.", christmas.orderBy, (orderBy) => setChristmas({ orderBy }))}
             <div className="settings-field">
-              <label htmlFor="season-link">Menu link and page title</label>
-              <input disabled={!canEdit} id="season-link" maxLength={30} onChange={(event) => setChristmas({ linkText: event.target.value })} value={christmas.linkText} />
+              <label htmlFor="season-page-title">Christmas gifts page title</label>
+              <input disabled={!canEdit} id="season-page-title" maxLength={30} onChange={(event) => setChristmas({ pageTitle: event.target.value })} value={christmas.pageTitle} />
             </div>
           </div>
           <p className="settings-note">
             {tagged.length
               ? `Christmas gifts: ${tagged.join(", ")}.`
-              : "No products are marked as Christmas gifts yet, so the Christmas page and its menu link stay hidden."}
+              : "No products are marked as Christmas gifts yet, so the Christmas gifts page stays hidden and its buttons open the shop."}
             {" "}To change this, open a product and use the “Christmas gift” tick box.
           </p>
         </Card>

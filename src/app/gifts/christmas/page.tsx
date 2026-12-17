@@ -28,7 +28,7 @@ export default async function ChristmasGiftsPage() {
   const products = allProducts.filter(({ tags }) => tags?.includes(CHRISTMAS_TAG));
   // Links shared during the season still lead somewhere useful afterwards.
   if (!season || products.length === 0) redirect("/shop");
-  const { hero, linkText, products: words } = season.christmas;
+  const { hero, pageTitle, products: words } = season.christmas;
 
   return (
     <>
@@ -37,7 +37,7 @@ export default async function ChristmasGiftsPage() {
       <main className="catalogue-page">
         <header className="catalogue-heading">
           <p className="eyebrow">{hero.label}</p>
-          <h1>{linkText}</h1>
+          <h1>{pageTitle}</h1>
           <p className="catalogue-intro">{words.intro}</p>
         </header>
         <ProductBrowser products={products} />

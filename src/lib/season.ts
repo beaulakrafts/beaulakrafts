@@ -19,7 +19,7 @@ export type ThemeId = keyof typeof THEMES;
 export type ChristmasContent = {
   // Last day to order for delivery before Christmas. Empty until it is decided.
   orderBy: string;
-  linkText: string;
+  pageTitle: string;
   messages: AnnouncementMessage[];
   hero: {
     label: string;
@@ -56,7 +56,7 @@ export const DEFAULT_SEASON: SeasonSettings = {
   endsOn: "",
   christmas: {
     orderBy: "",
-    linkText: "Christmas gifts",
+    pageTitle: "Christmas gifts",
     messages: [
       { text: "Christmas gifting is here · 100% soy wax · Premium fragrances", href: "" },
       { text: "Order by {date} for delivery before Christmas", href: "" },
@@ -140,7 +140,7 @@ export function parseSeason(input: unknown): SeasonSettings {
     endsOn,
     christmas: {
       orderBy: day(christmas, "orderBy", "The last order date"),
-      linkText: text(christmas, "linkText", "Menu link", 30, true),
+      pageTitle: text(christmas, "pageTitle", "Gifts page title", 30, true),
       messages: announcements(christmas),
       hero: {
         label: text(hero, "label", "Hero small label", 80, true),

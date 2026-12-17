@@ -918,15 +918,16 @@ img {
   gap: clamp(28px, 5vw, 72px);
 }
 
+/* Phone photos are tall, so the box is too and the photo fills it. */
 .product-detail-gallery {
   position: relative;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 5;
   overflow: hidden;
   background: var(--art);
 }
 
 .product-detail-gallery img {
-  object-fit: contain;
+  object-fit: cover;
 }
 
 .product-gallery-stage {
@@ -2744,12 +2745,6 @@ body:has(.cookie-notice) .whatsapp-float {
 
 [data-theme="christmas"] .site-header {
   border-bottom: 4px solid var(--accent);
-}
-
-.desktop-nav .season-link,
-.mobile-nav .season-link {
-  color: var(--accent);
-  font-weight: 600;
 }
 
 [data-theme="christmas"] .product-detail-price {
