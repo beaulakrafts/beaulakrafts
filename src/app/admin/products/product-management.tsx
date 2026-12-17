@@ -123,7 +123,7 @@ export function ProductManagement({
       JSON.stringify({
         ...editableValues,
         originalBulkPricingTierIds,
-        images: editableValues.images.map(({ id, name }) => ({ id, name })),
+        images: editableValues.images.map(({ id, name, mediaAssetId }) => ({ id, name, mediaAssetId })),
       }),
     );
     for (const image of editableValues.images) {

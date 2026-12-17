@@ -19,6 +19,7 @@ export type ProductState = {
 export type ProductInputImage = {
   id: string;
   name: string;
+  mediaAssetId?: string;
   file?: File;
 };
 
@@ -192,12 +193,15 @@ export function parseProductInput(formData: FormData): ProductInput {
   const images: ProductInputImage[] = rawImages.map((rawImage) => {
     const image = asRecord(rawImage);
     const id = readString(image, "id", 36, true);
-    if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id)) {
+    const mediaAssetId = readString(image, "mediaAssetId", 36);
+    const uuid = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
+    if (!uuid.test(id) || (mediaAssetId && !uuid.test(mediaAssetId))) {
       throw new ProductCatalogError(400, "The product image list is invalid.");
     }
     return {
       id,
       name: readString(image, "name", 255) || "Product image",
+      ...(mediaAssetId ? { mediaAssetId } : {}),
     };
   });
   if (new Set(images.map((image) => image.id)).size !== images.length) {

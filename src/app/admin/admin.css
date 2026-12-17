@@ -2961,3 +2961,131 @@ a.settings-button {
   background: var(--admin-white);
   color: var(--admin-charcoal);
 }
+
+/* Images: the photo library and the window for choosing from it. */
+.image-drop {
+  padding: 30px 20px;
+  border: 1px dashed #a99da4;
+  margin-bottom: 16px;
+  background: var(--admin-white);
+  text-align: center;
+}
+
+.image-drop-active {
+  border-color: var(--admin-plum);
+  background: #f6f1f4;
+}
+
+.image-drop p {
+  margin: 10px 0 0;
+  color: var(--admin-muted);
+  font-size: 13px;
+}
+
+.product-library-button {
+  margin-left: 8px;
+}
+
+.image-library-panel {
+  padding: 18px;
+}
+
+.image-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  padding: 0;
+  margin: 18px 0 0;
+  gap: 18px 14px;
+  list-style: none;
+}
+
+.image-tile {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.image-tile-photo {
+  position: relative;
+  display: block;
+  overflow: hidden;
+  width: 100%;
+  border: 1px solid var(--admin-line);
+  aspect-ratio: 1;
+  background: #f3f1ef;
+}
+
+.image-tile-photo img {
+  object-fit: cover;
+}
+
+.image-tile-name {
+  overflow: hidden;
+  max-width: 100%;
+  font-size: 13px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.image-tile-use {
+  color: var(--admin-muted);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+
+.image-tile .product-remove-image {
+  min-height: 32px;
+  padding: 0;
+  font-size: 13px;
+  text-decoration: underline;
+}
+
+.image-picker {
+  width: min(820px, calc(100vw - 24px));
+}
+
+.image-picker-grid {
+  max-height: 50dvh;
+  padding: 3px;
+  overflow-y: auto;
+  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
+}
+
+.image-choice {
+  display: grid;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  gap: 4px;
+  text-align: left;
+}
+
+.image-choice:disabled {
+  cursor: not-allowed;
+  opacity: 0.45;
+}
+
+.image-choice:focus-visible,
+.image-choice[aria-pressed="true"] .image-tile-photo {
+  outline: 2px solid var(--admin-plum);
+}
+
+.image-choice-number {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  background: var(--admin-plum);
+  color: #fff;
+  font-size: 13px;
+  place-items: center;
+}

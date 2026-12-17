@@ -31,6 +31,8 @@ export type ProductImageFile = {
   id: string;
   name: string;
   previewUrl: string;
+  // The saved photo in Images; a new upload has a file instead.
+  mediaAssetId?: string;
   file?: File;
   // Kept until the product is saved, so an edit can be changed or undone.
   original?: File;

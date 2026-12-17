@@ -26,6 +26,14 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
           <path d="m4.5 7.8 7.5 4.4 7.5-4.4M12 12.5V21" />
         </>
       );
+    case "images":
+      return (
+        <>
+          <rect x="3.5" y="4.5" width="17" height="15" rx="1.5" />
+          <circle cx="8.5" cy="9.5" r="1.5" />
+          <path d="m4 17.5 5-4.5 3.5 3 3.5-4 4.5 4.5" />
+        </>
+      );
     case "fragrances":
       return (
         <>

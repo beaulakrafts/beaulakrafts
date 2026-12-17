@@ -176,6 +176,7 @@ export async function getProductManagementData() {
     const productImages = imagesByProduct.get(image.product_id) ?? [];
     productImages.push({
       id: image.id,
+      mediaAssetId: image.media_asset_id,
       name: image.original_filename ?? image.alt_text ?? "Product image",
       previewUrl: getProductImageUrl(image.object_key),
     });
@@ -326,14 +327,13 @@ async function persistProduct(
   }
 
   const uploadedImages = new Map<string, UploadedProductImage>();
-  const oldObjectsToDelete: { bucketName: string; objectKey: string }[] = [];
   let client: PoolClient | undefined;
   try {
     for (const image of input.images) {
       if (image.file) {
         uploadedImages.set(image.id, await uploadProductImage(image.file));
-      } else if (!productId) {
-        throw new ProductCatalogError(400, "Upload every image when creating a product.");
+      } else if (!productId && !image.mediaAssetId) {
+        throw new ProductCatalogError(400, "Choose or upload every photo again.");
       }
     }
 
@@ -434,16 +434,11 @@ async function persistProduct(
       ? await client.query<{
           id: string;
           media_asset_id: string;
-          bucket_name: string;
-          object_key: string;
-          original_filename: string | null;
           alt_text: string | null;
         }>(
-          `SELECT pi.id, pi.media_asset_id, ma.bucket_name, ma.object_key,
-                  ma.original_filename, pi.alt_text
-           FROM product_images AS pi
-           JOIN media_assets AS ma ON ma.id = pi.media_asset_id
-           WHERE pi.product_id = $1`,
+          `SELECT id, media_asset_id, alt_text
+           FROM product_images
+           WHERE product_id = $1`,
           [productId],
         )
       : { rows: [] };
@@ -484,11 +479,23 @@ async function persistProduct(
         altText = uploaded.originalFilename;
       } else {
         const existing = existingImagesById.get(image.id);
-        if (!existing) {
-          throw new ProductCatalogError(400, "An existing product image is invalid.");
+        if (existing) {
+          mediaAssetId = existing.media_asset_id;
+          altText = existing.alt_text;
+        } else {
+          const saved = await client.query<{ original_filename: string | null }>(
+            `SELECT original_filename FROM media_assets WHERE id = $1`,
+            [image.mediaAssetId ?? null],
+          );
+          if (!image.mediaAssetId || saved.rows.length !== 1) {
+            throw new ProductCatalogError(
+              409,
+              "One of the chosen photos was deleted. Remove it and choose another.",
+            );
+          }
+          mediaAssetId = image.mediaAssetId;
+          altText = saved.rows[0].original_filename;
         }
-        mediaAssetId = existing.media_asset_id;
-        altText = existing.alt_text;
       }
 
       await client.query(
@@ -500,35 +507,7 @@ async function persistProduct(
       );
     }
 
-    const oldAssetIds = Array.from(
-      new Set(existingImages.rows.map((image) => image.media_asset_id)),
-    );
-    if (oldAssetIds.length) {
-      const orphanedAssets = await client.query<{
-        bucket_name: string;
-        object_key: string;
-      }>(
-        `DELETE FROM media_assets AS asset
-         WHERE asset.id = ANY($1::uuid[])
-           AND NOT EXISTS (
-             SELECT 1 FROM product_images AS image
-             WHERE image.media_asset_id = asset.id
-           )
-           AND NOT EXISTS (
-             SELECT 1 FROM website_content_media AS content_media
-             WHERE content_media.media_asset_id = asset.id
-           )
-         RETURNING asset.bucket_name, asset.object_key`,
-        [oldAssetIds],
-      );
-      oldObjectsToDelete.push(
-        ...orphanedAssets.rows.map((asset) => ({
-          bucketName: asset.bucket_name,
-          objectKey: asset.object_key,
-        })),
-      );
-    }
-
+    // Photos taken off a product stay in Images, where they can be deleted.
     await client.query(
       `UPDATE products SET main_image_id = $2, updated_by = $3, updated_at = now()
        WHERE id = $1`,
@@ -586,23 +565,6 @@ async function persistProduct(
     await client.query("COMMIT");
     client.release();
     client = undefined;
-    for (const oldObject of oldObjectsToDelete) {
-      try {
-        await deleteProductImageObject(
-          oldObject.objectKey,
-          oldObject.bucketName,
-        );
-      } catch (cleanupError) {
-        console.error(
-          "R2 cleanup failed after the product transaction committed; retry this object cleanup.",
-          {
-            bucketName: oldObject.bucketName,
-            objectKey: oldObject.objectKey,
-            error: cleanupError,
-          },
-        );
-      }
-    }
     return { id };
   } catch (error) {
     if (client) {

@@ -17,6 +17,8 @@ import {
 } from "./product-types";
 import { ProductMultiSelect } from "./product-multi-select";
 import { ProductPhotoEditor } from "./product-photo-editor";
+import { ImagePicker } from "../images/image-picker";
+import type { LibraryImage } from "../images/library-image";
 import type { PhotoEdit } from "./photo-edit";
 
 type FieldErrors = Record<string, string>;
@@ -341,6 +343,7 @@ export function ProductForm({
   const [saving, setSaving] = useState(false);
   const [addStock, setAddStock] = useState("");
   const [imageError, setImageError] = useState("");
+  const [choosing, setChoosing] = useState(false);
   // Photos waiting in the editor; the first one is open.
   const [editQueue, setEditQueue] = useState<{ ids: string[]; total: number } | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
@@ -404,6 +407,20 @@ export function ProductForm({
     }));
     setEditQueue({ ids: addedImages.map((image) => image.id), total: addedImages.length });
     event.currentTarget.value = "";
+  }
+
+  function addLibraryImages(chosen: LibraryImage[]) {
+    updateField("images", [
+      ...values.images,
+      ...chosen.map(({ id, name, url }) => ({
+        id: crypto.randomUUID(),
+        name,
+        previewUrl: url,
+        mediaAssetId: id,
+      })),
+    ]);
+    setImageError("");
+    setChoosing(false);
   }
 
   function nextPhoto() {
@@ -536,6 +553,14 @@ export function ProductForm({
 
   return (
     <>
+    {choosing && (
+      <ImagePicker
+        limit={10 - values.images.length}
+        onChoose={addLibraryImages}
+        onClose={() => setChoosing(false)}
+        usedIds={values.images.flatMap(({ mediaAssetId }) => mediaAssetId ?? [])}
+      />
+    )}
     {editQueue && editingImage && editingFile && (
       <ProductPhotoEditor
         file={editingFile}
@@ -676,10 +701,18 @@ export function ProductForm({
             type="file"
           />
           <label className="product-button product-button-primary product-file-button" htmlFor="product-images">
-            <span aria-hidden="true">+</span> Choose photos
+            <span aria-hidden="true">+</span> Upload photos
           </label>
+          <button
+            className="product-button product-button-secondary product-library-button"
+            disabled={values.images.length >= 10}
+            onClick={() => setChoosing(true)}
+            type="button"
+          >
+            Choose from Images
+          </button>
           <p className="product-field-hint">
-            Up to 10 photos. The first one is the main photo. You can crop, turn and brighten each photo.
+            Up to 10 photos. The first one is the main photo. New uploads can be cropped, turned and brightened, and are saved in Images too.
           </p>
           {imageError && (
             <span className="product-field-error" id="product-images-error" role="alert">

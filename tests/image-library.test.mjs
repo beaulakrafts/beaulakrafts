@@ -1,0 +1,78 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { createRequire } from "node:module";
+import { after, before, test } from "node:test";
+import { PGlite } from "@electric-sql/pglite";
+import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
+import { deleteImageRecord, listImages } from "../src/lib/image-library-core.ts";
+
+const require = createRequire(import.meta.url);
+const db = new PGlite({ extensions: { btree_gist } });
+const ids = {};
+
+async function addAsset(name) {
+  const result = await db.query(
+    `INSERT INTO media_assets (bucket_name, object_key, original_filename, content_type, byte_size)
+     VALUES ('photos', $1, $2, 'image/jpeg', 10) RETURNING id`,
+    [`products/${name}`, name],
+  );
+  return result.rows[0].id;
+}
+
+before(async () => {
+  await db.exec("CREATE ROLE beaulakrafts_app");
+  for (const name of [
+    "20261205225000_enable_btree_gist",
+    "20261205225100_admin_catalog_foundation",
+    "20261205225200_products_images_main_image",
+  ]) {
+    const statements = [];
+    require(`../migrations/${name}.js`).up({ sql: (statement) => statements.push(statement) });
+    for (const statement of statements) await db.exec(statement);
+  }
+  await db.exec(`ALTER TABLE products ADD COLUMN removed_at timestamptz;
+    CREATE TABLE website_content_media (media_asset_id uuid NOT NULL REFERENCES media_assets(id));`);
+  const category = await db.query("INSERT INTO categories (name, slug) VALUES ('Jar', 'jar') RETURNING id");
+  ids.free = await addAsset("free.jpg");
+  ids.used = await addAsset("used.jpg");
+  ids.website = await addAsset("website.jpg");
+  await db.query("INSERT INTO website_content_media VALUES ($1)", [ids.website]);
+  for (const [name, removed] of [["Peony", false], ["Lily", false], ["Old", true]]) {
+    const product = randomUUID();
+    const image = randomUUID();
+    await db.transaction(async (tx) => {
+      await tx.exec("SET CONSTRAINTS ALL DEFERRED");
+      await tx.query(
+        `INSERT INTO products (id, category_id, name, sku, unit, product_price, main_image_id, removed_at)
+         VALUES ($1, $2, $3, $3, 'Piece', 100, $4, $5)`,
+        [product, category.rows[0].id, name, image, removed ? new Date() : null],
+      );
+      await tx.query(
+        "INSERT INTO product_images (id, product_id, media_asset_id, display_order) VALUES ($1, $2, $3, 0)",
+        [image, product, ids.used],
+      );
+    });
+  }
+});
+
+after(() => db.close());
+
+test("lists every photo once with the current products that use it", async () => {
+  const images = new Map((await listImages(db)).map((image) => [image.id, image]));
+  assert.equal(images.size, 3);
+  assert.deepEqual(images.get(ids.used).products, ["Lily", "Peony"]);
+  assert.deepEqual(images.get(ids.free).products, []);
+  assert.equal(images.get(ids.free).objectKey, "products/free.jpg");
+});
+
+test("deletes only photos that nothing uses", async () => {
+  await assert.rejects(deleteImageRecord(db, ids.used), { status: 409 });
+  await assert.rejects(deleteImageRecord(db, ids.website), { status: 409 });
+  assert.deepEqual(await deleteImageRecord(db, ids.free), {
+    bucketName: "photos",
+    objectKey: "products/free.jpg",
+  });
+  await assert.rejects(deleteImageRecord(db, ids.free), { status: 404 });
+  await assert.rejects(deleteImageRecord(db, "nope"), { status: 404 });
+  assert.equal((await listImages(db)).length, 2);
+});

@@ -1,6 +1,7 @@
 export type AdminNavigationIcon =
   | "overview"
   | "products"
+  | "images"
   | "fragrances"
   | "categories"
   | "orders"
@@ -29,6 +30,13 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     label: "Products",
     icon: "products",
     href: "/admin/products",
+    viewPermission: "products.view",
+  },
+  {
+    id: "images",
+    label: "Images",
+    icon: "images",
+    href: "/admin/images",
     viewPermission: "products.view",
   },
   {
