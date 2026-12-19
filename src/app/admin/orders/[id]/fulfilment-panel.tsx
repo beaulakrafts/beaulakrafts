@@ -358,8 +358,8 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
 
         <h2>Refunds</h2>
         <p>
-          Refund the customer in your Razorpay dashboard. It then shows at the top
-          of this page, where you confirm it. The boxes below only keep a record;
+          Refund the customer in your Razorpay dashboard. It then shows higher up
+          on this page, where you confirm it. The boxes below only keep a record;
           they don&apos;t send any money.
         </p>
         {order.refunds.length === 0 && <p>No refunds recorded.</p>}
