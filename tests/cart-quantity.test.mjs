@@ -85,6 +85,18 @@ test("server enforces minimum order quantity and available stock", async () => {
   assert.deepEqual(await response.json(), { error: "Only 12 available." });
 });
 
+test("one order cannot take all the stock, unless a larger amount is set in the admin", async () => {
+  const product = { id: productId, inStock: true, availableQuantity: 500, minimumOrderQuantity: 1 };
+  const check = async (quantity, changes = {}) =>
+    (await validateCartProductRequest(request({ productId, quantity }), async () => [{ ...product, ...changes }])).status;
+  assert.equal(await check(25), 200);
+  assert.equal(await check(26), 409);
+  assert.equal(await check(40, { minimumOrderQuantity: 40 }), 200);
+  assert.equal(await check(100, { bulkPricingTiers: [{ minimumQuantity: 50, maximumQuantity: 100 }] }), 200);
+  assert.equal(await check(101, { bulkPricingTiers: [{ minimumQuantity: 50, maximumQuantity: 100 }] }), 409);
+  assert.equal(await check(400, { bulkPricingTiers: [{ minimumQuantity: 50, maximumQuantity: null }] }), 200);
+});
+
 test("cart additions and reductions below the current minimum are rejected", async () => {
   installCart(10, 3);
   await assert.rejects(addCartItem(product, 2), /minimum order quantity is 3/i);

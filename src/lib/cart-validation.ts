@@ -3,7 +3,20 @@ type AvailableProduct = {
   inStock: boolean;
   availableQuantity: number;
   minimumOrderQuantity: number;
+  bulkPricingTiers?: { minimumQuantity: number; maximumQuantity: number | null }[];
 };
+
+const MAX_ORDER_QUANTITY = 25;
+
+// Stops one order from taking all the stock. A larger minimum order or bulk
+// price set in the admin raises the limit for that product.
+export function orderLimit(product: Pick<AvailableProduct, "minimumOrderQuantity" | "bulkPricingTiers">) {
+  return Math.max(
+    MAX_ORDER_QUANTITY,
+    product.minimumOrderQuantity,
+    ...(product.bulkPricingTiers ?? []).map((tier) => tier.maximumQuantity ?? Infinity),
+  );
+}
 
 const uuidPattern =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
@@ -47,6 +60,12 @@ export async function validateCartProductRequest(
     if (quantity > product.availableQuantity) {
       return Response.json(
         { error: `Only ${product.availableQuantity} available.` },
+        { status: 409 },
+      );
+    }
+    if (quantity > orderLimit(product)) {
+      return Response.json(
+        { error: `The most you can order online is ${orderLimit(product)}.` },
         { status: 409 },
       );
     }

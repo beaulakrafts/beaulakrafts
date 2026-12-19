@@ -26,7 +26,7 @@ async function checkoutExpiry() {
   }
   const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 3000, statement_timeout: 3000 });
   try {
-    const result = await runCheckoutExpiryBatch(pool, 20);
+    const result = await runCheckoutExpiryBatch(pool, 150);
     await pool.query(
       `DELETE FROM checkout_rate_limits WHERE (scope, subject_hash) IN (
          SELECT scope, subject_hash FROM checkout_rate_limits

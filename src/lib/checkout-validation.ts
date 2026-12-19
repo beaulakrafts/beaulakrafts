@@ -1,4 +1,5 @@
 import type { CartCustomisation } from "./cart.ts";
+import { orderLimit } from "./cart-validation.ts";
 import { splitProblem } from "./colours.ts";
 import type { CheckoutPriceTier, PublicProduct } from "./public-catalog.ts";
 
@@ -144,6 +145,9 @@ export function validateCheckoutCart(
     const quantity = item.quantity as number;
     if (quantity > product.availableQuantity) {
       errors.push(`${product.name}: only ${product.availableQuantity} available.`);
+    }
+    if (quantity > orderLimit(product)) {
+      errors.push(`${product.name}: the most you can order online is ${orderLimit(product)}.`);
     }
     if (quantity < product.minimumOrderQuantity) {
       errors.push(`${product.name}: minimum order quantity is ${product.minimumOrderQuantity}.`);

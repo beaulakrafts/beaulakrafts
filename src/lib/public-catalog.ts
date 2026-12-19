@@ -7,6 +7,7 @@ import { getProductImageUrl } from "@/lib/product-media";
 import { getHomepageContent, getSeason } from "@/lib/public-content";
 import { listedInCategory, publicProductWhere } from "@/lib/public-product-filter";
 import { CHRISTMAS_TAG } from "@/lib/season";
+import { releaseExpiredStockSoon } from "@/lib/stock-release";
 
 export type PublicProductImage = {
   id: string;
@@ -104,6 +105,8 @@ async function mapPublicProducts(
   rows: ProductRow[],
 ): Promise<PublicProduct[]> {
   if (!rows.length) return [];
+  // It may only look sold out because unpaid orders are still holding the stock.
+  if (rows.some((row) => Number(row.available_quantity) < 1)) releaseExpiredStockSoon();
 
   const productIds = rows.map((row) => row.id);
   const [season, ribbonIds, imageResult, fragranceResult, customisationResult] =
