@@ -37,6 +37,20 @@ test("emails carry the total, the tracking link and the order page", () => {
   assert.doesNotMatch(bare.text, /null/);
 });
 
+test("the designed version carries the same facts and can not be broken by a name", () => {
+  const paid = customerEmail("customer_paid", { ...order, name: "<b>Priya</b>", items: [{ name: 'Rose & "Oud" <img>', quantity: 2, lineTotal: "249.00" }] });
+  assert.match(paid.html, /2 x Rose &amp; &quot;Oud&quot; &lt;img&gt;/);
+  assert.doesNotMatch(paid.html, /<b>|<img/);
+  for (const fact of ["BK-7K4MXP", "₹249", "₹79", "₹328", "track-order?order=BK-7K4MXP", "5–6 days"]) assert.ok(paid.html.includes(fact), fact);
+  const button = (shipments) => customerEmail("customer_shipped", { ...order, shipments }).html;
+  const parcel = order.shipments[0];
+  assert.match(button([parcel]), /href="https:\/\/track\.example\.test\/D123"[^>]*>Track your parcel/);
+  for (const others of [[parcel, parcel], [{ ...parcel, url: "javascript:alert(1)" }], [{ carrier: "DTDC", number: null, url: null }]]) {
+    assert.match(button(others), /track-order\?order=BK-7K4MXP"[^>]*>Check your order/);
+    assert.doesNotMatch(button(others), /javascript:|null/);
+  }
+});
+
 test("order numbers are tidied and junk is refused", () => {
   assert.equal(cleanOrderNumber(" 7k4mxp "), "BK-7K4MXP");
   assert.equal(cleanOrderNumber("bk-7k4mxp"), "BK-7K4MXP");

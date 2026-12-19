@@ -1,6 +1,7 @@
 // Emails customers when their payment is confirmed and when their order ships.
 // Like the owner's alerts, each email is claimed in the database first, so it
 // is sent once, and the half-hourly job retries any that fail.
+import { emailHtml } from "./customer-email-html.ts";
 import { alertSenders, post, sendOrderAlerts } from "./order-alerts.ts";
 import { ORDER_EMAIL, ORDER_PHONE_DISPLAY } from "./order-contact.ts";
 
@@ -31,31 +32,63 @@ const rupees = (amount: string) => `₹${amount.replace(/\.00$/, "")}`;
 export function customerEmail(kind: CustomerEmailKind, order: CustomerOrder) {
   const hello = `Hi ${order.name.trim().split(/\s+/)[0]},`;
   const questions = `Questions? Reply to this email or WhatsApp us on ${ORDER_PHONE_DISPLAY}.`;
-  const track = `Check your order any time: ${TRACK_URL}?order=${encodeURIComponent(order.orderNumber)}`;
+  const orderUrl = `${TRACK_URL}?order=${encodeURIComponent(order.orderNumber)}`;
+  const track = `Check your order any time: ${orderUrl}`;
   if (kind === "customer_paid") {
+    const thanks = "Thank you for your order. We've received your payment.";
+    const handmade = "Our products are handmade. Please allow 5–6 days for us to make and pack your order. We'll email you the tracking details when it's on its way.";
     return {
       subject: `We've got your order ${order.orderNumber}`,
       text: [
-        hello, "", "Thank you for your order. We've received your payment.", "",
+        hello, "", thanks, "",
         ...order.items.map((item) => `${item.quantity} x ${item.name}: ${rupees(item.lineTotal)}`),
         `Delivery: ${rupees(order.delivery)}`, `Total paid: ${rupees(order.total)}`, "",
-        "Our products are handmade. Please allow 5–6 days for us to make and pack your order. We'll email you the tracking details when it's on its way.",
-        "", track, "", questions, "", "BeaulaKrafts",
+        handmade, "", track, "", questions, "", "BeaulaKrafts",
       ].join("\n"),
+      html: emailHtml({
+        heading: "We've got your order",
+        intro: [hello, thanks],
+        rows: [
+          ...order.items.map((item) => ({ label: `${item.quantity} x ${item.name}`, value: rupees(item.lineTotal) })),
+          { label: "Delivery", value: rupees(order.delivery) },
+          { label: "Total paid", value: rupees(order.total), strong: true },
+        ],
+        button: { label: "Check your order", url: orderUrl },
+        notes: [handmade, questions],
+        orderNumber: order.orderNumber,
+        preview: thanks,
+      }),
     };
   }
+  const sent = "Your order has been sent.";
+  const wait = "It can take a day for the courier to show the first update.";
+  // One parcel gets the button to its courier; otherwise it opens the order page, which lists them all.
+  const parcelUrl = order.shipments.length === 1 ? order.shipments[0].url : null;
   return {
     subject: `Your order ${order.orderNumber} is on its way`,
     text: [
-      hello, "", "Your order has been sent.", "",
+      hello, "", sent, "",
       ...order.shipments.flatMap((shipment) => [
         `Courier: ${shipment.carrier}`,
         ...(shipment.number ? [`Tracking number: ${shipment.number}`] : []),
         ...(shipment.url ? [`Track your parcel: ${shipment.url}`] : []), "",
       ]),
-      "It can take a day for the courier to show the first update.",
-      "", track, "", questions, "", "BeaulaKrafts",
+      wait, "", track, "", questions, "", "BeaulaKrafts",
     ].join("\n"),
+    html: emailHtml({
+      heading: "Your order is on its way",
+      intro: [hello, sent],
+      rows: order.shipments.flatMap((shipment) => [
+        { label: "Courier", value: shipment.carrier },
+        ...(shipment.number ? [{ label: "Tracking number", value: shipment.number }] : []),
+      ]),
+      button: parcelUrl && /^https?:\/\//i.test(parcelUrl)
+        ? { label: "Track your parcel", url: parcelUrl }
+        : { label: "Check your order", url: orderUrl },
+      notes: [wait, questions],
+      orderNumber: order.orderNumber,
+      preview: sent,
+    }),
   };
 }
 
