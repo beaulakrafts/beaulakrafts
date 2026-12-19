@@ -17,6 +17,12 @@ const globalForPg = globalThis as typeof globalThis & {
 };
 
 export const db =
-  globalForPg.beaulakraftsAppPgPool ?? new Pool({ connectionString });
+  globalForPg.beaulakraftsAppPgPool ?? new Pool({
+    connectionString,
+    // A stuck request gives up instead of holding the shop. Neon's pooler ignores
+    // statement_timeout, so the limit is kept on this side.
+    connectionTimeoutMillis: 10_000,
+    query_timeout: 15_000,
+  });
 
 globalForPg.beaulakraftsAppPgPool = db;

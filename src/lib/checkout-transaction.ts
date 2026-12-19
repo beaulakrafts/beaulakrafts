@@ -1,6 +1,6 @@
 import type { StockQueryClient } from "./inventory-validation.ts";
 
-type TransactionClient = StockQueryClient & { release: () => void };
+type TransactionClient = StockQueryClient & { release: (discard?: boolean) => void };
 export type CheckoutPool = { connect: () => Promise<TransactionClient> };
 
 export async function checkoutTransaction<T>(
@@ -8,6 +8,7 @@ export async function checkoutTransaction<T>(
   work: (client: TransactionClient) => Promise<T>,
 ): Promise<T> {
   const client = await pool.connect();
+  let broken = false;
   try {
     await client.query("BEGIN");
     const result = await work(client);
@@ -17,10 +18,12 @@ export async function checkoutTransaction<T>(
     try {
       await client.query("ROLLBACK");
     } catch (rollbackError) {
+      // Never hand an unfinished transaction to the next customer.
+      broken = true;
       console.error("Checkout transaction rollback failed.", rollbackError);
     }
     throw error;
   } finally {
-    client.release();
+    client.release(broken);
   }
 }
