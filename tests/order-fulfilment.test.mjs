@@ -1058,6 +1058,8 @@ test("refunds on a shipped order keep its fulfilment status", async () => {
 test("sending tracking ships the order once, emails the customer once and can be looked up", async () => {
   await applyMigration("20261216120000_remove_products_and_order_alerts");
   await applyMigration("20261217120000_customer_order_emails");
+  // The live site can already read these; the emails use them to show each product's photo.
+  await db.exec("GRANT SELECT ON products, product_images, media_assets TO beaulakrafts_app");
   for (const patch of [{}, { trackingUrl: "javascript:alert(1)" }]) {
     assert.throws(() => parseFulfilmentAction({ action: "order.ship", carrierName: "DTDC", ...patch }), OrderValidationError);
   }

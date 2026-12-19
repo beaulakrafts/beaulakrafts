@@ -51,6 +51,17 @@ test("the designed version carries the same facts and can not be broken by a nam
   }
 });
 
+test("shows the product photo when there is one", () => {
+  const env = { R2_PUBLIC_BASE_URL: "https://photos.example.test" };
+  const withPhoto = { ...order, items: [{ ...order.items[0], photoKey: "products/a.jpg" }] };
+  for (const kind of ["customer_paid", "customer_shipped"]) {
+    assert.match(customerEmail(kind, withPhoto, env).html,
+      /src="https:\/\/beaulakrafts\.com\/_next\/image\?url=https%3A%2F%2Fphotos\.example\.test%2Fproducts%2Fa\.jpg&amp;w=256/);
+    assert.doesNotMatch(customerEmail(kind, order, env).html, /<img/);
+    assert.doesNotMatch(customerEmail(kind, withPhoto, {}).html, /<img/);
+  }
+});
+
 test("order numbers are tidied and junk is refused", () => {
   assert.equal(cleanOrderNumber(" 7k4mxp "), "BK-7K4MXP");
   assert.equal(cleanOrderNumber("bk-7k4mxp"), "BK-7K4MXP");

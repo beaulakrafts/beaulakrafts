@@ -3,7 +3,7 @@
 export type EmailDesign = {
   heading: string;
   intro: string[];
-  rows: { label: string; value: string; strong?: boolean }[];
+  rows: { label: string; value: string; strong?: boolean; photo?: string | null }[];
   button: { label: string; url: string };
   notes: string[];
   orderNumber: string;
@@ -22,9 +22,14 @@ const paragraph = (text: string, color = TEXT) =>
   `<p style="margin:0 0 14px;font:15px/1.6 ${SANS};color:${color}">${escapeHtml(text)}</p>`;
 
 export function emailHtml({ heading, intro, rows, button, notes, orderNumber, preview }: EmailDesign) {
-  const lines = rows.map(({ label, value, strong }) => {
+  const lines = rows.map(({ label, value, strong, photo }) => {
     const style = `padding:10px 0;border-top:1px solid ${LINE};font:${strong ? "bold 16px" : "15px"}/1.5 ${SANS};color:${strong ? PLUM : TEXT}`;
-    return `<tr><td style="${style}">${escapeHtml(label)}</td><td align="right" style="${style};padding-left:16px;word-break:break-word">${escapeHtml(value)}</td></tr>`;
+    // The name sits beside the photo, so the photo needs no words of its own.
+    const name = photo
+      ? `<table role="presentation" cellpadding="0" cellspacing="0"><tr><td width="72" style="padding-right:14px"><img src="${escapeHtml(photo)}" alt="" width="72" style="display:block;width:72px;height:auto;border:0"></td><td style="font:15px/1.5 ${SANS};color:${TEXT}">${escapeHtml(label)}</td></tr></table>`
+      : escapeHtml(label);
+    if (!value) return `<tr><td colspan="2" style="${style}">${name}</td></tr>`;
+    return `<tr><td style="${style}">${name}</td><td align="right" style="${style};padding-left:16px;word-break:break-word">${escapeHtml(value)}</td></tr>`;
   }).join("");
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(heading)}</title></head>

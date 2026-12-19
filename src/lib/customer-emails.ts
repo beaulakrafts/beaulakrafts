@@ -11,7 +11,7 @@ type Shipment = { carrier: string; number: string | null; url: string | null };
 export type CustomerEmailKind = "customer_paid" | "customer_shipped";
 export type CustomerOrder = {
   id: string; orderNumber: string; name: string; email: string; total: string; delivery: string;
-  items: { name: string; quantity: number; lineTotal: string }[];
+  items: { name: string; quantity: number; lineTotal: string; photoKey?: string | null }[];
   shipments: Shipment[];
 };
 type Send = (kind: CustomerEmailKind, order: CustomerOrder) => Promise<void>;
@@ -29,7 +29,17 @@ const DUE: Record<CustomerEmailKind, string> = {
 
 const rupees = (amount: string) => `₹${amount.replace(/\.00$/, "")}`;
 
-export function customerEmail(kind: CustomerEmailKind, order: CustomerOrder) {
+// The site makes a small copy of the photo, in a format the email app can show.
+function photoUrl(key: string | null | undefined, env: Env) {
+  const base = env.R2_PUBLIC_BASE_URL?.replace(/\/+$/, "");
+  return key && base
+    ? `https://beaulakrafts.com/_next/image?url=${encodeURIComponent(`${base}/${key}`)}&w=256&q=75` : null;
+}
+
+export function customerEmail(kind: CustomerEmailKind, order: CustomerOrder, env: Env = process.env) {
+  const itemRows = order.items.map((item) => ({
+    label: `${item.quantity} x ${item.name}`, value: rupees(item.lineTotal), photo: photoUrl(item.photoKey, env),
+  }));
   const hello = `Hi ${order.name.trim().split(/\s+/)[0]},`;
   const questions = `Questions? Reply to this email or WhatsApp us on ${ORDER_PHONE_DISPLAY}.`;
   const orderUrl = `${TRACK_URL}?order=${encodeURIComponent(order.orderNumber)}`;
@@ -49,7 +59,7 @@ export function customerEmail(kind: CustomerEmailKind, order: CustomerOrder) {
         heading: "We've got your order",
         intro: [hello, thanks],
         rows: [
-          ...order.items.map((item) => ({ label: `${item.quantity} x ${item.name}`, value: rupees(item.lineTotal) })),
+          ...itemRows,
           { label: "Delivery", value: rupees(order.delivery) },
           { label: "Total paid", value: rupees(order.total), strong: true },
         ],
@@ -78,10 +88,13 @@ export function customerEmail(kind: CustomerEmailKind, order: CustomerOrder) {
     html: emailHtml({
       heading: "Your order is on its way",
       intro: [hello, sent],
-      rows: order.shipments.flatMap((shipment) => [
-        { label: "Courier", value: shipment.carrier },
-        ...(shipment.number ? [{ label: "Tracking number", value: shipment.number }] : []),
-      ]),
+      rows: [
+        ...itemRows.map((row) => ({ ...row, value: "" })),
+        ...order.shipments.flatMap((shipment) => [
+          { label: "Courier", value: shipment.carrier },
+          ...(shipment.number ? [{ label: "Tracking number", value: shipment.number }] : []),
+        ]),
+      ],
       button: parcelUrl && /^https?:\/\//i.test(parcelUrl)
         ? { label: "Track your parcel", url: parcelUrl }
         : { label: "Check your order", url: orderUrl },
@@ -98,7 +111,7 @@ export function customerSender(env: Env = process.env, request: typeof fetch = f
   if (!key || !from) return null;
   return (kind, order) => post(request, "https://api.resend.com/emails", {
     Authorization: `Bearer ${key}`, "Idempotency-Key": `${kind}/${order.id}`,
-  }, { from, to: [order.email], reply_to: ORDER_EMAIL, ...customerEmail(kind, order) });
+  }, { from, to: [order.email], reply_to: ORDER_EMAIL, ...customerEmail(kind, order, env) });
 }
 
 async function claim(pool: Pool, kind: CustomerEmailKind): Promise<CustomerOrder[]> {
@@ -121,8 +134,12 @@ async function claim(pool: Pool, kind: CustomerEmailKind): Promise<CustomerOrder
      SELECT o.id, o.order_number, o.contact_name, o.contact_email,
             o.total_amount::text AS total, o.shipping_amount::text AS delivery,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('name', i.product_name_snapshot,
-              'quantity', i.quantity, 'lineTotal', i.line_total_snapshot::text) ORDER BY i.id)
-              FROM order_items i WHERE i.order_id = o.id), '[]'::jsonb) AS items,
+              'quantity', i.quantity, 'lineTotal', i.line_total_snapshot::text, 'photoKey', ma.object_key) ORDER BY i.id)
+              FROM order_items i
+              LEFT JOIN products p ON p.id = i.product_id
+              LEFT JOIN product_images pi ON pi.id = p.main_image_id
+              LEFT JOIN media_assets ma ON ma.id = pi.media_asset_id
+              WHERE i.order_id = o.id), '[]'::jsonb) AS items,
             COALESCE((SELECT jsonb_agg(jsonb_build_object('carrier', s.carrier_name,
               'number', s.tracking_number, 'url', s.tracking_url) ORDER BY s.created_at, s.id)
               FROM shipments s WHERE s.order_id = o.id AND s.status <> 'cancelled'), '[]'::jsonb) AS shipments
