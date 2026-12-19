@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { customerEmail, customerSender } from "../src/lib/customer-emails.ts";
+import { customerEmail } from "../src/lib/customer-email-message.ts";
+import { customerSender } from "../src/lib/customer-emails.ts";
+import { ContentValidationError } from "../src/lib/content-validation.ts";
+import { DEFAULT_EMAIL_CONTENT, parseEmailContent, readEmailContent } from "../src/lib/email-content.ts";
 import { cleanOrderNumber } from "../src/lib/track-order.ts";
 
 const order = {
@@ -66,4 +69,38 @@ test("order numbers are tidied and junk is refused", () => {
   assert.equal(cleanOrderNumber(" 7k4mxp "), "BK-7K4MXP");
   assert.equal(cleanOrderNumber("bk-7k4mxp"), "BK-7K4MXP");
   for (const bad of ["", "BK", "BK-1%' OR", null, "x".repeat(60)]) assert.equal(cleanOrderNumber(bad), null);
+});
+
+test("the owner's wording is used in both versions of the email", () => {
+  const wording = { subject: "Yay, {order}!", heading: "Thanks for {order}", message: "First line.\n\nSecond & last.", note: "Back soon." };
+  for (const kind of ["customer_paid", "customer_shipped"]) {
+    const email = customerEmail(kind, order, {}, wording);
+    assert.equal(email.subject, "Yay, BK-7K4MXP!");
+    assert.match(email.text, /^Hi Priya,\n\nFirst line\.\n\nSecond & last\.\n\n/);
+    for (const part of ["Thanks for BK-7K4MXP</h1>", ">First line.</p>", ">Second &amp; last.</p>", ">Back soon.</p>", "BK-7K4MXP", "+91 90004 60042"]) {
+      assert.ok(email.html.includes(part), part);
+    }
+    assert.doesNotMatch(email.text + email.html, /\{order\}|5–6 days|first update/);
+  }
+});
+
+test("email wording is checked before it is saved", () => {
+  assert.deepEqual(parseEmailContent(DEFAULT_EMAIL_CONTENT), DEFAULT_EMAIL_CONTENT);
+  const change = (patch) => ({ ...DEFAULT_EMAIL_CONTENT, customer_paid: { ...DEFAULT_EMAIL_CONTENT.customer_paid, ...patch } });
+  for (const patch of [{ subject: " " }, { subject: "a\nb" }, { heading: "x".repeat(81) }, { message: "Hi {name}" }, { note: "<b>hi</b>" }, { note: undefined }]) {
+    assert.throws(() => parseEmailContent(change(patch)), ContentValidationError);
+  }
+  assert.throws(() => parseEmailContent({}), ContentValidationError);
+});
+
+test("emails still go out when the saved wording is missing, damaged or unreadable", async () => {
+  const saved = { ...DEFAULT_EMAIL_CONTENT, customer_paid: { subject: "S", heading: "H", message: "M", note: "N" } };
+  assert.deepEqual(await readEmailContent({ query: async () => ({ rows: [{ content: saved }] }) }), saved);
+  assert.equal(await readEmailContent({ query: async () => ({ rows: [] }) }), DEFAULT_EMAIL_CONTENT);
+  const log = console.error;
+  console.error = () => {};
+  try {
+    assert.equal(await readEmailContent({ query: async () => ({ rows: [{ content: {} }] }) }), DEFAULT_EMAIL_CONTENT);
+    assert.equal(await readEmailContent({ query: async () => { throw new Error("down"); } }), DEFAULT_EMAIL_CONTENT);
+  } finally { console.error = log; }
 });

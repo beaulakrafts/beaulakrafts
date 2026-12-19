@@ -1165,6 +1165,11 @@ test("sending tracking ships the order once, emails the customer once and can be
   await applyMigration("20261217120000_customer_order_emails");
   // The live site can already read these; the emails use them to show each product's photo.
   await db.exec("GRANT SELECT ON products, product_images, media_assets TO beaulakrafts_app");
+  await applyMigration("20261205230000_website_content");
+  await db.exec("GRANT SELECT ON website_content TO beaulakrafts_app");
+  const words = { subject: "S", heading: "H", message: "M", note: "N" };
+  await db.query("INSERT INTO website_content (content_key, content_type, content, publication_status) VALUES ('customer-emails', 'email', $1, 'published')",
+    [JSON.stringify({ customer_paid: words, customer_shipped: { ...words, subject: "Sent" } })]);
   for (const patch of [{}, { trackingUrl: "javascript:alert(1)" }]) {
     assert.throws(() => parseFulfilmentAction({ action: "order.ship", carrierName: "DTDC", ...patch }), OrderValidationError);
   }
@@ -1180,9 +1185,9 @@ test("sending tracking ships the order once, emails the customer once and can be
     try { return { rows: (await db.query(sql, values)).rows }; } finally { await db.exec("RESET ROLE"); }
   };
   const sent = [];
-  const emails = (fail = false) => sendCustomerEmails({ query: asApp }, async (kind, value) => {
+  const emails = (fail = false) => sendCustomerEmails({ query: asApp }, async (kind, value, wording) => {
     if (fail) throw new Error("down");
-    sent.push([kind, value]);
+    sent.push([kind, value, wording.subject]);
   });
 
   await emails();
@@ -1206,6 +1211,7 @@ test("sending tracking ships the order once, emails the customer once and can be
   await emails();
   await emails();
   assert.deepEqual(sent.map(([kind]) => kind), ["customer_paid", "customer_shipped"]);
+  assert.deepEqual(sent.map(([, , subject]) => subject), ["S", "Sent"], "the owner's saved wording is used");
   assert.deepEqual(sent[1][1].shipments, [{ carrier: "DTDC", number: null, url: "https://track.example.test/9" }]);
 
   // Fixture orders have no BK- prefix, so the saved number replaces the typed one.

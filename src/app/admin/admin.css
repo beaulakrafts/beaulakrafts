@@ -3737,6 +3737,28 @@ a.settings-button {
   gap: 10px;
 }
 
+.email-editor {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr));
+  gap: 24px;
+  align-items: start;
+}
+
+.email-preview p {
+  margin: 0 0 8px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+/* The links inside are only for show. */
+.email-preview iframe {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--admin-line);
+  border-radius: 8px;
+  pointer-events: none;
+}
+
 .season-photo-label {
   font-size: 13px;
   font-weight: 600;

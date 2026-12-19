@@ -2,9 +2,12 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { AdminAuthorizationError } from "@/lib/admin-auth";
 import { getContentEditorData } from "@/lib/content-catalog";
+import { db } from "@/lib/db";
+import { readEmailContent } from "@/lib/email-content";
 import { getPrivacyPolicy } from "@/lib/public-content";
 import { AdminShell } from "../_components/admin-shell";
 import { ContentEditor } from "./content-editor";
+import { EmailEditor } from "./email-editor";
 import { PrivacyEditor } from "./privacy-editor";
 
 export const metadata: Metadata = {
@@ -33,7 +36,7 @@ export default async function ContentPage() {
         <header className="settings-header">
           <p className="admin-eyebrow">Storefront</p>
           <h1>Website Content</h1>
-          <p>Manage homepage banners, promotional sections and your privacy policy.</p>
+          <p>Manage homepage banners, promotional sections, customer emails and your privacy policy.</p>
         </header>
         <ContentEditor
           canPublish={data.canPublish}
@@ -47,6 +50,7 @@ export default async function ContentPage() {
           products={data.products}
           publishedAt={data.publishedAt}
         />
+        <EmailEditor canEdit={data.canUpdate && data.canPublish} initial={await readEmailContent(db)} />
         <PrivacyEditor canEdit={data.canUpdate && data.canPublish} initial={await getPrivacyPolicy()} />
       </div>
     </AdminShell>

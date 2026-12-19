@@ -1,22 +1,15 @@
 // Emails customers when their payment is confirmed and when their order ships.
 // Like the owner's alerts, each email is claimed in the database first, so it
 // is sent once, and the half-hourly job retries any that fail.
-import { emailHtml } from "./customer-email-html.ts";
+import { customerEmail, type CustomerOrder, type Shipment } from "./customer-email-message.ts";
+import { readEmailContent, type CustomerEmailKind, type EmailWording } from "./email-content.ts";
 import { alertSenders, post, sendOrderAlerts } from "./order-alerts.ts";
-import { ORDER_EMAIL, ORDER_PHONE_DISPLAY } from "./order-contact.ts";
+import { ORDER_EMAIL } from "./order-contact.ts";
 
 type Env = Record<string, string | undefined>;
 type Pool = { query: (sql: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
-type Shipment = { carrier: string; number: string | null; url: string | null };
-export type CustomerEmailKind = "customer_paid" | "customer_shipped";
-export type CustomerOrder = {
-  id: string; orderNumber: string; name: string; email: string; total: string; delivery: string;
-  items: { name: string; quantity: number; lineTotal: string; photoKey?: string | null }[];
-  shipments: Shipment[];
-};
-type Send = (kind: CustomerEmailKind, order: CustomerOrder) => Promise<void>;
+type Send = (kind: CustomerEmailKind, order: CustomerOrder, wording?: EmailWording) => Promise<void>;
 
-const TRACK_URL = "https://beaulakrafts.com/track-order";
 const PER_RUN = 3;
 
 // A day is enough for retries, and stops old orders being emailed late.
@@ -27,91 +20,13 @@ const DUE: Record<CustomerEmailKind, string> = {
     AND EXISTS (SELECT 1 FROM shipments s WHERE s.order_id = o.id AND s.status <> 'cancelled')`,
 };
 
-const rupees = (amount: string) => `₹${amount.replace(/\.00$/, "")}`;
-
-// The site makes a small copy of the photo, in a format the email app can show.
-function photoUrl(key: string | null | undefined, env: Env) {
-  const base = env.R2_PUBLIC_BASE_URL?.replace(/\/+$/, "");
-  return key && base
-    ? `https://beaulakrafts.com/_next/image?url=${encodeURIComponent(`${base}/${key}`)}&w=256&q=75` : null;
-}
-
-export function customerEmail(kind: CustomerEmailKind, order: CustomerOrder, env: Env = process.env) {
-  const itemRows = order.items.map((item) => ({
-    label: `${item.quantity} x ${item.name}`, value: rupees(item.lineTotal), photo: photoUrl(item.photoKey, env),
-  }));
-  const hello = `Hi ${order.name.trim().split(/\s+/)[0]},`;
-  const questions = `Questions? Reply to this email or WhatsApp us on ${ORDER_PHONE_DISPLAY}.`;
-  const orderUrl = `${TRACK_URL}?order=${encodeURIComponent(order.orderNumber)}`;
-  const track = `Check your order any time: ${orderUrl}`;
-  if (kind === "customer_paid") {
-    const thanks = "Thank you for your order. We've received your payment.";
-    const handmade = "Our products are handmade. Please allow 5–6 days for us to make and pack your order. We'll email you the tracking details when it's on its way.";
-    return {
-      subject: `We've got your order ${order.orderNumber}`,
-      text: [
-        hello, "", thanks, "",
-        ...order.items.map((item) => `${item.quantity} x ${item.name}: ${rupees(item.lineTotal)}`),
-        `Delivery: ${rupees(order.delivery)}`, `Total paid: ${rupees(order.total)}`, "",
-        handmade, "", track, "", questions, "", "BeaulaKrafts",
-      ].join("\n"),
-      html: emailHtml({
-        heading: "We've got your order",
-        intro: [hello, thanks],
-        rows: [
-          ...itemRows,
-          { label: "Delivery", value: rupees(order.delivery) },
-          { label: "Total paid", value: rupees(order.total), strong: true },
-        ],
-        button: { label: "Check your order", url: orderUrl },
-        notes: [handmade, questions],
-        orderNumber: order.orderNumber,
-        preview: thanks,
-      }),
-    };
-  }
-  const sent = "Your order has been sent.";
-  const wait = "It can take a day for the courier to show the first update.";
-  // One parcel gets the button to its courier; otherwise it opens the order page, which lists them all.
-  const parcelUrl = order.shipments.length === 1 ? order.shipments[0].url : null;
-  return {
-    subject: `Your order ${order.orderNumber} is on its way`,
-    text: [
-      hello, "", sent, "",
-      ...order.shipments.flatMap((shipment) => [
-        `Courier: ${shipment.carrier}`,
-        ...(shipment.number ? [`Tracking number: ${shipment.number}`] : []),
-        ...(shipment.url ? [`Track your parcel: ${shipment.url}`] : []), "",
-      ]),
-      wait, "", track, "", questions, "", "BeaulaKrafts",
-    ].join("\n"),
-    html: emailHtml({
-      heading: "Your order is on its way",
-      intro: [hello, sent],
-      rows: [
-        ...itemRows.map((row) => ({ ...row, value: "" })),
-        ...order.shipments.flatMap((shipment) => [
-          { label: "Courier", value: shipment.carrier },
-          ...(shipment.number ? [{ label: "Tracking number", value: shipment.number }] : []),
-        ]),
-      ],
-      button: parcelUrl && /^https?:\/\//i.test(parcelUrl)
-        ? { label: "Track your parcel", url: parcelUrl }
-        : { label: "Check your order", url: orderUrl },
-      notes: [wait, questions],
-      orderNumber: order.orderNumber,
-      preview: sent,
-    }),
-  };
-}
-
 // Off until CUSTOMER_EMAIL_FROM is set, so previews never email customers.
 export function customerSender(env: Env = process.env, request: typeof fetch = fetch): Send | null {
   const { RESEND_API_KEY: key, CUSTOMER_EMAIL_FROM: from } = env;
   if (!key || !from) return null;
-  return (kind, order) => post(request, "https://api.resend.com/emails", {
+  return (kind, order, wording) => post(request, "https://api.resend.com/emails", {
     Authorization: `Bearer ${key}`, "Idempotency-Key": `${kind}/${order.id}`,
-  }, { from, to: [order.email], reply_to: ORDER_EMAIL, ...customerEmail(kind, order, env) });
+  }, { from, to: [order.email], reply_to: ORDER_EMAIL, ...customerEmail(kind, order, env, wording) });
 }
 
 async function claim(pool: Pool, kind: CustomerEmailKind): Promise<CustomerOrder[]> {
@@ -158,9 +73,12 @@ export async function sendCustomerEmails(pool: Pool, send = customerSender()) {
   const result = { sent: 0, failed: 0 };
   if (!send) return result;
   for (const kind of ["customer_paid", "customer_shipped"] as const) {
-    for (const order of await claim(pool, kind)) {
+    const orders = await claim(pool, kind);
+    if (!orders.length) continue;
+    const wording = (await readEmailContent(pool))[kind];
+    for (const order of orders) {
       try {
-        await send(kind, order);
+        await send(kind, order, wording);
       } catch (error) {
         result.failed++;
         console.error("A customer email was not sent and will be retried.",
