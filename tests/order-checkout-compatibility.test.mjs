@@ -55,7 +55,7 @@ class MockPool {
         if (q === "ROLLBACK") { this.state = snapshot; unlock(); return { rows: [] }; }
         const s = this.state;
         if (q.startsWith("SELECT id, status, order_number, paid_at FROM orders")) return { rows: [s.order] };
-        if (q.startsWith("SELECT 1 FROM provider_refund_events")) return { rows: [] };
+        if (q.includes("FROM provider_refund_events")) return { rows: [] };
         if (q.startsWith("SELECT status, items_subtotal::text")) return { rows: [s.order] };
         if (q.startsWith("SELECT status FROM shipments")) return { rows: [] };
         if (q.startsWith("SELECT id, status, payment_attempt_id, expires_at <= clock_timestamp() AS is_expired FROM inventory_reservations WHERE order_id = $1 ORDER BY")) {

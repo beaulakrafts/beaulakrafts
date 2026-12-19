@@ -44,11 +44,43 @@ async function lockOrder(client: Client, orderId: string) {
   };
 }
 
-async function assertNoProviderRefundEvents(client: Client, orderId: string) {
+export type ProviderRefund = {
+  id: string;
+  paymentAttemptId: string;
+  amountCents: number;
+  state: "processed" | "failed" | "pending" | "conflict";
+  recorded: boolean;
+};
+
+// The refunds Razorpay has told us about, one entry for each refund.
+export async function getProviderRefunds(client: Client, orderId: string): Promise<ProviderRefund[]> {
   const found = await rows(client,
-    `SELECT 1 FROM provider_refund_events r
-     JOIN payment_attempts p ON p.id = r.payment_attempt_id WHERE p.order_id = $1 LIMIT 1`, [orderId]);
-  if (found.length) conflict("Provider refund activity requires manual reconciliation.");
+    `SELECT e.provider_refund_id AS id, e.payment_attempt_id, max(e.amount_paise)::text AS amount,
+            CASE WHEN bool_or(e.contradicts_history OR NOT e.details_match) THEN 'conflict'
+                 WHEN bool_or(e.provider_status = 'processed') THEN 'processed'
+                 WHEN bool_or(e.provider_status = 'failed') THEN 'failed'
+                 ELSE 'pending' END AS state,
+            EXISTS (SELECT 1 FROM refunds r WHERE r.provider_refund_id = e.provider_refund_id
+                    AND r.payment_attempt_id = e.payment_attempt_id AND r.status <> 'pending') AS recorded
+     FROM provider_refund_events AS e
+     JOIN payment_attempts AS p ON p.id = e.payment_attempt_id
+     WHERE p.order_id = $1
+     GROUP BY e.provider_refund_id, e.payment_attempt_id
+     ORDER BY min(e.created_at), e.provider_refund_id`, [orderId]);
+  return found.map((row) => ({
+    id: row.id as string,
+    paymentAttemptId: row.payment_attempt_id as string,
+    amountCents: Number(row.amount),
+    state: row.state as ProviderRefund["state"],
+    recorded: row.recorded === true,
+  }));
+}
+
+async function assertProviderRefundsRecorded(client: Client, orderId: string) {
+  const refunds = await getProviderRefunds(client, orderId);
+  if (refunds.some((refund) => !refund.recorded || refund.state === "conflict")) {
+    conflict("Razorpay has reported a refund on this order. Confirm it under Refunds first.");
+  }
 }
 
 // Appends an audit row. previous = new records an action that left the
@@ -775,7 +807,7 @@ export async function changeOrderStatus(
   },
 ) {
   const order = await lockOrder(client, input.orderId);
-  await assertNoProviderRefundEvents(client, input.orderId);
+  await assertProviderRefundsRecorded(client, input.orderId);
   if (
     order.status !== input.expectedStatus ||
     !allowedTransitions(order.status).includes(input.status)
@@ -887,7 +919,7 @@ export async function createShipment(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
-  await assertNoProviderRefundEvents(client, orderId);
+  await assertProviderRefundsRecorded(client, orderId);
   if (!(SHIPMENT_ORDER_STATUSES as readonly string[]).includes(order.status)) {
     conflict("Shipments can only be created once the order is processing.");
   }
@@ -946,7 +978,7 @@ export async function updateShipment(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
-  await assertNoProviderRefundEvents(client, orderId);
+  await assertProviderRefundsRecorded(client, orderId);
   const shipment = await lockShipment(client, orderId, input.shipmentId);
   if (shipment.status !== input.expectedStatus) {
     conflict("The shipment has changed. Refresh the page and try again.");
@@ -1221,7 +1253,7 @@ export async function requestRefund(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
-  await assertNoProviderRefundEvents(client, orderId);
+  await assertProviderRefundsRecorded(client, orderId);
   const attempt = await rows(
     client,
     `SELECT status, amount::text FROM payment_attempts
@@ -1331,7 +1363,7 @@ export async function recordRefundOutcome(
   adminUserId: string,
 ) {
   const order = await lockOrder(client, orderId);
-  await assertNoProviderRefundEvents(client, orderId);
+  await assertProviderRefundsRecorded(client, orderId);
   const found = await rows(
     client,
     `SELECT rf.status, rf.amount::text, rf.payment_attempt_id,
@@ -1410,4 +1442,108 @@ export async function recordRefundOutcome(
       : `Refund of ₹${formatCents(refundCents)} recorded as failed. ${input.note}`,
   );
   return { status: input.outcome, paymentStatus: attemptStatus };
+}
+
+// Records refunds that Razorpay has already reported as finished, then lets the
+// order carry on (part refund or failed refund) or closes it (full refund).
+export async function confirmProviderRefunds(client: Client, orderId: string, adminUserId: string) {
+  const order = await lockOrder(client, orderId);
+  const refunds = await getProviderRefunds(client, orderId);
+  if (!refunds.length) conflict("Razorpay has not reported a refund on this order.");
+  if (refunds.some((refund) => refund.state === "conflict")) {
+    conflict("Razorpay's refund details do not match this order. Check the payment in the Razorpay dashboard.");
+  }
+  if (refunds.some((refund) => refund.state === "pending")) {
+    conflict("Razorpay is still processing a refund. Try again once it has finished.");
+  }
+  const attempts = await rows(
+    client,
+    `SELECT id, amount::text, captured_at FROM payment_attempts
+     WHERE order_id = $1 ORDER BY id FOR UPDATE`,
+    [orderId],
+  );
+  const attemptId = refunds[0].paymentAttemptId;
+  const attempt = attempts.find((row) => row.id === attemptId);
+  if (!attempt || attempts.some((row) => row.id !== attemptId && row.captured_at != null)) {
+    conflict("This order has more than one payment. Check them in the Razorpay dashboard.");
+  }
+  if (attempt!.captured_at == null) {
+    conflict("The payment is not confirmed yet. Check the Razorpay status first.");
+  }
+
+  // Finished refunds go first, so a retried refund gets the owner's request, not the failed try.
+  const processed = refunds.filter((refund) => refund.state === "processed");
+  const failed = refunds.filter((refund) => refund.state === "failed");
+  for (const refund of [...processed, ...failed].filter((entry) => !entry.recorded)) {
+    const amount = formatCents(refund.amountCents);
+    // Use the request the owner already recorded for this amount, if there is one.
+    let target = await rows(
+      client,
+      `SELECT id FROM refunds WHERE payment_attempt_id = $1 AND status = 'pending' AND amount = $2::numeric
+       ORDER BY created_at, id LIMIT 1`,
+      [attemptId, amount],
+    );
+    if (!target.length) {
+      target = await rows(
+        client,
+        `INSERT INTO refunds (payment_attempt_id, idempotency_key, amount, reason, requested_by)
+         VALUES ($1, $2, $3::numeric, 'Refunded in Razorpay', $4) RETURNING id`,
+        [attemptId, `razorpay:${refund.id}`, amount, adminUserId],
+      );
+    }
+    await client.query(
+      `UPDATE refunds SET status = $3, provider_refund_id = $2,
+         processed_at = CASE WHEN $3 = 'processed' THEN now() END WHERE id = $1`,
+      [target[0].id, refund.id, refund.state],
+    );
+  }
+
+  const amountCents = toCents(attempt!.amount as string);
+  const totals = await refundTotals(client, attemptId);
+  if (totals.processed > amountCents) {
+    conflict("The recorded refunds add up to more than the payment. Check them in the Razorpay dashboard.");
+  }
+  const full = totals.processed === amountCents;
+  const onHold = ["manual_payment_review", "refund_pending", "partially_refunded"];
+  let next = order.status;
+  if (full) {
+    if ((REFUND_TRACKED_ORDER_STATUSES as readonly string[]).includes(order.status)) next = "refunded";
+  } else if (totals.pending > 0) {
+    if (order.status === "manual_payment_review") next = "refund_pending";
+  } else if (onHold.includes(order.status)) {
+    // Go back to where the order was before the refund put it on hold.
+    const before = await rows(
+      client,
+      `SELECT previous_status FROM order_status_history
+       WHERE order_id = $1 AND new_status = ANY($2::text[])
+         AND previous_status IS NOT NULL AND previous_status <> ALL($2::text[])
+       ORDER BY changed_at DESC, id LIMIT 1`,
+      [orderId, onHold],
+    );
+    const previous = before[0]?.previous_status as string | undefined;
+    if (!previous || !["paid", "processing", "cancelled"].includes(previous)) {
+      conflict("This payment arrived too late to keep the stock, so the order can't go ahead. Refund the rest in Razorpay, then confirm it here.");
+    }
+    next = previous!;
+  }
+
+  await client.query(
+    "UPDATE payment_attempts SET status = $2, updated_at = now() WHERE id = $1",
+    [attemptId, refundAttemptStatus(amountCents, totals.processed, totals.pending)],
+  );
+  await client.query(
+    `UPDATE manual_payment_reviews
+     SET status = $2, reviewed_by = COALESCE(reviewed_by, $3), reviewed_at = COALESCE(reviewed_at, now()),
+         resolved_at = now(), updated_at = now()
+     WHERE payment_attempt_id = $1 AND (status = 'pending' OR (status = 'refund_pending' AND $2 = 'resolved_refunded'))`,
+    [attemptId, full ? "resolved_refunded" : "resolved_fulfilled", adminUserId],
+  );
+  if (next !== order.status) await setOrderStatus(client, orderId, next);
+  await recordHistory(
+    client, orderId, order.status, next, adminUserId,
+    processed.length
+      ? `Razorpay refund confirmed: ₹${formatCents(totals.processed)} of ₹${formatCents(amountCents)} refunded.`
+      : "Razorpay refund failed. No money was sent back.",
+  );
+  return { status: next, refunded: formatCents(totals.processed) };
 }

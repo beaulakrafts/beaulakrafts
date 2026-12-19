@@ -13,9 +13,11 @@ import { db } from "@/lib/db";
 import {
   addTrackingEvent,
   changeOrderStatus,
+  confirmProviderRefunds,
   createShipment,
   decidePaymentReview,
   getOrderReservation,
+  getProviderRefunds,
   recordRefundOutcome,
   requestRefund,
   shipOrder,
@@ -23,6 +25,7 @@ import {
 } from "@/lib/order-fulfilment-core";
 import {
   allowedShipmentTransitions,
+  formatCents,
   parseFulfilmentAction,
   permissionForAction,
   type FulfilmentAction,
@@ -129,6 +132,8 @@ export type OrderDetail = {
     createdAt: string;
     processedAt: string | null;
   }[];
+  // What Razorpay has reported, while it still needs confirming.
+  razorpayRefund: { amount: string; state: "ready" | "failed" | "pending" | "conflict" } | null;
   stock: { reservationStatus: string; deducted: boolean };
   capabilities: {
     canManageShipments: boolean;
@@ -377,7 +382,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
     ),
   ]);
 
-  const [events, reviews, refunds, reservation, deductions, canManageShipments, canReviewPayments, canRequestRefunds, canAdjustInventory, canUpdateOrders] =
+  const [events, reviews, refunds, providerRefunds, reservation, deductions, canManageShipments, canReviewPayments, canRequestRefunds, canAdjustInventory, canUpdateOrders] =
     await Promise.all([
       db.query<{
         id: string;
@@ -421,6 +426,7 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
          WHERE pa.order_id = $1 ORDER BY rf.created_at DESC, rf.id`,
         [id],
       ),
+      getProviderRefunds(db, id),
       getOrderReservation(db, id),
       db.query<{ n: string }>(
         `SELECT COUNT(*)::text AS n FROM inventory_movements
@@ -433,6 +439,11 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       hasPermission("inventory.adjust"),
       hasPermission("orders.update"),
     ]);
+
+  const processedRefunds = providerRefunds.filter((refund) => refund.state === "processed");
+  const needsConfirming = providerRefunds.some((refund) =>
+    !refund.recorded || refund.state === "conflict" ||
+    reviews.rows.some((review) => review.status === "pending" && review.payment_attempt_id === refund.paymentAttemptId));
 
   return {
     id: row.id,
@@ -516,6 +527,12 @@ export async function getOrderDetail(id: string): Promise<OrderDetail | null> {
       createdAt: r.created_at.toISOString(),
       processedAt: r.processed_at?.toISOString() ?? null,
     })),
+    razorpayRefund: needsConfirming ? {
+      amount: formatCents(processedRefunds.reduce((sum, refund) => sum + refund.amountCents, 0)),
+      state: providerRefunds.some((refund) => refund.state === "conflict") ? "conflict"
+        : providerRefunds.some((refund) => refund.state === "pending") ? "pending"
+        : processedRefunds.length ? "ready" : "failed",
+    } : null,
     stock: {
       reservationStatus: reservation?.status ?? "none",
       deducted: Number(deductions.rows[0].n) > 0,
@@ -602,6 +619,9 @@ export async function performOrderAction(id: string, body: unknown) {
         break;
       case "refund.outcome":
         result = await recordRefundOutcome(client, id, input, adminUserId);
+        break;
+      case "refund.confirm":
+        result = await confirmProviderRefunds(client, id, adminUserId);
         break;
     }
     await client.query("COMMIT");

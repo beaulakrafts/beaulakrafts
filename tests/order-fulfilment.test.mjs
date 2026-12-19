@@ -7,6 +7,7 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import {
   addTrackingEvent,
   changeOrderStatus,
+  confirmProviderRefunds,
   createShipment,
   decidePaymentReview,
   recordRefundOutcome,
@@ -625,6 +626,110 @@ test("provider refund history blocks fulfilment and refund decisions pending rec
   await assert.rejects(tx((c) => decidePaymentReview(c, o.id,
     { action: "payment.review", reviewId: o.review, decision: "fulfil", note: "Checked" }, adminId)), (e) => status(e, 409));
   await assert.rejects(tx((c) => requestRefund(c, o.id, refundInput(o, "1.00"), adminId)), (e) => status(e, 409));
+  assert.deepEqual(await balance(p), [5, 0]);
+});
+
+// Sends a signed Razorpay refund message for the order, as the live site receives it.
+async function razorpayRefund(o, amount, status = "processed", refundId = `rfnd_${randomUUID().replaceAll("-", "")}`) {
+  const ids = { order: `order_${o.attempt.replaceAll("-", "")}`, payment: `pay_${o.attempt.replaceAll("-", "")}` };
+  await db.query("UPDATE payment_attempts SET provider_order_id = $2, provider_payment_id = $3 WHERE id = $1",
+    [o.attempt, ids.order, ids.payment]);
+  const body = JSON.stringify({ event: `refund.${status === "pending" ? "created" : status}`, payload: {
+    refund: { entity: { id: refundId, payment_id: ids.payment, amount: amount * 100, currency: "INR", status } },
+    payment: { entity: { id: ids.payment, order_id: ids.order, amount: o.total * 100, currency: "INR", captured: true } } } });
+  const request = new Request("https://store.example.test/webhook", { method: "POST", body, headers: {
+    "x-razorpay-event-id": `evt_${randomUUID().replaceAll("-", "")}`,
+    "x-razorpay-signature": createHmac("sha256", "test-secret").update(body).digest("hex") } });
+  await db.exec("SET ROLE beaulakrafts_app");
+  try {
+    assert.equal((await handleRazorpayWebhook(request, { connect: async () => ({ ...client, release() {} }) }, "test-secret")).status, 200);
+  } finally { await db.exec("RESET ROLE"); }
+  return refundId;
+}
+const confirmRefund = (o) => tx((c) => confirmProviderRefunds(c, o.id, adminId));
+const refundState = async (o) => (await db.query(
+  `SELECT o.status AS order, p.status AS payment,
+     (SELECT status FROM manual_payment_reviews WHERE payment_attempt_id = p.id) AS review,
+     (SELECT string_agg(amount::int || ' ' || status, ', ' ORDER BY amount, status) FROM refunds WHERE payment_attempt_id = p.id) AS refunds
+   FROM orders o JOIN payment_attempts p ON p.order_id = o.id WHERE o.id = $1`, [o.id])).rows[0];
+
+test("a part refund made in Razorpay can be confirmed and the order still ships", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 3 }] });
+  await razorpayRefund(o, 200);
+  assert.equal((await refundState(o)).order, "manual_payment_review");
+  await confirmRefund(o);
+  const expected = { order: "paid", payment: "partially_refunded", review: "resolved_fulfilled", refunds: "200 processed" };
+  assert.deepEqual(await refundState(o), expected);
+  await confirmRefund(o); // pressing it twice records nothing extra
+  assert.deepEqual(await refundState(o), expected);
+  await tx((c) => shipOrder(c, o.id, parseFulfilmentAction({ action: "order.ship", carrierName: "DTDC", trackingNumber: `RF${counter}` }), adminId));
+  assert.equal((await refundState(o)).order, "shipped");
+
+  await razorpayRefund(o, 100);
+  await confirmRefund(o);
+  assert.deepEqual(await refundState(o), { order: "shipped", payment: "refunded", review: "resolved_fulfilled", refunds: "100 processed, 200 processed" });
+});
+
+test("a full refund made in Razorpay closes the order, in one go or in parts", async () => {
+  const p = await product(9);
+  const whole = await order({ lines: [{ product: p, qty: 2 }] });
+  await razorpayRefund(whole, 200);
+  await confirmRefund(whole);
+  assert.deepEqual(await refundState(whole), { order: "refunded", payment: "refunded", review: "resolved_refunded", refunds: "200 processed" });
+
+  const parts = await order({ lines: [{ product: p, qty: 3 }] });
+  await razorpayRefund(parts, 200);
+  await confirmRefund(parts);
+  await razorpayRefund(parts, 100);
+  assert.equal((await refundState(parts)).order, "manual_payment_review");
+  await confirmRefund(parts);
+  assert.equal((await refundState(parts)).order, "refunded");
+  assert.equal((await refundState(parts)).payment, "refunded");
+});
+
+test("a Razorpay refund completes the request the owner already recorded", async () => {
+  const p = await product(5);
+  const o = await order({ lines: [{ product: p, qty: 2 }] });
+  await tx((c) => requestRefund(c, o.id, refundInput(o, "50"), adminId));
+  await razorpayRefund(o, 50);
+  await confirmRefund(o);
+  const state = await refundState(o);
+  assert.equal(state.refunds, "50 processed");
+  assert.equal(state.order, "paid");
+});
+
+test("failed, unfinished and mismatched Razorpay refunds are handled safely", async () => {
+  const p = await product(9);
+  const failed = await order({ lines: [{ product: p, qty: 1 }] });
+  await razorpayRefund(failed, 100, "failed");
+  await confirmRefund(failed);
+  assert.deepEqual(await refundState(failed), { order: "paid", payment: "captured", review: "resolved_fulfilled", refunds: "100 failed" });
+
+  const waiting = await order({ lines: [{ product: p, qty: 1 }] });
+  const id = await razorpayRefund(waiting, 100, "pending");
+  await assert.rejects(confirmRefund(waiting), (e) => status(e, 409) && /still processing/.test(e.message));
+  await razorpayRefund(waiting, 100, "processed", id);
+  await confirmRefund(waiting);
+  assert.equal((await refundState(waiting)).order, "refunded");
+
+  const wrong = await order({ lines: [{ product: p, qty: 1 }] });
+  await razorpayRefund(wrong, 150);
+  await assert.rejects(confirmRefund(wrong), (e) => status(e, 409) && /do not match/.test(e.message));
+
+  const none = await order({ lines: [{ product: p, qty: 1 }] });
+  await assert.rejects(confirmRefund(none), (e) => status(e, 409));
+});
+
+test("a late payment with no stock set aside can only be closed by a full refund", async () => {
+  const p = await product(5);
+  const o = await order({ orderStatus: "pending_payment", lines: [{ product: p, qty: 2 }], attemptStatus: "manual_review" });
+  await razorpayRefund(o, 50);
+  await assert.rejects(confirmRefund(o), (e) => status(e, 409) && /Refund the rest/.test(e.message));
+  assert.equal((await refundState(o)).refunds, null);
+  await razorpayRefund(o, 150);
+  await confirmRefund(o);
+  assert.deepEqual(await refundState(o), { order: "refunded", payment: "refunded", review: "resolved_refunded", refunds: "50 processed, 150 processed" });
   assert.deepEqual(await balance(p), [5, 0]);
 });
 

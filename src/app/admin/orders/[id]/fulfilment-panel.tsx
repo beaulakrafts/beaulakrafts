@@ -73,10 +73,43 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
   const canSend = capabilities.canShipOrder &&
     ["paid", "processing"].includes(order.status) &&
     order.shipments.every((shipment) => shipment.status === "cancelled");
-  const reviewable = order.reviews.filter((review) => review.status === "pending");
+  const { razorpayRefund } = order;
+  const reviewable = razorpayRefund ? [] : order.reviews.filter((review) => review.status === "pending");
 
   return (
     <>
+      {razorpayRefund && (
+        <section className="fragrance-list-panel" aria-label="Refund from Razorpay">
+          <h2>Refund from Razorpay</h2>
+          {razorpayRefund.state === "conflict" && (
+            <p>Razorpay&apos;s refund details don&apos;t match this order. Check the payment in your Razorpay dashboard.</p>
+          )}
+          {razorpayRefund.state === "pending" && (
+            <p>Razorpay is still sending a refund for this order. Come back here once it has finished.</p>
+          )}
+          {razorpayRefund.state === "failed" && (
+            <p>A refund failed in Razorpay, so no money was sent back. Confirm to carry on with the order.</p>
+          )}
+          {razorpayRefund.state === "ready" && (
+            <p>
+              Razorpay has refunded {formatAdminMoney(razorpayRefund.amount)} of{" "}
+              {formatAdminMoney(order.totalAmount)}. Confirm to record it here. No more money will be sent.
+            </p>
+          )}
+          {capabilities.canRequestRefunds && ["ready", "failed"].includes(razorpayRefund.state) && (
+            <div className="category-form-actions">
+              <button
+                className="product-button product-button-primary"
+                disabled={busy}
+                onClick={() => void run({ action: "refund.confirm" }, "Done. The order is up to date.")}
+                type="button"
+              >
+                {busy ? "Saving…" : razorpayRefund.state === "failed" ? "Carry on with the order" : "Confirm refund"}
+              </button>
+            </div>
+          )}
+        </section>
+      )}
       {order.status === "paid" && (
         <section className="fragrance-list-panel" aria-label="What to do next">
           <h2>Paid: what to do next</h2>
@@ -325,9 +358,9 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
 
         <h2>Refunds</h2>
         <p>
-          Refunds recorded here are a ledger only. BeaulaKrafts does not send
-          money back: issue each refund in the Razorpay dashboard, then record
-          the outcome and Razorpay refund ID below.
+          Refund the customer in your Razorpay dashboard. It then shows at the top
+          of this page, where you confirm it. The boxes below only keep a record;
+          they don&apos;t send any money.
         </p>
         {order.refunds.length === 0 && <p>No refunds recorded.</p>}
         {order.refunds.map((refund) => (

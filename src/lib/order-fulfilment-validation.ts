@@ -184,7 +184,8 @@ export type FulfilmentAction =
       outcome: "processed" | "failed";
       providerRefundId: string | null;
       note: string;
-    };
+    }
+  | { action: "refund.confirm" };
 
 export function permissionForAction(action: FulfilmentAction["action"]) {
   if (action === "order.ship" || action.startsWith("shipment.")) return "shipments.manage";
@@ -341,6 +342,8 @@ export function parseFulfilmentAction(body: unknown): FulfilmentAction {
         note: text(raw.note, "note", 3, 500)!,
       };
     }
+    case "refund.confirm":
+      return { action: "refund.confirm" };
     default:
       throw new OrderValidationError("Choose a valid order action.");
   }
