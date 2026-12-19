@@ -4,8 +4,9 @@ import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { dismissCookieNotice } from "@/lib/cookie-notice";
 
-// The site has only essential cookies, so there is nothing to accept or refuse.
-// Adding analytics or marketing needs a real choice here before anything loads.
+// The site has only essential cookies, and visits are counted without any, so there is
+// nothing to accept or refuse. Adding a tool that uses cookies or marketing needs a real
+// choice here before anything loads.
 export function CookieNotice({ text }: { text: string }) {
   const [closed, setClosed] = useState(false);
   const notice = useRef<HTMLElement>(null);

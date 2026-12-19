@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Sans, Playfair_Display } from "next/font/google";
 import { CartProvider } from "@/components/cart-provider";
+import { VisitCounter } from "@/components/visit-counter";
 import { getSeason } from "@/lib/public-content";
 import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
@@ -35,6 +36,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     <html lang="en" data-theme={season?.theme} className={`${dmSans.variable} ${playfairDisplay.variable}`}>
       <body>
         <CartProvider>{children}</CartProvider>
+        <VisitCounter />
       </body>
     </html>
   );

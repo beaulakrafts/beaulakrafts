@@ -25,14 +25,16 @@ export type PrivacyPolicy = {
 };
 
 export const DEFAULT_PRIVACY_POLICY: PrivacyPolicy = {
-  version: 1,
-  updatedOn: "2026-12-17",
+  version: 2,
+  updatedOn: "2026-12-20",
   notice:
-    "We use only essential cookies and browser storage to run this site and your cart. We don't use analytics or advertising cookies.",
+    "We use only essential cookies and browser storage to run this site and your cart. We count visits without cookies, and we don't use advertising cookies.",
   sections: {
     collect: `When you order, we collect your name, mobile number, email address, delivery and billing address, and the items and choices in your order.
 
 If you contact us by WhatsApp, phone or email, we also receive what you send us.
+
+When you browse the shop, Cloudflare's visit counter tells us which pages are opened, which website visitors came from, their country, and their type of device and browser. We cannot tell who you are from it, and it is not sent your name, contact details or order details.
 
 To prevent misuse of checkout and order tracking, we keep a scrambled code made from your internet address for a short time.
 
@@ -44,9 +46,10 @@ Online payments are processed by Razorpay. Your card, UPI and bank details are e
 - send you updates about your order
 - answer your questions
 - keep the business records we need
+- see which pages are useful and keep the site fast
 
 We do not sell your personal information.`,
-    cookies: `We use only what the site needs to work. We do not use advertising or analytics trackers.
+    cookies: `We use only what the site needs to work. We do not use advertising trackers, and our visit counter does not use cookies.
 
 - Your cart and the progress of your checkout are kept in your browser, so they are there when you return.
 - A cookie remembers that you have seen our cookie notice, for up to 12 months.
@@ -60,6 +63,7 @@ You can remove these at any time by clearing this site's data in your browser. D
 - the courier company that delivers your order (we use more than one)
 - Resend, which sends your order emails
 - Netlify, Neon and Cloudflare, which host our website, database and photos
+- Cloudflare, which also counts visits to the shop
 
 Some of these services keep information on servers outside India. We may also share information when the law requires it.`,
     retention: `We keep order records for 8 years from the end of the financial year of the order, to meet tax and GST record-keeping requirements. These include your name, addresses, items, amounts, invoice and payment details. We keep them longer only if they are needed for a legal dispute, tax assessment or investigation.

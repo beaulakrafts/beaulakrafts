@@ -6,12 +6,12 @@ import type { NextConfig } from "next";
 // would block. Inline scripts stay allowed because Next.js needs them on every page.
 const trialPolicy = [
   "default-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://*.razorpay.com",
+  "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' https://*.razorpay.com https://static.cloudflareinsights.com",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",
   // The last two hold the photo editor's cut-out model.
-  "connect-src 'self' https://*.razorpay.com https://huggingface.co https://*.hf.co",
+  "connect-src 'self' https://*.razorpay.com https://cloudflareinsights.com https://huggingface.co https://*.hf.co",
   "frame-src https://*.razorpay.com",
   "worker-src 'self' blob:",
   "form-action 'self' https://accounts.google.com https://*.razorpay.com",

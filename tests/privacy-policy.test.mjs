@@ -13,7 +13,7 @@ test("saved policy text is used, and damaged parts fall back to the built-in tex
   assert.equal(policy.version, 4);
   assert.equal(policy.sections.collect, "Text for collect.");
   assert.equal(policy.sections.why, DEFAULT_PRIVACY_POLICY.sections.why);
-  assert.equal(mergeStoredPrivacy({ version: "4", updatedOn: "soon" }).version, 1);
+  assert.equal(mergeStoredPrivacy({ version: "4", updatedOn: "soon" }).version, DEFAULT_PRIVACY_POLICY.version);
   assert.equal(formatPolicyDate("2027-01-05"), "5 January 2027");
 });
 
