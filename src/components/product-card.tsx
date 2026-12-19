@@ -19,7 +19,7 @@ export function ProductCard({ product, eager = false }: { product: PublicProduct
       <Link className="product-card-link" href={href} prefetch>
         <span className="product-image">
           {image ? (
-            <Image alt="" fill loading={eager ? "eager" : "lazy"} sizes={IMAGE_SIZES} src={image} unoptimized />
+            <Image alt="" fill loading={eager ? "eager" : "lazy"} sizes={IMAGE_SIZES} src={image} />
           ) : (
             <ProductArt hint={`${product.category.name} ${name}`} sizes={IMAGE_SIZES} />
           )}

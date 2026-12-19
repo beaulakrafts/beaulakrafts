@@ -24,7 +24,6 @@ export function CollectionCard({
             alt={alt ?? title}
             fill
             sizes="(max-width: 760px) 80vw, 24vw"
-            unoptimized
           />
         ) : (
           <ProductArt caption={false} hint={title} sizes="(max-width: 760px) 80vw, 24vw" />

@@ -49,7 +49,6 @@ export function ProductGallery({ name, photos }: { name: string; photos: { id: s
                 loading={index === 0 ? "eager" : "lazy"}
                 sizes={SIZES}
                 src={photo.url}
-                unoptimized
               />
             </div>
           ))}
@@ -76,7 +75,7 @@ export function ProductGallery({ name, photos }: { name: string; photos: { id: s
               onClick={() => show(index)}
               type="button"
             >
-              <Image alt="" fill sizes="72px" src={photo.url} unoptimized />
+              <Image alt="" fill sizes="72px" src={photo.url} />
             </button>
           ))}
         </div>

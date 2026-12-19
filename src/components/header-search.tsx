@@ -44,7 +44,7 @@ function Suggestions({
               <Link href={`/product/${item.slug}`} onClick={onChoose}>
                 <span className="search-suggestion-image">
                   {item.image ? (
-                    <Image alt="" fill sizes="52px" src={item.image} unoptimized />
+                    <Image alt="" fill sizes="52px" src={item.image} />
                   ) : (
                     <ProductArt caption={false} hint={`${item.category.name} ${item.name}`} sizes="52px" />
                   )}

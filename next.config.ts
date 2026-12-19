@@ -29,7 +29,15 @@ const securityHeaders = [
   { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
 ];
 
+// Shop photos are resized for each screen, but only those from our own storage:
+// an open list would let other sites use up our Netlify allowance.
+const photoHosts = new Set(["pub-fa7e2bd63b1643c7a1f6709268951389.r2.dev"]);
+if (process.env.R2_PUBLIC_BASE_URL) photoHosts.add(new URL(process.env.R2_PUBLIC_BASE_URL).hostname);
+
 const nextConfig: NextConfig = {
+  images: {
+    remotePatterns: [...photoHosts].map((hostname) => ({ protocol: "https", hostname, pathname: "/**" })),
+  },
   poweredByHeader: false,
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
   turbopack: {

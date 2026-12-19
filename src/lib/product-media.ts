@@ -279,7 +279,11 @@ async function sendR2Request(
   if (requestBody) new Uint8Array(requestBody).set(body);
   const response = await fetch(signed.url, {
     method,
-    headers: signed.headers,
+    // A changed photo always gets a new address, so browsers may keep this one for good.
+    headers: {
+      ...signed.headers,
+      ...(method === "PUT" ? { "cache-control": "public, max-age=31536000, immutable" } : {}),
+    },
     ...(requestBody ? { body: requestBody } : {}),
   });
 
