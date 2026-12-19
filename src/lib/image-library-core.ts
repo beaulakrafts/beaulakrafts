@@ -46,6 +46,21 @@ export async function findImage(client: Queryable, imageId: string) {
   };
 }
 
+// Only the label changes: the file, its address and its products stay the same.
+export async function renameImage(client: Queryable, imageId: string, value: unknown) {
+  const name = typeof value === "string" ? value.trim() : "";
+  if (!name) throw new ProductCatalogError(400, "Enter a name for the photo.");
+  if (name.length > 255) throw new ProductCatalogError(400, "Use 255 characters or fewer for the name.");
+  const result = isUuid(imageId)
+    ? await client.query(
+        "UPDATE media_assets SET original_filename = $2 WHERE id = $1 RETURNING id",
+        [imageId, name],
+      )
+    : { rows: [] };
+  if (!result.rows.length) throw new ProductCatalogError(404, "The photo was not found.");
+  return { id: imageId, name };
+}
+
 // Products point at the saved photo, so every one that uses it gets the new version.
 export async function replaceImageFile(
   client: Queryable,

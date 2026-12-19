@@ -1,5 +1,5 @@
 import { apiError, isSameOrigin, originRejected } from "@/lib/admin-api";
-import { openLibraryImage, removeLibraryImage, replaceLibraryImage } from "@/lib/image-library";
+import { openLibraryImage, removeLibraryImage, renameLibraryImage, replaceLibraryImage } from "@/lib/image-library";
 import { getProductApiError } from "@/lib/product-catalog";
 
 export const runtime = "nodejs";
@@ -18,6 +18,15 @@ export async function PUT(request: Request, context: Context) {
   if (!isSameOrigin(request)) return originRejected();
   try {
     return Response.json(await replaceLibraryImage((await context.params).id, request));
+  } catch (error) {
+    return apiError(getProductApiError(error));
+  }
+}
+
+export async function PATCH(request: Request, context: Context) {
+  if (!isSameOrigin(request)) return originRejected();
+  try {
+    return Response.json(await renameLibraryImage((await context.params).id, await request.json()));
   } catch (error) {
     return apiError(getProductApiError(error));
   }

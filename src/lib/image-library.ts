@@ -3,7 +3,7 @@ import "server-only";
 import { revalidatePath } from "next/cache";
 import { requireAdmin, requirePermission } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
-import { deleteImageRecord, findImage, listImages, replaceImageFile } from "@/lib/image-library-core";
+import { deleteImageRecord, findImage, listImages, renameImage, replaceImageFile } from "@/lib/image-library-core";
 import { ProductCatalogError } from "@/lib/product-input";
 import {
   ProductMediaError,
@@ -102,6 +102,12 @@ export async function replaceLibraryImage(imageId: string, request: Request) {
   }
   revalidatePath("/", "layout");
   return { id: imageId, url: getProductImageUrl(uploaded.objectKey) };
+}
+
+export async function renameLibraryImage(imageId: string, input: unknown) {
+  await requireAdmin();
+  await requirePermission("products.update");
+  return renameImage(db, imageId, (input as { name?: unknown } | null)?.name);
 }
 
 export async function removeLibraryImage(imageId: string) {

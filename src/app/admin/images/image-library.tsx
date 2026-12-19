@@ -1,7 +1,8 @@
 "use client";
 
 import Image from "next/image";
-import { useRef, useState, type DragEvent } from "react";
+import { useRef, useState, type DragEvent, type FormEvent } from "react";
+import { flushSync } from "react-dom";
 import { DEFAULT_PHOTO_EDIT, wholePhoto, type PhotoEdit } from "../products/photo-edit";
 import { ProductPhotoEditor } from "../products/product-photo-editor";
 import { shrinkProductImage } from "../products/shrink-product-image";
@@ -24,6 +25,7 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
   const [deletingId, setDeletingId] = useState<string | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ image: LibraryImage; file: File; start: PhotoEdit } | null>(null);
+  const [renaming, setRenaming] = useState<{ id: string; name: string; saving: boolean; error: string } | null>(null);
   const [dragging, setDragging] = useState(false);
   const uploading = useRef(false);
 
@@ -78,6 +80,39 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
       setProblems([error instanceof Error ? error.message : "The photo could not be deleted."]);
     } finally {
       setDeletingId(null);
+    }
+  }
+
+  function closeRename(id: string) {
+    // The button is off until the box has closed, and cannot take the focus before then.
+    flushSync(() => setRenaming(null));
+    document.getElementById(`rename-${id}`)?.focus();
+  }
+
+  async function saveName(event: FormEvent, image: LibraryImage) {
+    event.preventDefault();
+    if (!renaming || renaming.saving) return;
+    setRenaming({ ...renaming, saving: true, error: "" });
+    setNotice("");
+    setProblems([]);
+    try {
+      const { name } = await readResult<{ name: string }>(
+        await fetch(`/api/admin/images/${image.id}`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ name: renaming.name }),
+        }),
+        "The name could not be saved.",
+      );
+      setImages((current) => current.map((item) => (item.id === image.id ? { ...item, name } : item)));
+      setNotice(`Photo renamed to "${name}".`);
+      closeRename(image.id);
+    } catch (error) {
+      setRenaming({
+        ...renaming,
+        saving: false,
+        error: error instanceof Error ? error.message : "The name could not be saved.",
+      });
     }
   }
 
@@ -205,7 +240,38 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
                 <span className="image-tile-photo">
                   <Image alt="" fill sizes="200px" src={image.url} unoptimized />
                 </span>
-                <span className="image-tile-name" title={image.name}>{image.name}</span>
+                {renaming?.id === image.id ? (
+                  <form className="image-rename" onSubmit={(event) => saveName(event, image)}>
+                    <input
+                      aria-label={`New name for ${image.name}`}
+                      autoFocus
+                      maxLength={255}
+                      onChange={(event) => setRenaming({ ...renaming, name: event.target.value })}
+                      onKeyDown={(event) => {
+                        if (event.key === "Escape" && !renaming.saving) closeRename(image.id);
+                      }}
+                      readOnly={renaming.saving}
+                      required
+                      value={renaming.name}
+                    />
+                    {renaming.error && <p className="product-field-error" role="alert">{renaming.error}</p>}
+                    <span className="image-tile-actions">
+                      <button className="image-tile-edit" disabled={renaming.saving} type="submit">
+                        {renaming.saving ? "Saving…" : "Save name"}
+                      </button>
+                      <button
+                        className="image-tile-edit"
+                        disabled={renaming.saving}
+                        onClick={() => closeRename(image.id)}
+                        type="button"
+                      >
+                        Cancel
+                      </button>
+                    </span>
+                  </form>
+                ) : (
+                  <span className="image-tile-name" title={image.name}>{image.name}</span>
+                )}
                 <span className="image-tile-use">
                   {image.products.length ? `Used in ${image.products.join(", ")}` : "Not used yet"}
                 </span>
@@ -218,6 +284,16 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
                     type="button"
                   >
                     {openingId === image.id ? "Opening…" : "Edit"}
+                  </button>
+                  <button
+                    aria-label={`Rename ${image.name}`}
+                    className="image-tile-edit"
+                    disabled={openingId !== null || deletingId !== null || renaming !== null}
+                    id={`rename-${image.id}`}
+                    onClick={() => setRenaming({ id: image.id, name: image.name, saving: false, error: "" })}
+                    type="button"
+                  >
+                    Rename
                   </button>
                   {image.products.length === 0 && (
                     <button

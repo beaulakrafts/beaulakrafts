@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { after, before, test } from "node:test";
 import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
-import { deleteImageRecord, findImage, listImages, replaceImageFile } from "../src/lib/image-library-core.ts";
+import { deleteImageRecord, findImage, listImages, renameImage, replaceImageFile } from "../src/lib/image-library-core.ts";
 
 const require = createRequire(import.meta.url);
 const db = new PGlite({ extensions: { btree_gist } });
@@ -79,6 +79,17 @@ test("an edited photo replaces the file but stays on its products", async () => 
     bucketName: "photos", objectKey: "products/x.jpg", contentType: "image/jpeg",
     byteSize: 20, checksumSha256: "a".repeat(64),
   }), { status: 404 });
+});
+
+test("renaming changes only the name", async () => {
+  const before = (await listImages(db)).find(({ id }) => id === ids.website);
+  assert.deepEqual(await renameImage(db, ids.website, "  Rose candle  "), { id: ids.website, name: "Rose candle" });
+  assert.deepEqual((await listImages(db)).find(({ id }) => id === ids.website), { ...before, name: "Rose candle" });
+  for (const name of ["", "   ", undefined, 5, "a".repeat(256)]) {
+    await assert.rejects(renameImage(db, ids.website, name), { status: 400 });
+  }
+  await assert.rejects(renameImage(db, randomUUID(), "Rose"), { status: 404 });
+  await assert.rejects(renameImage(db, "nope", "Rose"), { status: 404 });
 });
 
 test("deletes only photos that nothing uses", async () => {
