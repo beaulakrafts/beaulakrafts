@@ -1,3 +1,5 @@
+import { checkoutRateLimitResponse } from "@/lib/checkout-rate-limit-response";
+import { db } from "@/lib/db";
 import { getPublicProducts } from "@/lib/public-catalog";
 
 export const runtime = "nodejs";
@@ -5,7 +7,9 @@ export const dynamic = "force-dynamic";
 
 // Published products in a small form, for search suggestions in the header.
 // Stock is left out: product pages and the cart always check it live.
-export async function GET() {
+export async function GET(request: Request) {
+  const limited = await checkoutRateLimitResponse(request, db, "browse");
+  if (limited) return limited;
   try {
     const products = await getPublicProducts();
     return Response.json(

@@ -53,7 +53,12 @@ test("limiter fails closed without trusted Netlify context and returns 429 when 
       const response = await checkoutRateLimitResponse(request, pool, "validate");
       assert.equal(response.status, 429);
       assert.equal(response.headers.get("retry-after"), "30");
+
+      for (let i = 0; i < 240; i++) assert.equal(await checkoutRateLimitResponse(request, pool, "browse"), null);
+      assert.equal((await checkoutRateLimitResponse(request, pool, "browse")).status, 429);
     });
+    // Without the limiter, browsing carries on while checkout stays closed.
+    assert.equal(await checkoutRateLimitResponse(request, pool, "browse"), null);
 
   } finally {
     if (previous === undefined) delete process.env.CHECKOUT_RATE_LIMIT_SECRET;

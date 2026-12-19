@@ -1,6 +1,6 @@
 import { getContext } from "@netlify/functions";
 import type { CheckoutPool } from "./checkout-transaction.ts";
-import { checkCheckoutRateLimit } from "./checkout-rate-limit.ts";
+import { checkCheckoutRateLimit, type RateLimitKind } from "./checkout-rate-limit.ts";
 
 // getContext() only works inside Netlify's runtime. Under `next dev` there is no
 // request context, so use a fixed local address there and nowhere else.
@@ -13,7 +13,7 @@ function clientIp() {
   }
 }
 
-export async function checkoutRateLimitResponse(request: Request, pool: CheckoutPool, kind: "validate" | "order" | "track") {
+export async function checkoutRateLimitResponse(request: Request, pool: CheckoutPool, kind: RateLimitKind) {
   try {
     const result = await checkCheckoutRateLimit(pool, {
       ip: clientIp(),
@@ -22,12 +22,14 @@ export async function checkoutRateLimitResponse(request: Request, pool: Checkout
       idempotencyKey: request.headers.get("idempotency-key") ?? undefined,
     });
     if (!result.allowed) {
-      return Response.json({ error: "Too many checkout requests. Please try again later." }, {
+      return Response.json({ error: "Too many requests. Please try again in a minute." }, {
         status: 429, headers: { "Retry-After": String(result.retryAfter), "Cache-Control": "no-store" },
       });
     }
     return null;
   } catch {
+    // A fault in the limiter must not stop people browsing or filling a cart.
+    if (kind === "browse") return null;
     console.error("Checkout rate limiting is unavailable.");
     return Response.json({ error: "Checkout is temporarily unavailable. Please try again." }, {
       status: 503, headers: { "Cache-Control": "no-store" },

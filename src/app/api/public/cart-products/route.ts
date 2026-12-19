@@ -1,9 +1,13 @@
 import { getPublicCartProducts } from "@/lib/public-catalog";
 import { validateCartProductRequest } from "@/lib/cart-validation";
+import { checkoutRateLimitResponse } from "@/lib/checkout-rate-limit-response";
+import { db } from "@/lib/db";
 
 export const runtime = "nodejs";
 
 export async function GET(request: Request) {
+  const limited = await checkoutRateLimitResponse(request, db, "browse");
+  if (limited) return limited;
   const ids = new URL(request.url).searchParams.get("ids")?.split(",") ?? [];
   if (ids.length > 100) {
     return Response.json({ error: "Invalid cart data." }, { status: 400 });
@@ -33,5 +37,7 @@ export async function GET(request: Request) {
 }
 
 export async function POST(request: Request) {
+  const limited = await checkoutRateLimitResponse(request, db, "browse");
+  if (limited) return limited;
   return validateCartProductRequest(request, getPublicCartProducts);
 }

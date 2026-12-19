@@ -19,13 +19,18 @@ function networkAddress(ip: string) {
   return words.slice(0, 4).map((part) => part.toString(16)).join(":") + "::/64";
 }
 
+// Requests allowed each minute from one network address. Many phones in India
+// share an address, so browsing is given plenty of room.
+const LIMITS = { browse: 240, validate: 40, order: 10, track: 10 };
+export type RateLimitKind = keyof typeof LIMITS;
+
 export async function checkCheckoutRateLimit(
   pool: CheckoutPool,
-  input: { ip: string; secret: string; kind: "validate" | "order" | "track"; idempotencyKey?: string },
+  input: { ip: string; secret: string; kind: RateLimitKind; idempotencyKey?: string },
 ) {
   if (Buffer.byteLength(input.secret, "utf8") < 32) throw new Error("Checkout rate-limit secret is not configured.");
   const hash = (value: string) => createHmac("sha256", input.secret).update(value).digest("hex");
-  const buckets = [{ scope: `${input.kind}:ip`, hash: hash(`ip:${networkAddress(input.ip)}`), limit: input.kind === "validate" ? 40 : 10 }];
+  const buckets = [{ scope: `${input.kind}:ip`, hash: hash(`ip:${networkAddress(input.ip)}`), limit: LIMITS[input.kind] }];
   const key = input.idempotencyKey?.toLowerCase();
   if (input.kind === "order" && key && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(key)) {
     buckets.push({ scope: "order:key", hash: hash(`key:${key}`), limit: 10 });
