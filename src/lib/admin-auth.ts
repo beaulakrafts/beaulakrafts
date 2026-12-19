@@ -5,6 +5,8 @@ import type { Account, Profile } from "next-auth";
 import { getToken } from "next-auth/jwt";
 import { db } from "./db";
 
+export const ADMIN_SESSION_SECONDS = 24 * 60 * 60;
+
 const ADMIN_USER_ID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -73,8 +75,11 @@ async function getTokenAdminUserId(): Promise<string> {
     secureCookie: process.env.NODE_ENV === "production",
   });
   const adminUserId = token?.adminUserId;
+  // Counted from the sign-in itself: the library renews its own dates on request.
+  const signedInAt = typeof token?.signedInAt === "number" ? token.signedInAt : 0;
 
   if (
+    Date.now() - signedInAt > ADMIN_SESSION_SECONDS * 1000 ||
     typeof adminUserId !== "string" ||
     !ADMIN_USER_ID_PATTERN.test(adminUserId)
   ) {

@@ -1,6 +1,6 @@
 import NextAuth from "next-auth";
 import Google from "next-auth/providers/google";
-import { findActiveAdminUserId, recordAdminLogin } from "./src/lib/admin-auth";
+import { ADMIN_SESSION_SECONDS, findActiveAdminUserId, recordAdminLogin } from "./src/lib/admin-auth";
 
 export const { handlers, auth, signIn, signOut } = NextAuth({
   providers: [Google],
@@ -8,6 +8,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
   trustHost: true,
   session: {
     strategy: "jwt",
+    maxAge: ADMIN_SESSION_SECONDS,
   },
   callbacks: {
     async signIn({ account, profile }) {
@@ -23,6 +24,7 @@ export const { handlers, auth, signIn, signOut } = NextAuth({
         }
 
         token.adminUserId = adminUserId;
+        token.signedInAt = Date.now();
         await recordAdminLogin(adminUserId);
       }
 
