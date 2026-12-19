@@ -7,6 +7,8 @@ const MODEL_URL =
   "https://huggingface.co/imgly/isnet-general-onnx/resolve/440dea96dd4a3b06bbbf5abec3e26569dd7ec49f/onnx/model_fp16.onnx";
 const MODEL_CACHE = "cut-out-model-1";
 const MODEL_BYTES = 88_152_708;
+// The file's published fingerprint, so a changed or damaged copy is never used.
+const MODEL_SHA256 = "2eb4b5dda7ec41c617e59706e5aafa1f978c9a5f983d2518d9f0ae4d6eb04f20";
 const MASK_SIDE = 1024;
 
 export type CutOutReply =
@@ -17,10 +19,18 @@ export type CutOutReply =
 
 const reply = (message: CutOutReply) => self.postMessage(message);
 
+async function isGenuine(model: Uint8Array<ArrayBuffer>) {
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", model));
+  return Array.from(hash, (byte) => byte.toString(16).padStart(2, "0")).join("") === MODEL_SHA256;
+}
+
 async function loadModel() {
   const saved = await caches.open(MODEL_CACHE).catch(() => null);
   const kept = await saved?.match(MODEL_URL);
-  if (kept) return new Uint8Array(await kept.arrayBuffer());
+  if (kept) {
+    const model = new Uint8Array(await kept.arrayBuffer());
+    if (await isGenuine(model)) return model;
+  }
 
   const response = await fetch(MODEL_URL, { referrerPolicy: "no-referrer" });
   if (!response.ok || !response.body) throw new Error("download");
@@ -34,7 +44,7 @@ async function loadModel() {
     const percent = Math.floor((received / MODEL_BYTES) * 100);
     if (percent !== shown) reply({ type: "download", percent: (shown = percent) });
   }
-  if (received !== MODEL_BYTES) throw new Error("download");
+  if (received !== MODEL_BYTES || !(await isGenuine(model))) throw new Error("download");
   // Without room to keep it, the next photo simply downloads it again.
   await saved?.put(MODEL_URL, new Response(model)).catch(() => undefined);
   return model;
