@@ -1,20 +1,28 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type KeyboardEvent, type PointerEvent } from "react";
 import {
   DEFAULT_PHOTO_EDIT,
+  PHOTO_FILTERS,
+  PLAIN_LOOK,
+  autoLook,
   cropArea,
   drawPhoto,
   exportPhoto,
+  fitSize,
   moveCrop,
   resizeCrop,
   rotatePhoto,
+  sameLook,
   squareCrop,
   turnedSize,
   wholePhoto,
   type CropHandle,
   type PhotoEdit,
+  type PhotoLook,
+  type PhotoScene,
 } from "./photo-edit";
+import { CREAM_SIZE, creamScene, cutOutProduct, type CreamShadow } from "./cream-background";
 
 const HANDLES: (CropHandle & { label: string })[] = [
   { x: -1, y: -1, label: "top left corner" },
@@ -34,6 +42,21 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
+const BACKGROUNDS: { shadow: CreamShadow | null; label: string }[] = [
+  { shadow: null, label: "Original" },
+  { shadow: "flat", label: "Cream, lying flat" },
+  { shadow: "standing", label: "Cream, standing up" },
+];
+
+const SLIDERS: { name: keyof PhotoLook; label: string; min: number; max: number }[] = [
+  { name: "brightness", label: "Brightness", min: 50, max: 150 },
+  { name: "contrast", label: "Contrast", min: 50, max: 150 },
+  { name: "shadows", label: "Lift shadows", min: 0, max: 100 },
+  { name: "warmth", label: "Warmth", min: -100, max: 100 },
+  { name: "saturation", label: "Colour", min: 0, max: 200 },
+  { name: "sharpness", label: "Sharpness", min: 0, max: 100 },
+];
+
 const PREVIEW_SIDE = 800;
 const SMALL_PHOTO_SIDE = 600;
 
@@ -44,7 +67,8 @@ type ProductPhotoEditorProps = {
   skipLabel: string;
   note?: string;
   applyLabel?: string;
-  onApply: (file: File, edit: PhotoEdit) => void | Promise<void>;
+  // The source is the photo the edit can be changed on again later.
+  onApply: (file: File, edit: PhotoEdit, source: File) => void | Promise<void>;
   onSkip: () => void;
   onClose: () => void;
 };
@@ -67,6 +91,10 @@ export function ProductPhotoEditor({
   const [edit, setEdit] = useState(initialEdit);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
+  const product = useRef<HTMLCanvasElement | null>(null);
+  const [cream, setCream] = useState<{ shadow: CreamShadow; scene: PhotoScene; editBefore: PhotoEdit } | null>(null);
+  const [comparing, setComparing] = useState(false);
+  const [progressText, setProgressText] = useState("");
 
   useEffect(() => {
     const element = dialog.current;
@@ -92,13 +120,17 @@ export function ProductPhotoEditor({
     };
   }, [file]);
 
+  const scene = useMemo(() => cream?.scene ?? (bitmap ? { subject: bitmap } : null), [bitmap, cream]);
+  const size = scene?.subject ?? null;
+
   // The whole photo is drawn; the crop box sits on top of it.
-  const { rotation } = edit;
+  const { rotation, brightness, contrast, warmth, saturation, shadows, sharpness } = edit;
   useEffect(() => {
-    if (!bitmap || !canvas.current) return;
-    const turned = { ...DEFAULT_PHOTO_EDIT, rotation };
-    drawPhoto(canvas.current, bitmap, turned, { left: 0, top: 0, ...turnedSize(bitmap, turned) }, PREVIEW_SIDE);
-  }, [bitmap, rotation]);
+    if (!scene || !canvas.current) return;
+    const look = comparing ? PLAIN_LOOK : { brightness, contrast, warmth, saturation, shadows, sharpness };
+    const shown = { ...DEFAULT_PHOTO_EDIT, ...look, rotation };
+    drawPhoto(canvas.current, scene, shown, { left: 0, top: 0, ...turnedSize(scene.subject, shown) }, PREVIEW_SIDE);
+  }, [scene, rotation, brightness, contrast, warmth, saturation, shadows, sharpness, comparing]);
 
   function change(values: Partial<PhotoEdit>) {
     setEdit((current) => ({ ...current, ...values }));
@@ -106,11 +138,11 @@ export function ProductPhotoEditor({
 
   function adjust(start: PhotoEdit, handle: CropHandle | null, dx: number, dy: number) {
     const width = canvas.current?.getBoundingClientRect().width;
-    if (!bitmap || !width) return;
-    const scale = turnedSize(bitmap, start).width / width;
+    if (!size || !width) return;
+    const scale = turnedSize(size, start).width / width;
     const next = handle
-      ? resizeCrop(bitmap, start, handle, dx * scale, dy * scale)
-      : moveCrop(bitmap, start, dx * scale, dy * scale);
+      ? resizeCrop(size, start, handle, dx * scale, dy * scale)
+      : moveCrop(size, start, dx * scale, dy * scale);
     change({ crop: next.crop });
   }
 
@@ -139,20 +171,66 @@ export function ProductPhotoEditor({
     adjust(edit, handle, step[0] * 8, step[1] * 8);
   }
 
+  function autoFix() {
+    if (!scene) return;
+    const small = document.createElement("canvas");
+    const { width, height } = fitSize(scene.subject, 400);
+    small.width = width;
+    small.height = height;
+    const context = small.getContext("2d");
+    if (!context) return;
+    context.drawImage(scene.subject, 0, 0, width, height);
+    change(autoLook(context.getImageData(0, 0, width, height).data));
+  }
+
+  async function changeBackground(shadow: CreamShadow | null) {
+    if (!bitmap || working || shadow === (cream?.shadow ?? null)) return;
+    setError("");
+    if (!shadow) {
+      product.current = null;
+      if (cream) change({ shape: cream.editBefore.shape, rotation: cream.editBefore.rotation, crop: cream.editBefore.crop });
+      setCream(null);
+      return;
+    }
+    setWorking(true);
+    try {
+      // A crop chosen by hand is kept; otherwise the whole photo is searched.
+      product.current ??= await cutOutProduct(
+        await exportPhoto({ subject: bitmap }, { ...(edit.crop ? edit : wholePhoto(bitmap, edit)), ...PLAIN_LOOK }, file.name),
+        setProgressText,
+      );
+      setCream({ shadow, scene: creamScene(product.current, shadow), editBefore: cream?.editBefore ?? edit });
+      if (!cream) change({ shape: "free", rotation: 0, crop: { left: 0, top: 0, ...CREAM_SIZE } });
+    } catch (reason) {
+      setError(reason instanceof Error ? reason.message : "The background could not be changed.");
+    }
+    setProgressText("");
+    setWorking(false);
+  }
+
   async function apply() {
-    if (!bitmap || working) return;
+    if (!scene || working) return;
     setWorking(true);
     setError("");
     try {
-      await onApply(await exportPhoto(bitmap, edit, file.name), edit);
+      const photo = await exportPhoto(scene, edit, file.name);
+      // A cream photo is finished in one piece, so later edits start from the result.
+      const finished = wholePhoto(fitSize(cropArea(scene.subject, edit)), DEFAULT_PHOTO_EDIT);
+      await onApply(photo, cream ? finished : edit, cream ? photo : file);
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The photo could not be edited.");
       setWorking(false);
     }
   }
 
-  const crop = bitmap ? cropArea(bitmap, edit) : null;
-  const photo = bitmap ? turnedSize(bitmap, edit) : null;
+  function reset() {
+    product.current = null;
+    setCream(null);
+    setEdit(DEFAULT_PHOTO_EDIT);
+  }
+
+  const crop = size ? cropArea(size, edit) : null;
+  const photo = size ? turnedSize(size, edit) : null;
   const boxStyle = crop && photo ? {
     left: `${(crop.left / photo.width) * 100}%`,
     top: `${(crop.top / photo.height) * 100}%`,
@@ -184,7 +262,6 @@ export function ProductPhotoEditor({
             <canvas
               aria-hidden="true"
               ref={canvas}
-              style={{ filter: `brightness(${edit.brightness}%) contrast(${edit.contrast}%)` }}
             />
             <div aria-hidden="true" className="photo-crop-shade"><span style={boxStyle} /></div>
             <div
@@ -220,37 +297,72 @@ export function ProductPhotoEditor({
           <p>{error ? "No preview" : "Opening photo…"}</p>
         )}
       </div>
-      <p className="photo-editor-hint">Drag the box to move it, and its corners to resize it. Square fits the shop best.</p>
+      <p className="photo-editor-hint">Drag the box to move it, and its corners to resize it.</p>
 
       <fieldset className="photo-editor-controls" disabled={!bitmap || working}>
         <legend className="sr-only">Photo edits</legend>
         <div className="photo-editor-row">
-          <button aria-pressed={edit.shape === "square"} className="product-button product-button-secondary" onClick={() => bitmap && setEdit(squareCrop(bitmap, edit))} type="button">
+          <button aria-pressed={edit.shape === "square"} className="product-button product-button-secondary" onClick={() => size && setEdit(squareCrop(size, edit))} type="button">
             Square
           </button>
           <button aria-pressed={edit.shape === "free" && !isWhole} className="product-button product-button-secondary" onClick={() => change({ shape: "free" })} type="button">
             Any shape
           </button>
-          <button aria-pressed={isWhole} className="product-button product-button-secondary" onClick={() => bitmap && setEdit(wholePhoto(bitmap, edit))} type="button">
+          <button aria-pressed={isWhole} className="product-button product-button-secondary" onClick={() => size && setEdit(wholePhoto(size, edit))} type="button">
             Whole photo
           </button>
-          <button className="product-button product-button-secondary" onClick={() => bitmap && setEdit(rotatePhoto(bitmap, edit, -1))} type="button">
+          <button className="product-button product-button-secondary" onClick={() => size && setEdit(rotatePhoto(size, edit, -1))} type="button">
             <span aria-hidden="true">↺</span> Turn left
           </button>
-          <button className="product-button product-button-secondary" onClick={() => bitmap && setEdit(rotatePhoto(bitmap, edit, 1))} type="button">
+          <button className="product-button product-button-secondary" onClick={() => size && setEdit(rotatePhoto(size, edit, 1))} type="button">
             <span aria-hidden="true">↻</span> Turn right
           </button>
         </div>
-        <label>
-          <span>Brightness</span>
-          <input max={150} min={50} onChange={(event) => change({ brightness: Number(event.target.value) })} step={1} type="range" value={edit.brightness} />
-        </label>
-        <label>
-          <span>Contrast</span>
-          <input max={150} min={50} onChange={(event) => change({ contrast: Number(event.target.value) })} step={1} type="range" value={edit.contrast} />
-        </label>
+        <div aria-labelledby="photo-background-title" className="photo-editor-backgrounds" role="group">
+          <p id="photo-background-title">Background</p>
+          {BACKGROUNDS.map(({ shadow, label }) => (
+            <button aria-pressed={(cream?.shadow ?? null) === shadow} className="product-button product-button-secondary" key={label} onClick={() => changeBackground(shadow)} type="button">
+              {label}
+            </button>
+          ))}
+        </div>
+        <div aria-labelledby="photo-filter-title" className="photo-editor-backgrounds" role="group">
+          <p id="photo-filter-title">Filters</p>
+          {PHOTO_FILTERS.map(({ label, look }) => (
+            <button aria-pressed={sameLook(edit, look)} className="product-button product-button-secondary" key={label} onClick={() => change(look)} type="button">
+              {label}
+            </button>
+          ))}
+          <button className="product-button product-button-secondary" onClick={autoFix} type="button">Auto fix</button>
+        </div>
+        <details className="photo-editor-tune">
+          <summary>Fine tune</summary>
+          {SLIDERS.map(({ name, label, min, max }) => (
+            <label key={name}>
+              <span>{label}</span>
+              <input max={max} min={min} onChange={(event) => change({ [name]: Number(event.target.value) })} step={1} type="range" value={edit[name]} />
+            </label>
+          ))}
+        </details>
+        <button
+          aria-pressed={comparing}
+          className="product-button product-button-secondary"
+          disabled={sameLook(edit, PLAIN_LOOK)}
+          onBlur={() => setComparing(false)}
+          onContextMenu={(event) => event.preventDefault()}
+          onKeyDown={(event) => { if (event.key === " " || event.key === "Enter") setComparing(true); }}
+          onKeyUp={() => setComparing(false)}
+          onPointerCancel={() => setComparing(false)}
+          onPointerDown={() => setComparing(true)}
+          onPointerLeave={() => setComparing(false)}
+          onPointerUp={() => setComparing(false)}
+          type="button"
+        >
+          Hold to see without filters
+        </button>
       </fieldset>
 
+      {progressText && <p className="photo-editor-warning" role="status">{progressText}</p>}
       {tooSmall && (
         <p className="photo-editor-warning" role="status">
           This part of the photo is small and may look blurry. Make the box bigger or use a larger photo.
@@ -259,14 +371,14 @@ export function ProductPhotoEditor({
       {error && <p className="product-field-error" role="alert">{error}</p>}
 
       <div className="photo-editor-actions">
-        <button className="product-button product-button-secondary" disabled={!bitmap || working} onClick={() => setEdit(DEFAULT_PHOTO_EDIT)} type="button">
+        <button className="product-button product-button-secondary" disabled={!bitmap || working} onClick={reset} type="button">
           Reset
         </button>
         <button className="product-button product-button-secondary" disabled={working} onClick={onSkip} type="button">
           {skipLabel}
         </button>
         <button className="product-button product-button-primary" disabled={!bitmap || working} onClick={apply} type="button">
-          {working ? "Preparing…" : applyLabel}
+          {working && !progressText ? "Preparing…" : applyLabel}
         </button>
       </div>
     </dialog>

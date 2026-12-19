@@ -4,7 +4,7 @@ import { cache } from "react";
 import { db } from "@/lib/db";
 import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
-import { getSeason } from "@/lib/public-content";
+import { getHomepageContent, getSeason } from "@/lib/public-content";
 import { listedInCategory, publicProductWhere } from "@/lib/public-product-filter";
 import { CHRISTMAS_TAG } from "@/lib/season";
 
@@ -106,9 +106,10 @@ async function mapPublicProducts(
   if (!rows.length) return [];
 
   const productIds = rows.map((row) => row.id);
-  const [season, imageResult, fragranceResult, customisationResult] =
+  const [season, ribbonIds, imageResult, fragranceResult, customisationResult] =
     await Promise.all([
       getSeason(),
+      getRibbonIds(),
       db.query<ImageRow>(
         `SELECT pi.product_id, pi.id, ma.original_filename, pi.alt_text,
                 ma.object_key, pi.display_order
@@ -187,7 +188,7 @@ async function mapPublicProducts(
       inStock: availableQuantity > 0,
       tags: row.tags,
       colours: row.colours,
-      seasonBadge: season && row.tags.includes(CHRISTMAS_TAG) ? season.christmas.products.badge : null,
+      seasonBadge: season && ribbonIds.has(row.id) ? season.christmas.products.badge : null,
       fragrances: fragrancesByProduct.get(row.id) ?? [],
       customisations: {
         fragrance: customisation?.fragrance ?? false,
@@ -230,6 +231,25 @@ export async function getActiveCategories(): Promise<PublicCategory[]> {
   );
   return result.rows;
 }
+
+// Only a few products wear the ribbon, so it still means something: the ones
+// chosen for the home page, or the newest when none are chosen.
+const MAX_RIBBONS = 4;
+
+const getRibbonIds = cache(async () => {
+  const chosen = (await getHomepageContent()).bestsellers.productIds;
+  const result = await db.query<{ id: string }>(
+    `SELECT p.id
+     FROM products AS p
+     JOIN categories AS c ON c.id = p.category_id
+     LEFT JOIN product_availability AS pa ON pa.product_id = p.id
+     WHERE ${publicProductWhere("AND c.is_active AND $1 = ANY(p.tags)")}
+     ORDER BY array_position($2::uuid[], p.id) NULLS LAST, p.created_at DESC, lower(p.name), p.id
+     LIMIT ${MAX_RIBBONS}`,
+    [CHRISTMAS_TAG, chosen],
+  );
+  return new Set(result.rows.map(({ id }) => id));
+});
 
 export async function getPublicProducts(): Promise<PublicProduct[]> {
   const result = await db.query<ProductRow>(

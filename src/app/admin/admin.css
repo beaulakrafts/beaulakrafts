@@ -1502,6 +1502,18 @@
   grid-column: span 3;
 }
 
+.photo-editor-backgrounds {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px;
+}
+
+.photo-editor-backgrounds p {
+  margin: 4px 0 -2px;
+  font-size: 13px;
+  grid-column: 1 / -1;
+}
+
 .photo-editor-actions {
   display: flex;
   flex-wrap: wrap;
@@ -1518,9 +1530,16 @@
   opacity: 0.5;
 }
 
-.photo-editor-row .product-button[aria-pressed="true"] {
+:is(.photo-editor-row, .photo-editor-backgrounds) .product-button[aria-pressed="true"] {
   border-color: var(--admin-plum);
   box-shadow: inset 0 0 0 1px var(--admin-plum);
+}
+
+.photo-editor-tune summary {
+  min-height: 36px;
+  padding: 8px 0;
+  cursor: pointer;
+  font-size: 13px;
 }
 
 .photo-editor-controls label {

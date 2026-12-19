@@ -11,14 +11,16 @@ export function ChristmasGifting({
 }) {
   return (
     <section className="gifting-section">
-      <p className="eyebrow">{content.label}</p>
-      <h2 className="serif">{content.heading}</h2>
-      <p>{content.description}</p>
-      <div className="gifting-actions">
-        <Link className="button button-light" href={shopHref}>{content.buttonText}</Link>
-        <a className="button button-outline-light" href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">
-          {content.bulkText}
-        </a>
+      <div className="gifting-frame">
+        <p className="eyebrow">{content.label}</p>
+        <h2 className="serif">{content.heading}</h2>
+        <p>{content.description}</p>
+        <div className="gifting-actions">
+          <Link className="button button-dark" href={shopHref}>{content.buttonText}</Link>
+          <a className="button button-outline" href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">
+            {content.bulkText}
+          </a>
+        </div>
       </div>
     </section>
   );

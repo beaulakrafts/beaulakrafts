@@ -95,6 +95,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
             {product.inStock ? null : (
               <p className="product-detail-status">Out of stock</p>
             )}
+            {product.description ? (
+              <p className="product-detail-description">{product.description}</p>
+            ) : null}
 
             <ProductCartControls
               availableQuantity={product.availableQuantity}
@@ -113,29 +116,19 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </p>
 
             <div className="product-folds">
-              {product.description ? (
+              {product.weight && product.weightUnit ? (
                 <details open>
-                  <summary>Description</summary>
-                  <p className="product-detail-description">{product.description}</p>
+                  <summary>Product details</summary>
+                  <dl className="product-detail-specs">
+                    <dt>Weight</dt>
+                    <dd>
+                      {product.weight} {product.weightUnit}
+                    </dd>
+                  </dl>
                 </details>
               ) : null}
-              <details open={!product.description}>
-                <summary>Product details</summary>
-                <dl className="product-detail-specs">
-                  {product.weight && product.weightUnit ? (
-                    <>
-                      <dt>Weight</dt>
-                      <dd>
-                        {product.weight} {product.weightUnit}
-                      </dd>
-                    </>
-                  ) : null}
-                  <dt>Unit</dt>
-                  <dd>{product.unit}</dd>
-                </dl>
-              </details>
               {product.fragrances.length > 0 ? (
-                <details>
+                <details open>
                   <summary>Fragrances</summary>
                   <ul className="product-detail-options">
                     {product.fragrances.map((fragrance) => (

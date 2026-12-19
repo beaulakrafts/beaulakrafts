@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { useCart } from "@/components/cart-provider";
 
@@ -58,7 +59,7 @@ export function CardCartButton({
         <p className="card-message card-error" role="alert">{error}</p>
       ) : (
         <p className="card-message" role="status">
-          {state === "added" ? "Added to your cart" : ""}
+          {state === "added" ? <>Added. <Link className="go-to-cart" href="/cart">Go to cart</Link></> : null}
         </p>
       )}
     </>

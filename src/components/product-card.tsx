@@ -46,7 +46,7 @@ export function ProductCard({ product, eager = false }: { product: PublicProduct
           slug={slug}
         />
       ) : (
-        <Link aria-label={`View ${name}`} className="card-button card-button-outline" href={href}>
+        <Link aria-label={`View ${name}`} className="card-button" href={href}>
           View product
         </Link>
       )}

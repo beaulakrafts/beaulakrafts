@@ -41,7 +41,7 @@
   --gold: #b08d57;
   --light-gold: #f3d9b1;
   --label: var(--accent);
-  --price: var(--accent);
+  --price: var(--muted);
   --page: #faf7f2;
   --stone: #faf7f2;
   --art: #f1eae0;
@@ -543,18 +543,50 @@ img {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-  transition: background 180ms ease, color 180ms ease, border-color 180ms ease;
 }
 
 .button-dark {
   border: 1px solid var(--brand);
-  background: var(--brand);
+  background-color: var(--brand);
   color: var(--white);
 }
 
-.button-dark:hover {
-  border-color: var(--brand-hover);
-  background: var(--brand-hover);
+/* Buttons: the colour glides in from the left, with a small lift and a press. */
+.button,
+.card-button,
+.product-cart-button {
+  background-image: linear-gradient(var(--button-fill, var(--brand-hover)), var(--button-fill, var(--brand-hover)));
+  background-position: left;
+  background-repeat: no-repeat;
+  background-size: 0 100%;
+  transition: background-size 350ms ease, color 250ms ease, transform 200ms ease, box-shadow 200ms ease;
+}
+
+.button-outline,
+.card-button {
+  --button-fill: var(--brand);
+}
+
+@media (hover: hover) {
+  .button:hover:not(:disabled),
+  .card-button:hover:not(:disabled),
+  .product-cart-button:hover:not(:disabled) {
+    background-size: 100% 100%;
+    box-shadow: 0 6px 16px rgb(0 0 0 / 14%);
+    transform: translateY(-2px);
+  }
+
+  .button:hover:not(:disabled),
+  .card-button:hover:not(:disabled) {
+    color: var(--white);
+  }
+}
+
+.button:active:not(:disabled),
+.card-button:active:not(:disabled),
+.product-cart-button:active:not(:disabled) {
+  box-shadow: none;
+  transform: scale(0.97);
 }
 
 .text-link {
@@ -653,13 +685,13 @@ img {
 .catalogue-grid,
 .studio-grid {
   --columns: 4;
-  --gap: 22px;
+  --gap: 28px;
   display: flex;
   flex-wrap: wrap;
   justify-content: center;
-  max-width: 960px;
+  max-width: 1160px;
   margin-inline: auto;
-  gap: 28px var(--gap);
+  gap: 44px var(--gap);
 }
 
 .collection-grid > *,
@@ -686,7 +718,7 @@ img {
   position: relative;
   display: block;
   overflow: hidden;
-  aspect-ratio: 1;
+  aspect-ratio: 4 / 5;
   background: var(--art);
 }
 
@@ -707,9 +739,9 @@ img {
 .product-name {
   padding: 16px 6px 4px;
   color: var(--charcoal);
-  font-size: 15px;
-  font-weight: 500;
-  line-height: 1.4;
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-size: 18px;
+  line-height: 1.35;
   overflow-wrap: anywhere;
 }
 
@@ -728,36 +760,19 @@ img {
   padding: 0 10px;
   border: 1px solid var(--brand);
   border-radius: 2px;
-  background: var(--brand);
-  color: var(--white);
+  background-color: transparent;
+  color: var(--brand);
   cursor: pointer;
   font-family: inherit;
   font-size: 12px;
   font-weight: 600;
   letter-spacing: 0.1em;
   text-transform: uppercase;
-  transition:
-    background 180ms ease,
-    color 180ms ease;
-}
-
-.card-button:hover {
-  background: var(--brand-hover);
 }
 
 .card-button:disabled {
   cursor: progress;
   opacity: 0.7;
-}
-
-.card-button-outline {
-  background: transparent;
-  color: var(--brand);
-}
-
-.card-button-outline:hover {
-  background: var(--brand);
-  color: var(--white);
 }
 
 /* Reserves a line so the grid does not jump when a message appears. */
@@ -773,8 +788,27 @@ img {
   color: var(--error);
 }
 
+.go-to-cart {
+  padding-block: 10px;
+  color: var(--brand);
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.product-cart-added {
+  margin: 0;
+  font-size: 15px;
+  text-align: center;
+}
+
+/* No gap is left where the link will appear. */
+.product-cart-added:empty {
+  margin-top: -12px;
+}
+
 .catalogue-page {
-  width: min(100% - 72px, 960px);
+  width: min(100% - 72px, 1160px);
   min-height: 60vh;
   margin: 0 auto;
   padding: 44px 0 64px;
@@ -905,7 +939,7 @@ img {
 }
 
 .product-detail-page {
-  width: min(100% - 72px, 940px);
+  width: min(100% - 72px, 1080px);
   min-height: 60vh;
   margin: 0 auto;
   padding: 40px 0 96px;
@@ -927,7 +961,7 @@ img {
 
 .product-detail-layout {
   display: grid;
-  grid-template-columns: minmax(0, 350px) minmax(300px, 1fr);
+  grid-template-columns: minmax(0, 480px) minmax(300px, 1fr);
   align-items: start;
   gap: clamp(28px, 5vw, 64px);
 }
@@ -1074,6 +1108,10 @@ img {
 }
 
 .product-detail-description {
+  margin: 16px 0 0;
+  color: var(--muted);
+  font-size: 15px;
+  line-height: 1.8;
   white-space: pre-line;
 }
 
@@ -1316,7 +1354,7 @@ img {
   min-height: 52px;
   border: 1px solid var(--brand);
   border-radius: 2px;
-  background: var(--brand);
+  background-color: var(--brand);
   color: var(--white);
   cursor: pointer;
   font: inherit;
@@ -1324,11 +1362,6 @@ img {
   font-weight: 600;
   letter-spacing: 0.12em;
   text-transform: uppercase;
-}
-
-.product-cart-button:hover {
-  border-color: var(--brand-hover);
-  background: var(--brand-hover);
 }
 
 .product-cart-button:disabled {
@@ -1962,8 +1995,7 @@ img {
   }
 
   .product-detail-layout > :first-child {
-    width: min(100%, 300px);
-    margin-inline: auto;
+    width: 100%;
   }
 
   .product-detail-gallery,
@@ -2012,6 +2044,10 @@ img {
 
   .collection-title {
     font-size: 14px;
+  }
+
+  .product-name {
+    font-size: 16px;
   }
 
   .card-button {
@@ -2074,6 +2110,12 @@ img {
   *::after {
     scroll-behavior: auto !important;
     transition-duration: 0.01ms !important;
+  }
+
+  .button,
+  .card-button,
+  .product-cart-button {
+    transform: none !important;
   }
 }
 
@@ -2772,11 +2814,7 @@ summary:active {
 }
 
 [data-theme="christmas"] .site-header {
-  border-bottom: 4px solid var(--accent);
-}
-
-[data-theme="christmas"] .product-detail-price {
-  color: var(--accent);
+  border-bottom: 1px solid var(--gold);
 }
 
 [data-theme="christmas"] .catalogue-heading h1 {
@@ -2954,25 +2992,27 @@ summary:active {
   content: "";
 }
 
+/* A cream card with a thin gold line, like an invitation. */
 .gifting-section {
-  padding: 64px 24px;
-  background: var(--accent);
-  color: var(--white);
+  padding: 18px;
+  background: var(--cream);
   text-align: center;
 }
 
-.gifting-section .eyebrow {
-  color: var(--light-gold);
+.gifting-frame {
+  padding: 72px 24px;
+  border: 1px solid var(--gold);
 }
 
 .gifting-section h2 {
   margin: 0;
-  font-size: clamp(28px, 2.8vw, 40px);
+  color: var(--brand);
+  font-size: clamp(34px, 4.4vw, 56px);
   line-height: 1.2;
   text-wrap: balance;
 }
 
-.gifting-section > p:not(.eyebrow) {
+.gifting-frame > p:not(.eyebrow) {
   max-width: 560px;
   margin: 16px auto 0;
   line-height: 1.8;
@@ -2987,30 +3027,20 @@ summary:active {
   gap: 14px;
 }
 
-.gifting-actions a:focus-visible {
-  outline-color: var(--white);
+.button-outline {
+  color: var(--brand);
 }
 
-.button-light {
-  border-color: var(--white);
-  background: var(--white);
-  color: var(--accent);
-}
-
-.button-light:hover {
-  background: var(--light-gold);
-}
-
-.button-outline-light {
-  border-color: var(--light-gold);
-  color: var(--white);
-}
-
-.button-outline-light:hover {
-  background: var(--accent-hover);
-}
 
 @media (max-width: 760px) {
+  .gifting-section {
+    padding: 10px;
+  }
+
+  .gifting-frame {
+    padding: 44px 16px;
+  }
+
   .product-tag.season-badge {
     top: 6px;
     padding: 2px 16px 2px 12px;

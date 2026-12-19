@@ -163,7 +163,7 @@ const closeNotice = (page) => page.getByRole("button", { name: "OK", exact: true
 const fillCart = async (page) => {
   await page.goto(`${base}/shop`, { waitUntil: "networkidle" });
   await page.locator("main .card-button").first().click();
-  await page.getByText("Added to your cart").waitFor({ timeout: 10000 });
+  await page.getByRole("link", { name: "Go to cart" }).waitFor({ timeout: 10000 });
 };
 const pages = [
   ["home", "/"], ["shop", "/shop"], ["gifts", "/gifts/christmas"],

@@ -434,13 +434,13 @@ export function ProductForm({
     );
   }
 
-  function applyPhotoEdit(imageId: string, file: File, edit: PhotoEdit) {
+  function applyPhotoEdit(imageId: string, file: File, edit: PhotoEdit, original: File) {
     const { previewUrl } = onCreateImage(file);
     setValues((current) => ({
       ...current,
       images: current.images.map((image) =>
         image.id === imageId
-          ? { ...image, file, previewUrl, edit, original: image.original ?? image.file }
+          ? { ...image, file, previewUrl, edit, original }
           : image,
       ),
     }));
@@ -571,7 +571,7 @@ export function ProductForm({
         file={editingFile}
         initialEdit={editingImage.edit}
         key={editingImage.id}
-        onApply={(file, edit) => applyPhotoEdit(editingImage.id, file, edit)}
+        onApply={(file, edit, source) => applyPhotoEdit(editingImage.id, file, edit, source)}
         onClose={() => setEditQueue(null)}
         onSkip={nextPhoto}
         progress={editQueue.total > 1 ? `Photo ${editQueue.total - editQueue.ids.length + 1} of ${editQueue.total}` : undefined}

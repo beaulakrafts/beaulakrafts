@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 import {
-  DEFAULT_PHOTO_EDIT, MIN_CROP_SIDE, adjustmentTable, cropArea, fitSize, moveCrop, resizeCrop,
+  DEFAULT_PHOTO_EDIT, MIN_CROP_SIDE, PLAIN_LOOK, adjustPixels, adjustmentTable, autoLook, cropArea, fitSize, moveCrop, resizeCrop,
   rotatePhoto, squareCrop, wholePhoto,
 } from "../src/app/admin/products/photo-edit.ts";
 
@@ -61,4 +61,40 @@ test("neutral brightness and contrast leave colours unchanged", () => {
   assert.deepEqual([...adjustmentTable(100, 100)], Array.from({ length: 256 }, (_, value) => value));
   assert.equal(adjustmentTable(150, 100)[100], 150);
   assert.equal(adjustmentTable(150, 100)[200], 255);
+});
+
+const pixel = (look, ...values) => {
+  const data = Uint8ClampedArray.from(values);
+  adjustPixels(data, values.length / 4, 1, { ...PLAIN_LOOK, ...look });
+  return [...data];
+};
+
+test("a plain look changes nothing, and see-through parts stay see-through", () => {
+  assert.deepEqual(pixel({}, 10, 120, 240, 255), [10, 120, 240, 255]);
+  assert.equal(pixel({ brightness: 140, sharpness: 100 }, 10, 120, 240, 0)[3], 0);
+});
+
+test("warmth, colour and shadows move the right way", () => {
+  const [red, , blue] = pixel({ warmth: 50 }, 120, 120, 120, 255);
+  assert.ok(red > 120 && blue < 120);
+  const [r, g, b] = pixel({ saturation: 0 }, 200, 80, 40, 255);
+  assert.ok(r === g && g === b);
+  const lifted = pixel({ shadows: 100 }, 30, 30, 30, 255, 240, 240, 240, 255);
+  assert.ok(lifted[0] > 45 && lifted[4] <= 242);
+});
+
+test("sharpening makes an edge stronger and leaves flat areas alone", () => {
+  const row = [100, 100, 100, 160, 160, 160].flatMap((value) => [value, value, value, 255]);
+  const result = pixel({ sharpness: 100 }, ...row);
+  assert.equal(result[0], 100);
+  assert.ok(result[8] < 100 && result[12] > 160);
+});
+
+test("auto fix brightens a dark photo gently and leaves a good one nearly alone", () => {
+  const photoOf = (from, to) => Uint8ClampedArray.from({ length: 4000 }, (_, index) =>
+    index % 4 === 3 ? 255 : from + ((to - from) * Math.floor(index / 4)) / 999);
+  const dark = autoLook(photoOf(5, 110));
+  assert.ok(dark.brightness === 125 && dark.contrast > 100 && dark.contrast <= 115 && dark.shadows > 0 && dark.shadows <= 35);
+  const good = autoLook(photoOf(5, 250));
+  assert.ok(good.brightness === 100 && good.contrast === 100 && good.shadows === 0);
 });

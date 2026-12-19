@@ -2,7 +2,23 @@
 
 The online shop for BeaulaKrafts, handmade soy candles and gifts from Hyderabad: https://beaulakrafts.com
 
-Built with Next.js, a Neon Postgres database and Razorpay payments, and hosted on Netlify.
+## Technology
+
+| Part | What is used |
+|---|---|
+| Website and admin | Next.js and React, in TypeScript |
+| Styling | Tailwind CSS and `src/app/globals.css`, `src/app/admin/admin.css` |
+| Hosting | Netlify, with scheduled functions |
+| Database | PostgreSQL on Neon |
+| Product photos | Cloudflare R2 |
+| Payments | Razorpay |
+| Order emails | Resend |
+| Admin sign-in | Google, through Auth.js |
+| Code | GitHub |
+
+The shop and admin are custom-built, with no CMS or shop platform.
+
+The admin photo editor runs in the browser. Crop, filters and sliders are our own code. The cream background also uses `onnxruntime-web` (MIT) and the IMG.LY `isnet-general-onnx` model (MIT), which the browser downloads from Hugging Face on first use. Photos are not sent to either.
 
 ## Folders
 
