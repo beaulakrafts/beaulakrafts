@@ -15,6 +15,7 @@ import { POLICIES, POLICIES_UPDATED } from "@/lib/policies";
 import { PRIVACY_SECTIONS, formatPolicyDate } from "@/lib/privacy-policy";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getPrivacyPolicy } from "@/lib/public-content";
+import { pageMetadata, pageTitle } from "@/lib/seo";
 
 // The header and footer read live categories and settings.
 export const dynamic = "force-dynamic";
@@ -29,7 +30,11 @@ export async function generateMetadata({
 }: PageProps<"/policies/[policy]">): Promise<Metadata> {
   const policy = await findPolicy(params);
   if (!policy) return {};
-  return { title: `${policy.title} | BeaulaKrafts`, description: policy.summary };
+  return pageMetadata({
+    title: pageTitle(policy.title),
+    description: policy.summary,
+    path: `/policies/${policy.slug}`,
+  });
 }
 
 export default async function PolicyPage({ params }: PageProps<"/policies/[policy]">) {

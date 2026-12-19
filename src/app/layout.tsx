@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { DM_Sans, Playfair_Display } from "next/font/google";
 import { CartProvider } from "@/components/cart-provider";
 import { getSeason } from "@/lib/public-content";
+import { SITE_URL } from "@/lib/site-url";
 import "./globals.css";
 
 const dmSans = DM_Sans({
@@ -15,6 +16,7 @@ const playfairDisplay = Playfair_Display({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL(SITE_URL),
   title: "BeaulaKrafts | Handmade Candles & Thoughtful Gifts",
   description:
     "Discover handmade soy candles, scented creations and thoughtful gifting from BeaulaKrafts.",

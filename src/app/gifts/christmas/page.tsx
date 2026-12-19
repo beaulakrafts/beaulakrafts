@@ -7,12 +7,14 @@ import { ProductBrowser } from "@/components/product-browser";
 import { shopClosedPage } from "@/components/shop-closed";
 import { getPublicCategories, getPublicProducts } from "@/lib/public-catalog";
 import { getSeason } from "@/lib/public-content";
-import { CHRISTMAS_TAG } from "@/lib/season";
+import { CHRISTMAS_GIFTS_PATH, CHRISTMAS_TAG } from "@/lib/season";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Christmas gifts | BeaulaKrafts",
   description: "Hand-poured soy wax Christmas gifts from BeaulaKrafts, made in Hyderabad.",
-};
+  path: CHRISTMAS_GIFTS_PATH,
+});
 
 // Reads the live catalogue and today's date, so render on request rather than at build time.
 export const dynamic = "force-dynamic";

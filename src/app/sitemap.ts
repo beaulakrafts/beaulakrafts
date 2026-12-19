@@ -1,20 +1,35 @@
 import type { MetadataRoute } from "next";
-import { POLICIES } from "@/lib/policies";
-import { getPublicCategories, getPublicProducts } from "@/lib/public-catalog";
+import { POLICIES, POLICIES_UPDATED } from "@/lib/policies";
+import { getLastChanged, getPublicCategories, getPublicProducts } from "@/lib/public-catalog";
+import { getPrivacyPolicy, getSeason } from "@/lib/public-content";
+import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 import { SITE_URL } from "@/lib/site-url";
 
 // Lists what is on sale right now, so read it when asked rather than at build time.
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [categories, products] = await Promise.all([getPublicCategories(), getPublicProducts()]);
-  return [
-    "",
-    "/shop",
-    "/our-story",
-    "/track-order",
-    ...categories.map(({ slug }) => `/category/${slug}`),
-    ...products.map(({ slug }) => `/product/${slug}`),
-    ...POLICIES.map(({ slug }) => `/policies/${slug}`),
-  ].map((path) => ({ url: `${SITE_URL}${path}` }));
+  const [categories, products, changed, privacy, season] = await Promise.all([
+    getPublicCategories(), getPublicProducts(), getLastChanged(), getPrivacyPolicy(), getSeason(),
+  ]);
+  const newest = products.map(({ id }) => changed.get(id)).filter((date) => date !== undefined)
+    .sort((a, b) => b.getTime() - a.getTime())[0];
+  const policiesUpdated = new Date(`${POLICIES_UPDATED} UTC`);
+  // Our Story has no date: its words have no saved one, and a made-up date would mislead.
+  const pages: [path: string, changed?: Date][] = [
+    ["", newest],
+    ["/shop", newest],
+    ["/our-story"],
+    ...(season?.hasGifts ? [[CHRISTMAS_GIFTS_PATH, newest] as [string, Date?]] : []),
+    ...categories.map(({ id, slug }): [string, Date?] => [`/category/${slug}`, changed.get(id)]),
+    ...products.map(({ id, slug }): [string, Date?] => [`/product/${slug}`, changed.get(id)]),
+    ...POLICIES.map(({ slug }): [string, Date?] => [
+      `/policies/${slug}`,
+      slug === "privacy" ? new Date(privacy.updatedOn) : policiesUpdated,
+    ]),
+  ];
+  return pages.map(([path, lastModified]) => ({
+    url: `${SITE_URL}${path}`,
+    ...(lastModified ? { lastModified } : {}),
+  }));
 }

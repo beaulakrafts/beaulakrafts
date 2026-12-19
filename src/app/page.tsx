@@ -1,3 +1,4 @@
+import type { Metadata } from "next";
 import { Fragment, type ReactNode } from "react";
 import Image from "next/image";
 import Link from "next/link";
@@ -10,6 +11,7 @@ import { CollectionCard } from "../components/collection-card";
 import { ProductCard } from "../components/product-card";
 import { ChristmasGifting } from "../components/christmas-gifting";
 import { ChristmasHero } from "../components/christmas-hero";
+import { JsonLd } from "../components/json-ld";
 import { HeadingStar } from "../components/season-art";
 import { UspStrip } from "../components/usp-strip";
 import type { HomepageSectionId } from "@/lib/content-validation";
@@ -19,6 +21,14 @@ import {
 } from "@/lib/public-catalog";
 import { getHomepageContent, getSeason } from "@/lib/public-content";
 import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
+import { pageMetadata, siteJsonLd } from "@/lib/seo";
+
+export const metadata: Metadata = pageMetadata({
+  title: "BeaulaKrafts | Handmade Candles & Thoughtful Gifts",
+  description:
+    "Discover handmade soy candles, scented creations and thoughtful gifting from BeaulaKrafts.",
+  path: "/",
+});
 
 // Reads the live catalogue and stock, so render on request rather than at build time.
 export const dynamic = "force-dynamic";
@@ -118,7 +128,6 @@ export default async function Home() {
                 alt=""
                 fill
                 sizes="(max-width: 600px) 80vw, 30vw"
-                unoptimized
               />
               <span>{product.name}</span>
             </Link>
@@ -132,6 +141,7 @@ export default async function Home() {
 
   return (
     <>
+      <JsonLd data={siteJsonLd()} />
       <Announcement />
       {promoBanner.visible && promoBanner.text && (
         <div className="announcement">

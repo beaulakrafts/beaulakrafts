@@ -11,6 +11,7 @@ import {
   getPublicCategories,
   getPublicCategoryProducts,
 } from "@/lib/public-catalog";
+import { pageMetadata, pageTitle, shorten } from "@/lib/seo";
 
 // The page and its metadata use the same category, so read it once per request.
 const getCategory = cache(getPublicCategoryProducts);
@@ -25,10 +26,14 @@ export async function generateMetadata({
   const { slug } = await params;
   const data = await getCategory(slug);
   if (!data) return {};
-  return {
-    title: `${data.category.name} | BeaulaKrafts`,
-    description: `Browse BeaulaKrafts ${data.category.name} products.`,
-  };
+  const { name, slug: address, description } = data.category;
+  // A short description from the admin is used as it is; this wording covers the rest.
+  const fallback = `Shop ${name} from BeaulaKrafts, handmade in Hyderabad and delivered across India.`;
+  return pageMetadata({
+    title: pageTitle(name),
+    description: shorten(description ? `${description.replace(/[.\s]+$/, "")}. ${fallback}` : fallback),
+    path: `/category/${address}`,
+  });
 }
 
 // Reads the live catalogue and stock, so render on request rather than at build time.

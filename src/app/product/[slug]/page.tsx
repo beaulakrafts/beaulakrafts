@@ -9,6 +9,7 @@ import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { ProductGallery } from "@/components/product-gallery";
+import { JsonLd } from "@/components/json-ld";
 import { ProductCartControls } from "@/components/product-cart-controls";
 import { formatPrice } from "@/lib/format-price";
 import {
@@ -16,6 +17,7 @@ import {
   getPublicProductBySlug,
 } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
+import { pageMetadata, pageTitle, productJsonLd, shorten } from "@/lib/seo";
 
 // The page and its metadata use the same product, so read it once per request.
 const getProduct = cache(getPublicProductBySlug);
@@ -30,10 +32,15 @@ export async function generateMetadata({
   const { slug } = await params;
   const product = await getProduct(slug);
   if (!product) return {};
-  return {
-    title: `${product.name} | BeaulaKrafts`,
-    description: product.description || `Discover ${product.name} by BeaulaKrafts.`,
-  };
+  return pageMetadata({
+    title: pageTitle(product.name),
+    description: shorten(
+      product.description ||
+        `${product.name} by BeaulaKrafts, ${formatPrice(product.price)}. Handmade in Hyderabad and delivered across India.`,
+    ),
+    path: `/product/${product.slug}`,
+    image: product.images.find(({ url }) => url)?.url,
+  });
 }
 
 // Reads the live catalogue and stock, so render on request rather than at build time.
@@ -65,6 +72,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
 
   return (
     <>
+      <JsonLd data={productJsonLd(product)} />
       <Announcement />
       <Header categories={categories} />
       <main className="product-detail-page">

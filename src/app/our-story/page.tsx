@@ -8,11 +8,13 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { UspStrip } from "@/components/usp-strip";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getHomepageContent } from "@/lib/public-content";
+import { pageMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
+export const metadata: Metadata = pageMetadata({
   title: "Our Story | BeaulaKrafts",
   description: "BeaulaKrafts is a handmade candle and gifting brand from Hyderabad.",
-};
+  path: "/our-story",
+});
 
 // Reads the live words and theme, so render on request rather than at build time.
 export const dynamic = "force-dynamic";

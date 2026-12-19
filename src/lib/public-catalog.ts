@@ -224,6 +224,20 @@ export const getPublicCategories = cache(async (): Promise<PublicCategory[]> => 
   return result.rows;
 });
 
+// When each product and category last changed, for the sitemap. A category also
+// changes when one of its products does.
+export async function getLastChanged(): Promise<Map<string, Date>> {
+  const result = await db.query<{ id: string; changed: Date }>(
+    `SELECT p.id, p.updated_at AS changed FROM products AS p
+     UNION ALL
+     SELECT c.id, GREATEST(c.updated_at, max(p.updated_at)) AS changed
+     FROM categories AS c
+     LEFT JOIN products AS p ON p.publication_status = 'published' AND ${listedInCategory("c.id")}
+     GROUP BY c.id`,
+  );
+  return new Map(result.rows.map(({ id, changed }) => [id, changed]));
+}
+
 // Every active category, for choosing them in the admin.
 export async function getActiveCategories(): Promise<PublicCategory[]> {
   const result = await db.query<PublicCategory>(

@@ -12,12 +12,14 @@ import {
 } from "@/lib/public-catalog";
 
 import { ORDER_PHONE_DISPLAY, whatsAppOrderUrl } from "@/lib/order-contact";
+import { pageMetadata } from "@/lib/seo";
 import { normalizeSearchQuery, searchProducts } from "@/lib/product-search";
 
-export const metadata: Metadata = {
-  title: "Shop | BeaulaKrafts",
-  description: "Browse BeaulaKrafts handmade candles and gifts.",
-};
+export const metadata: Metadata = pageMetadata({
+  title: "Shop Handmade Soy Candles & Wax Sachets | BeaulaKrafts",
+  description: "Browse every handmade soy candle, wax sachet and gift from BeaulaKrafts. Made in Hyderabad and delivered across India.",
+  path: "/shop",
+});
 
 // Reads the live catalogue and stock, so render on request rather than at build time.
 export const dynamic = "force-dynamic";

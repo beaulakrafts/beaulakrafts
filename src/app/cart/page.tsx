@@ -11,6 +11,7 @@ import { getStoreSettings } from "@/lib/public-content";
 export const metadata: Metadata = {
   title: "Shopping Cart | BeaulaKrafts",
   description: "Review your BeaulaKrafts shopping cart.",
+  robots: { index: false, follow: false },
 };
 
 // Reads the live catalogue and stock, so render on request rather than at build time.

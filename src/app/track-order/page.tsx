@@ -7,6 +7,7 @@ import { getPublicCategories } from "@/lib/public-catalog";
 export const metadata = {
   title: "Track your order | BeaulaKrafts",
   description: "Check whether your BeaulaKrafts order has been packed or shipped.",
+  robots: { index: false, follow: true },
 };
 
 export default async function TrackOrderPage({ searchParams }: {

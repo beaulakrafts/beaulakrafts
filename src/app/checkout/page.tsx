@@ -12,6 +12,7 @@ import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
 
 export const metadata: Metadata = {
   title: "Checkout | BeaulaKrafts",
+  description: "Enter your delivery details and pay for your BeaulaKrafts order.",
   robots: { index: false, follow: false },
 };
 
