@@ -1625,9 +1625,15 @@ img {
 
 .checkout-checkbox {
   display: flex;
+  min-height: 44px;
   align-items: center;
-  gap: 8px;
-  margin-bottom: 16px;
+  gap: 10px;
+  margin-bottom: 8px;
+}
+
+.checkout-checkbox input {
+  width: 20px;
+  height: 20px;
 }
 
 .checkout-summary > a,
@@ -2355,6 +2361,16 @@ summary:active {
   .product-cart-stepper input,
   .cart-stepper input {
     width: 60px;
+  }
+
+  /* Phones zoom the whole page in when a box with smaller text is tapped. */
+  .product-cart-stepper input,
+  .cart-stepper input,
+  .checkout-fields input,
+  .checkout-customisations input,
+  .checkout-customisations select,
+  .track-form input {
+    font-size: 16px;
   }
 
   .product-cart-stepper button,
