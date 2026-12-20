@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { customerEmail } from "../src/lib/customer-email-message.ts";
+import { customerEmail, signInEmail } from "../src/lib/customer-email-message.ts";
 import { customerSender } from "../src/lib/customer-emails.ts";
 import { ContentValidationError } from "../src/lib/content-validation.ts";
 import { DEFAULT_EMAIL_CONTENT, parseEmailContent, readEmailContent } from "../src/lib/email-content.ts";
@@ -103,4 +103,22 @@ test("emails still go out when the saved wording is missing, damaged or unreadab
     assert.equal(await readEmailContent({ query: async () => ({ rows: [{ content: {} }] }) }), DEFAULT_EMAIL_CONTENT);
     assert.equal(await readEmailContent({ query: async () => { throw new Error("down"); } }), DEFAULT_EMAIL_CONTENT);
   } finally { console.error = log; }
+});
+
+test("wording saved before the sign-in email existed is kept", async () => {
+  const old = { customer_paid: { subject: "S", heading: "H", message: "M", note: "N" }, customer_shipped: DEFAULT_EMAIL_CONTENT.customer_shipped };
+  const content = await readEmailContent({ query: async () => ({ rows: [{ content: old }] }) });
+  assert.deepEqual(content, { ...old, customer_sign_in: DEFAULT_EMAIL_CONTENT.customer_sign_in });
+});
+
+test("the sign-in email always carries the code and has no order in it", () => {
+  const wording = { subject: "Hi", heading: "<b>Code</b>", message: "One", note: "Two" };
+  const email = signInEmail("012345", wording);
+  for (const version of [email.text, email.html]) {
+    assert.ok(version.includes("012345"));
+    assert.match(version, /10 minutes/);
+  }
+  assert.doesNotMatch(email.html, /<b>|Order |undefined/);
+  assert.throws(() => parseEmailContent({ ...DEFAULT_EMAIL_CONTENT,
+    customer_sign_in: { ...wording, message: "Order {order}" } }), ContentValidationError);
 });

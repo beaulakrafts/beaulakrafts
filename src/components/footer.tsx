@@ -46,6 +46,7 @@ export async function Footer({
         </div>
         <div className="footer-column">
           <h2>Customer care</h2>
+          <Link href="/account">Your account</Link>
           <Link href="/track-order">Track your order</Link>
           {POLICIES.map((policy) => (
             <Link href={`/policies/${policy.slug}`} key={policy.slug}>

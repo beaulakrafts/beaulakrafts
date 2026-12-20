@@ -25,18 +25,20 @@ export type PrivacyPolicy = {
 };
 
 export const DEFAULT_PRIVACY_POLICY: PrivacyPolicy = {
-  version: 2,
+  version: 3,
   updatedOn: "2026-12-20",
   notice:
     "We use only essential cookies and browser storage to run this site and your cart. We count visits without cookies, and we don't use advertising cookies.",
   sections: {
     collect: `When you order, we collect your name, mobile number, email address, delivery and billing address, and the items and choices in your order.
 
+You can also create an account. It is optional. For an account we keep your email address, the name, mobile number and delivery address you choose to save, and when you signed in. Signing in needs a code sent to your email, and shows the orders placed with that email.
+
 If you contact us by WhatsApp, phone or email, we also receive what you send us.
 
 When you browse the shop, Cloudflare's visit counter tells us which pages are opened, which website visitors came from, their country, and their type of device and browser. We cannot tell who you are from it, and it is not sent your name, contact details or order details.
 
-To prevent misuse of checkout and order tracking, we keep a scrambled code made from your internet address for a short time.
+To prevent misuse of checkout, order tracking and account sign-in, we keep a scrambled code made from your internet address for a short time.
 
 Online payments are processed by Razorpay. Your card, UPI and bank details are entered with Razorpay, and we do not receive or store your full card details.`,
     why: `We use these details to:
@@ -44,6 +46,7 @@ Online payments are processed by Razorpay. Your card, UPI and bank details are e
 - prepare and deliver your order
 - take payment and handle refunds
 - send you updates about your order
+- sign you in to your account, show your orders and fill in your details at checkout
 - answer your questions
 - keep the business records we need
 - see which pages are useful and keep the site fast
@@ -54,19 +57,22 @@ We do not sell your personal information.`,
 - Your cart and the progress of your checkout are kept in your browser, so they are there when you return.
 - A cookie remembers that you have seen our cookie notice, for up to 12 months.
 - Razorpay's payment window opens only when you choose to pay. It may store its own information to process your payment and prevent fraud.
-- Sign-in cookies are used only by the shop owner.
+- If you sign in to your account, a cookie keeps you signed in on that device for up to 30 days, or until you sign out.
+- The shop owner also uses sign-in cookies to manage the shop.
 
 You can remove these at any time by clearing this site's data in your browser. Doing so also empties your cart.`,
     sharing: `We share only what is needed with the services that help us run the shop:
 
 - Razorpay, for payments and refunds
 - the courier company that delivers your order (we use more than one)
-- Resend, which sends your order emails
+- Resend, which sends your order emails and sign-in codes
 - Netlify, Neon and Cloudflare, which host our website, database and photos
 - Cloudflare, which also counts visits to the shop
 
 Some of these services keep information on servers outside India. We may also share information when the law requires it.`,
     retention: `We keep order records for 8 years from the end of the financial year of the order, to meet tax and GST record-keeping requirements. These include your name, addresses, items, amounts, invoice and payment details. We keep them longer only if they are needed for a legal dispute, tax assessment or investigation.
+
+We keep your account and saved details until you delete them. You can do this yourself on your account page. Deleting your account does not delete your order records. Sign-in codes stop working after 10 minutes, and we delete them after about a day.
 
 For WhatsApp messages and emails:
 

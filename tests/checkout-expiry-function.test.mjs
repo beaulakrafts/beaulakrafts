@@ -85,7 +85,7 @@ test("enabled expiry accepts beaulakrafts_app and processes a reservation", asyn
   };
   const connect = t.mock.method(Pool.prototype, "connect", async () => client);
   const cleanup = t.mock.method(Pool.prototype, "query", async (sql) => {
-    assert.match(sql, /DELETE FROM checkout_rate_limits/);
+    assert.match(sql, /DELETE FROM (checkout_rate_limits|customer_login_codes|customer_sessions) /);
     return { rows: [] };
   });
   const end = t.mock.method(Pool.prototype, "end", async () => {});
@@ -107,7 +107,7 @@ test("enabled expiry accepts beaulakrafts_app and processes a reservation", asyn
   assert.deepEqual(paramsFor("INSERT INTO order_status_history"),
     ["order", "pending_shipping", "expired_payment", "Reservation expired."]);
   assert.deepEqual(paramsFor("DELETE FROM checkout_expiry_failures"), ["reservation"]);
-  assert.equal(cleanup.mock.callCount(), 1);
+  assert.equal(cleanup.mock.callCount(), 3);
   assert.equal(end.mock.callCount(), 1);
 });
 

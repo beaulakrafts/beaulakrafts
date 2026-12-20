@@ -122,6 +122,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   const GuestShipping = () => {};
   let onlineCheckout = false;
   let closedPage = null;
+  let customer = () => null;
   const mocks = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/link": { default: "link" },
@@ -137,6 +138,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
     "@/components/header": { Header: "header" },
     "@/components/guest-shipping": { GuestShipping },
     "@/components/shop-closed": { shopClosedPage: async () => closedPage },
+    "@/lib/customer-session": { currentCustomer: async () => customer() },
     "@/lib/public-catalog": { getPublicCategories: async () => [] },
     "@/lib/public-content": { getStoreSettings: async () => ({ storefront: { deliveryFee: "79.00" } }),
       getPrivacyPolicy: async () => ({ version: 3 }) },
@@ -167,6 +169,14 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
   const checkout = enabledPage.props.children.find((child) => child.type === CheckoutPage);
   assert.equal(checkout.props.checkoutEnabled, true);
   assert.equal(checkout.props.policyVersion, 3);
+  assert.equal(checkout.props.saved, undefined);
+  const saved = async () => (await load("../src/app/checkout/page.tsx")()).props.children
+    .find((child) => child.type === CheckoutPage).props.saved;
+  customer = () => ({ id: "a", email: "priya@example.test", details: { name: "Priya" } });
+  assert.equal(JSON.stringify(await saved()), '{"name":"Priya","email":"priya@example.test"}');
+  // Guest checkout carries on when accounts can't be reached.
+  customer = () => { throw new Error("down"); };
+  assert.equal(await saved(), undefined);
   assert.equal((await orderView()).props.checkoutEnabled, true);
 
   // A closed shop hides checkout, but customers can still reach their order.

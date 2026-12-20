@@ -2,18 +2,18 @@
 // Like the owner's alerts, each email is claimed in the database first, so it
 // is sent once, and the half-hourly job retries any that fail.
 import { customerEmail, type CustomerOrder, type Shipment } from "./customer-email-message.ts";
-import { readEmailContent, type CustomerEmailKind, type EmailWording } from "./email-content.ts";
+import { readEmailContent, type EmailWording, type OrderEmailKind } from "./email-content.ts";
 import { alertSenders, post, sendOrderAlerts } from "./order-alerts.ts";
 import { ORDER_EMAIL } from "./order-contact.ts";
 
 type Env = Record<string, string | undefined>;
 type Pool = { query: (sql: string, values: unknown[]) => Promise<{ rows: Record<string, unknown>[] }> };
-type Send = (kind: CustomerEmailKind, order: CustomerOrder, wording?: EmailWording) => Promise<void>;
+type Send = (kind: OrderEmailKind, order: CustomerOrder, wording?: EmailWording) => Promise<void>;
 
 const PER_RUN = 3;
 
 // A day is enough for retries, and stops old orders being emailed late.
-const DUE: Record<CustomerEmailKind, string> = {
+const DUE: Record<OrderEmailKind, string> = {
   customer_paid: `o.status IN ('paid', 'processing', 'partially_shipped', 'shipped')
     AND o.paid_at > clock_timestamp() - interval '1 day'`,
   customer_shipped: `o.status = 'shipped' AND o.updated_at > clock_timestamp() - interval '1 day'
@@ -29,7 +29,7 @@ export function customerSender(env: Env = process.env, request: typeof fetch = f
   }, { from, to: [order.email], reply_to: ORDER_EMAIL, ...customerEmail(kind, order, env, wording) });
 }
 
-async function claim(pool: Pool, kind: CustomerEmailKind): Promise<CustomerOrder[]> {
+async function claim(pool: Pool, kind: OrderEmailKind): Promise<CustomerOrder[]> {
   const result = await pool.query(
     `WITH due AS (
        SELECT o.id FROM orders o

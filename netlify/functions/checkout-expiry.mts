@@ -34,6 +34,8 @@ async function checkoutExpiry() {
          ORDER BY window_started_at LIMIT 500
        )`,
     );
+    await pool.query("DELETE FROM customer_login_codes WHERE created_at < clock_timestamp() - interval '1 day'");
+    await pool.query("DELETE FROM customer_sessions WHERE expires_at < clock_timestamp()");
     console.log("Checkout expiry run.", result);
   } finally {
     await pool.end();

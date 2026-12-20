@@ -1,7 +1,7 @@
 // Builds the text and designed versions of a customer email. Admin uses it for the
 // preview too, so it must not need anything that only runs on the server.
 import { emailHtml } from "./customer-email-html.ts";
-import { DEFAULT_EMAIL_CONTENT, ORDER_PLACEHOLDER, type CustomerEmailKind, type EmailWording } from "./email-content.ts";
+import { DEFAULT_EMAIL_CONTENT, ORDER_PLACEHOLDER, type EmailWording, type OrderEmailKind } from "./email-content.ts";
 import { ORDER_PHONE_DISPLAY } from "./order-contact.ts";
 
 type Env = Record<string, string | undefined>;
@@ -23,8 +23,19 @@ function photoUrl(key: string | null | undefined, env: Env) {
     ? `https://beaulakrafts.com/_next/image?url=${encodeURIComponent(`${base}/${key}`)}&w=256&q=75` : null;
 }
 
+export function signInEmail(code: string, wording: EmailWording = DEFAULT_EMAIL_CONTENT.customer_sign_in) {
+  const paragraphs = (text: string) => text.split(/\s*\n\s*/).filter(Boolean);
+  const message = paragraphs(wording.message);
+  const notes = ["This code works once, for the next 10 minutes.", ...paragraphs(wording.note)];
+  return {
+    subject: wording.subject,
+    text: [...message, code, ...notes, "BeaulaKrafts"].join("\n\n"),
+    html: emailHtml({ heading: wording.heading, intro: message, rows: [], notes, code, preview: message[0] ?? "" }),
+  };
+}
+
 export function customerEmail(
-  kind: CustomerEmailKind, order: CustomerOrder, env: Env = process.env,
+  kind: OrderEmailKind, order: CustomerOrder, env: Env = process.env,
   wording: EmailWording = DEFAULT_EMAIL_CONTENT[kind],
 ) {
   const fill = (text: string) => text.replaceAll(ORDER_PLACEHOLDER, order.orderNumber);

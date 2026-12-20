@@ -14,6 +14,10 @@ import { validateCheckoutRequest } from "../src/lib/checkout-request.ts";
 import { handleGuestOrderRequest as handlePublicGuestOrderRequest } from "../src/lib/guest-order-request.ts";
 import { runCheckoutExpiryBatch } from "../src/lib/checkout-expiry-worker.ts";
 import { checkCheckoutRateLimit } from "../src/lib/checkout-rate-limit.ts";
+import {
+  accountOrders, findAccount, handleDeleteAccount, handleSaveDetails, handleSendCode, handleSignIn, handleSignOut,
+  lastOrderDetails, sendSignInCode, signInWithCode,
+} from "../src/lib/customer-account.ts";
 import { readGuestOrder } from "../src/lib/guest-access.ts";
 import { handleRazorpayGuestRequest, handleRazorpayWebhook } from "../src/lib/razorpay-request.ts";
 import { initiateRazorpayOrder } from "../src/lib/razorpay-workflow.ts";
@@ -241,7 +245,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261220120000_photo_rename.js");
+  assert.equal(migrationsApplied.at(-1), "20261220180000_customer_accounts.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,
@@ -2455,4 +2459,174 @@ test("browser guest checkout recovers an uncertain response without duplicating 
     await new Promise((done) => server.close(done));
     await pool.end();
   }
+});
+
+const accountSecret = "a".repeat(40);
+function accountPool() {
+  const pool = appPool();
+  return { ...pool, query: async (sql, values) => {
+    const client = await pool.connect();
+    try { return await client.query(sql, values); } finally { client.release(); }
+  } };
+}
+const accountRequest = (body, token) => new Request("https://shop.example.test/api/public/account/x", {
+  method: "POST", body: JSON.stringify(body),
+  headers: { "Content-Type": "application/json", ...(token ? { Cookie: `other=1; beaulakrafts-account=${token}` } : {}) },
+});
+
+// Asks for a code, and returns the one that would have been emailed.
+async function emailedCode(pool, email) {
+  let code;
+  await admin.query("UPDATE customer_login_codes SET created_at = created_at - interval '2 minutes' WHERE email = $1", [email]);
+  assert.equal(await sendSignInCode(pool, email, async (to, value) => { assert.equal(to, email); code = value; }, accountSecret), "sent");
+  assert.match(code, /^\d{6}$/);
+  return code;
+}
+const otherCode = (code) => (code === "000000" ? "000001" : "000000");
+
+async function accountOrder(email, paid, city = "Pune") {
+  sequence++;
+  const order = (await admin.query(
+    `INSERT INTO orders (order_number, status, contact_name, contact_email, contact_phone_e164,
+                         items_subtotal, shipping_amount, total_amount, paid_at)
+     VALUES ($1, $2, 'Guest', $3, '+919999999999', 200, 0, 200, CASE WHEN $4 THEN now() END) RETURNING id`,
+    [`order-${sequence}`, paid ? "paid" : "pending_payment", email, paid],
+  )).rows[0].id;
+  await admin.query(
+    `INSERT INTO order_items (order_id, product_id, product_name_snapshot, sku_snapshot, unit_snapshot, quantity,
+                              pricing_source, unit_price_snapshot, line_total_snapshot, product_snapshot)
+     VALUES ($1, $2, 'Product', 'SKU', 'Piece', 2, 'product_price', 100, 200, '{}')`,
+    [order, (await createFixture([1])).product],
+  );
+  await admin.query(
+    `INSERT INTO order_addresses (order_id, address_type, recipient_name, phone_e164, address_line_1, city, state_or_union_territory, postal_code)
+     VALUES ($1, 'shipping', 'Priya', '+919876543210', '1 Market Road', $2, 'Maharashtra', '411001')`, [order, city],
+  );
+  return (await admin.query("SELECT order_number FROM orders WHERE id = $1", [order])).rows[0].order_number;
+}
+
+test("customer sign-in codes work once, expire, and allow five tries", async () => {
+  const pool = accountPool();
+  const email = "codes@example.test";
+  try {
+    let code = await emailedCode(pool, email);
+    const stored = (await admin.query("SELECT code_hash FROM customer_login_codes WHERE email = $1", [email])).rows[0].code_hash;
+    assert.ok(!stored.includes(code));
+    assert.equal(await signInWithCode(pool, "someone-else@example.test", code, accountSecret), null);
+    assert.equal(await signInWithCode(pool, email, otherCode(code), accountSecret), null);
+    const token = await signInWithCode(pool, email, code, accountSecret);
+    assert.match(token, /^[0-9a-f]{64}$/);
+    assert.equal(await signInWithCode(pool, email, code, accountSecret), null, "used");
+    assert.equal((await findAccount(pool, token)).email, email);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM customer_sessions WHERE token_hash = $1", [token])).rows[0].n, 0);
+    await admin.query("UPDATE customer_sessions SET expires_at = now() - interval '1 second'");
+    assert.equal(await findAccount(pool, token), null, "old session");
+
+    const older = await emailedCode(pool, email);
+    code = await emailedCode(pool, email);
+    if (older !== code) assert.equal(await signInWithCode(pool, email, older, accountSecret), null, "replaced");
+    await admin.query("UPDATE customer_login_codes SET expires_at = now() - interval '1 second' WHERE email = $1", [email]);
+    assert.equal(await signInWithCode(pool, email, code, accountSecret), null, "expired");
+
+    // Guesses arriving together still share the same five tries.
+    code = await emailedCode(pool, email);
+    const guesses = await Promise.all(Array.from({ length: 8 }, () => signInWithCode(pool, email, otherCode(code), accountSecret)));
+    assert.ok(guesses.every((guess) => guess === null));
+    assert.equal((await admin.query("SELECT max(attempts) AS n FROM customer_login_codes WHERE email = $1", [email])).rows[0].n, 5);
+    assert.equal(await signInWithCode(pool, email, code, accountSecret), null, "too many tries");
+
+    code = await emailedCode(pool, email);
+    const together = await Promise.all(Array.from({ length: 4 }, () => signInWithCode(pool, email, code, accountSecret)));
+    assert.equal(together.filter(Boolean).length, 1, "one code, one sign-in");
+  } finally {
+    await pool.end();
+  }
+});
+
+test("customer sign-in codes are limited for each email and for the shop", async () => {
+  const pool = accountPool();
+  const sent = [];
+  const send = async (email) => { sent.push(email); };
+  try {
+    await admin.query("DELETE FROM customer_login_codes");
+    const burst = await Promise.all(Array.from({ length: 4 }, () => sendSignInCode(pool, "limit@example.test", send, accountSecret)));
+    assert.deepEqual(burst.sort(), ["sent", "wait", "wait", "wait"]);
+    for (let count = 1; count < 5; count++) await emailedCode(pool, "limit@example.test");
+    await admin.query("UPDATE customer_login_codes SET created_at = created_at - interval '2 minutes'");
+    assert.equal(await sendSignInCode(pool, "limit@example.test", send, accountSecret), "wait", "five an hour");
+    await admin.query(
+      `INSERT INTO customer_login_codes (email, code_hash, expires_at)
+       SELECT 'filler' || n || '@example.test', 'x', now() FROM generate_series(1, 45) n`,
+    );
+    assert.equal(await sendSignInCode(pool, "new@example.test", send, accountSecret), "busy");
+    assert.equal(sent.length, 1);
+    await admin.query("DELETE FROM customer_login_codes");
+
+    // A failed email doesn't make the customer wait.
+    const failed = await handleSendCode(accountRequest({ email: "Fail@Example.test" }), pool, async () => { throw new Error("down"); }, accountSecret);
+    assert.equal(failed.status, 503);
+    const known = await handleSendCode(accountRequest({ email: "guest@example.test" }), pool, send, accountSecret);
+    const unknown = await handleSendCode(accountRequest({ email: " Fail@Example.test " }), pool, send, accountSecret);
+    assert.equal(sent.at(-1), "fail@example.test");
+    assert.deepEqual([known.status, await known.text()], [unknown.status, await unknown.text()], "never says who is a customer");
+    assert.equal((await handleSendCode(accountRequest({ email: "not an email" }), pool, send, accountSecret)).status, 400);
+  } finally {
+    await pool.end();
+  }
+});
+
+test("an account shows only its own paid orders, and deleting it keeps them", async () => {
+  const pool = accountPool();
+  try {
+    const mine = await accountOrder(" Priya@Example.test ", true);
+    await accountOrder("priya@example.test", false, "Unpaid city");
+    const theirs = await accountOrder("rahul@example.test", true, "Delhi");
+    const tokens = {};
+    for (const email of ["priya@example.test", "rahul@example.test"]) {
+      const response = await handleSignIn(accountRequest({ email, code: await emailedCode(pool, email) }), pool, accountSecret);
+      const cookie = response.headers.get("set-cookie");
+      assert.match(cookie, /; HttpOnly; SameSite=Lax; Secure$/);
+      tokens[email] = /=([0-9a-f]{64});/.exec(cookie)[1];
+    }
+    const [priya, rahul] = [tokens["priya@example.test"], tokens["rahul@example.test"]];
+    const orders = await accountOrders(pool, (await findAccount(pool, priya)).email);
+    assert.deepEqual(orders.map(({ orderNumber }) => orderNumber), [mine]);
+    assert.equal(orders[0].items[0].lineTotal, "200.00");
+    assert.deepEqual((await accountOrders(pool, "rahul@example.test")).map(({ orderNumber }) => orderNumber), [theirs]);
+    assert.equal((await lastOrderDetails(pool, "priya@example.test")).deliveryCity, "Pune");
+
+    const details = { name: " Priya ", mobile: "098765 43210", deliveryLine1: "1 Market Road", deliveryLine2: "",
+      deliveryCity: "Pune", deliveryState: "Maharashtra", deliveryPin: "411001" };
+    assert.equal((await handleSaveDetails(accountRequest(details), pool)).status, 401);
+    const wrong = await handleSaveDetails(accountRequest({ ...details, deliveryPin: "12" }, priya), pool);
+    assert.equal(wrong.status, 400);
+    assert.deepEqual(Object.keys((await wrong.json()).errors), ["deliveryPin"]);
+    // An email or id in the request can't reach another customer's account.
+    assert.equal((await handleSaveDetails(accountRequest({ ...details, email: "rahul@example.test",
+      id: (await findAccount(pool, rahul)).id }, priya), pool)).status, 200);
+    assert.deepEqual((await findAccount(pool, priya)).details, { ...details, name: "Priya", mobile: "+919876543210" });
+    assert.equal((await findAccount(pool, rahul)).details, null);
+    assert.equal((await handleSaveDetails(accountRequest({ remove: true }, priya), pool)).status, 200);
+    assert.equal((await findAccount(pool, priya)).details, null);
+
+    assert.equal((await handleSignOut(accountRequest({}, rahul), pool)).status, 200);
+    assert.equal(await findAccount(pool, rahul), null);
+    assert.equal((await handleDeleteAccount(accountRequest({}, rahul), pool)).status, 401);
+    assert.equal((await handleDeleteAccount(accountRequest({}, priya), pool)).status, 200);
+    assert.equal(await findAccount(pool, priya), null);
+    assert.equal((await admin.query("SELECT count(*)::int AS n FROM customer_accounts WHERE email = 'priya@example.test'")).rows[0].n, 0);
+    assert.equal((await accountOrders(pool, "priya@example.test")).length, 1, "orders stay");
+  } finally {
+    await pool.end();
+  }
+});
+
+test("the customer accounts migration can be undone and applied again", async () => {
+  const migration = require("../migrations/20261220180000_customer_accounts.js");
+  for (const step of ["down", "up"]) {
+    await admin.query("BEGIN");
+    for (const sql of (() => { const list = []; migration[step]({ sql: (text) => list.push(text) }); return list; })()) await admin.query(sql);
+    await admin.query("COMMIT");
+  }
+  assert.equal((await admin.query("SELECT to_regclass('public.customer_sessions') IS NOT NULL AS there")).rows[0].there, true);
 });

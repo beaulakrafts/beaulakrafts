@@ -2737,6 +2737,83 @@ summary:active {
   text-decoration: underline;
 }
 
+/* ---- Your account ---- */
+.account-order {
+  margin: 0 0 24px;
+  padding: 24px;
+  border: 1px solid var(--line);
+  background: var(--white);
+}
+
+.account-order h3 {
+  margin: 0;
+  color: var(--brand);
+  font-size: 17px;
+}
+
+.account-order > p {
+  margin: 4px 0 16px;
+  color: var(--muted);
+}
+
+.account-order .button {
+  margin-top: 16px;
+}
+
+.account-order .checkout-summary {
+  padding: 16px;
+}
+
+.account-order [role="status"] p {
+  margin: 12px 0 0;
+}
+
+.account-note {
+  margin: 0 0 16px;
+  color: var(--muted);
+}
+
+.account-note + .button,
+.track-form [role="status"] + .checkout-fields {
+  margin-top: 16px;
+}
+
+.account-problem {
+  color: var(--error);
+}
+
+.account-links {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 12px 0;
+  gap: 0 24px;
+}
+
+.text-button {
+  min-height: 44px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+  font: inherit;
+  text-decoration: underline;
+}
+
+/* Room for three icons beside the logo on phones. */
+@media (max-width: 760px) {
+  .header-actions {
+    gap: 0;
+  }
+}
+
+@media (max-width: 380px) {
+  .header-actions a,
+  .header-search-toggle {
+    width: 36px;
+  }
+}
+
 /* ---- Cookie notice: a bar on computers, a sheet on phones ---- */
 .cookie-notice {
   position: fixed;

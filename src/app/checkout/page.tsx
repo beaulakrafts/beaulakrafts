@@ -3,6 +3,7 @@ import Link from "next/link";
 import { Announcement } from "@/components/announcement";
 import { CheckoutPage } from "@/components/checkout-page";
 import { isOnlineCheckoutEnabled } from "@/lib/checkout-flags";
+import { currentCustomer } from "@/lib/customer-session";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
@@ -26,12 +27,21 @@ export default async function CheckoutRoutePage() {
   if (closed) return closed;
   const categories = await getPublicCategories();
   if (isOnlineCheckoutEnabled()) {
-    const [{ storefront }, policy] = await Promise.all([getStoreSettings(), getPrivacyPolicy()]);
+    const [{ storefront }, policy, customer] = await Promise.all([
+      getStoreSettings(), getPrivacyPolicy(),
+      // Checkout must work even if accounts don't.
+      currentCustomer().catch(() => null),
+    ]);
     return (
       <>
         <Announcement />
         <Header categories={categories} />
-        <CheckoutPage checkoutEnabled deliveryFee={storefront.deliveryFee} policyVersion={policy.version} />
+        <CheckoutPage
+          checkoutEnabled
+          deliveryFee={storefront.deliveryFee}
+          policyVersion={policy.version}
+          saved={customer ? { ...customer.details, email: customer.email } : undefined}
+        />
         <Footer categories={categories} />
       </>
     );

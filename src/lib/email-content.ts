@@ -9,8 +9,13 @@ export const ORDER_PLACEHOLDER = "{order}";
 export const EMAIL_KINDS = [
   { id: "customer_paid", name: "Order received", when: "Sent as soon as a customer pays." },
   { id: "customer_shipped", name: "On its way", when: "Sent when you mark an order as shipped." },
+  {
+    id: "customer_sign_in", name: "Sign-in code",
+    when: "Sent when a customer signs in to their account. The code is added for you. This email has no order number.",
+  },
 ] as const;
 export type CustomerEmailKind = (typeof EMAIL_KINDS)[number]["id"];
+export type OrderEmailKind = Exclude<CustomerEmailKind, "customer_sign_in">;
 
 export const EMAIL_FIELDS = [
   { id: "subject", label: "Subject", max: 120, lines: 1 },
@@ -34,6 +39,12 @@ export const DEFAULT_EMAIL_CONTENT: EmailContent = {
     message: "Your order has been sent.",
     note: "It can take a day for the courier to show the first update.",
   },
+  customer_sign_in: {
+    subject: "Your BeaulaKrafts sign-in code",
+    heading: "Your sign-in code",
+    message: "Type this code on our website to open your account.",
+    note: "If you didn't ask for this, you can ignore this email. Nobody can sign in without the code.",
+  },
 };
 
 export function parseEmailContent(input: unknown): EmailContent {
@@ -45,6 +56,9 @@ export function parseEmailContent(input: unknown): EmailContent {
       const value = text(email, field.id, label, field.max, true).replace(/\r\n?/g, "\n");
       if (field.lines === 1 && value.includes("\n")) {
         throw new ContentValidationError(`${label} must be one line.`);
+      }
+      if (id === "customer_sign_in" && /[{}]/.test(value)) {
+        throw new ContentValidationError(`${label} can't have curly brackets, because this email has no order number.`);
       }
       if (/[{}]/.test(value.replaceAll(ORDER_PLACEHOLDER, ""))) {
         throw new ContentValidationError(`${label}: ${ORDER_PLACEHOLDER} is the only text allowed in curly brackets.`);
@@ -63,7 +77,10 @@ export async function readEmailContent(client: Queryable): Promise<EmailContent>
       "SELECT content FROM website_content WHERE content_key = $1 AND publication_status = 'published'",
       [EMAIL_CONTENT_KEY],
     );
-    return result.rows.length ? parseEmailContent(result.rows[0].content) : DEFAULT_EMAIL_CONTENT;
+    if (!result.rows.length) return DEFAULT_EMAIL_CONTENT;
+    // Wording saved before the sign-in email existed has no text for it.
+    const { customer_sign_in } = DEFAULT_EMAIL_CONTENT;
+    return parseEmailContent({ customer_sign_in, ...record(result.rows[0].content, "Emails") });
   } catch (error) {
     console.error("The saved email wording could not be used, so the built-in wording was.",
       { reason: error instanceof Error ? error.message : "unknown" });

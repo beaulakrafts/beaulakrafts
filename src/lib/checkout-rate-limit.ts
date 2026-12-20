@@ -21,7 +21,7 @@ function networkAddress(ip: string) {
 
 // Requests allowed each minute from one network address. Many phones in India
 // share an address, so browsing is given plenty of room.
-const LIMITS = { browse: 240, validate: 40, order: 10, track: 10 };
+const LIMITS = { browse: 240, validate: 40, order: 10, track: 10, accountCode: 10, account: 30 };
 export type RateLimitKind = keyof typeof LIMITS;
 
 export async function checkCheckoutRateLimit(

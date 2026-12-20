@@ -40,7 +40,9 @@ const addressFields = [
   ["Pin", "PIN code"],
 ] as const;
 
-function AddressFields({ prefix, errors }: { prefix: string; errors: CheckoutErrors }) {
+function AddressFields({ prefix, errors, saved }: {
+  prefix: string; errors: CheckoutErrors; saved?: Record<string, string>;
+}) {
   return (
     <div className="checkout-fields">
       {addressFields.map(([suffix, label]) => {
@@ -53,6 +55,7 @@ function AddressFields({ prefix, errors }: { prefix: string; errors: CheckoutErr
               aria-invalid={Boolean(errors[name])}
               id={name}
               autoComplete={suffix === "Pin" ? "postal-code" : "off"}
+              defaultValue={saved?.[name]}
               inputMode={suffix === "Pin" ? "numeric" : undefined}
               maxLength={suffix === "Pin" ? 6 : 200}
               name={name}
@@ -66,8 +69,9 @@ function AddressFields({ prefix, errors }: { prefix: string; errors: CheckoutErr
   );
 }
 
-export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
-  checkoutEnabled: boolean; deliveryFee: string; policyVersion: number;
+// The saved details of a signed-in customer only fill in the boxes; they can be changed as usual.
+export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion, saved }: {
+  checkoutEnabled: boolean; deliveryFee: string; policyVersion: number; saved?: Record<string, string>;
 }) {
   const { items, hydrated, integrity, updateCustomisation, clearCustomisation } = useCart();
   const [billingSame, setBillingSame] = useState(true);
@@ -430,9 +434,9 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
     <main className="checkout-page">
       {!confirmed && (
         <header className="checkout-heading">
-          <p className="eyebrow">Guest checkout</p>
+          <p className="eyebrow">{saved ? "Checkout" : "Guest checkout"}</p>
           <h1 className="serif">Your details</h1>
-          <p>No account is required.</p>
+          <p>{saved ? "Change anything that is different for this order." : "No account is required."}</p>
           {!checkoutEnabled && <p role="status">Checkout is not yet available. You can check your details and current prices, but cannot place an order or pay.</p>}
         </header>
       )}
@@ -504,6 +508,7 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
                       aria-invalid={Boolean(errors[name])}
                       id={name}
                       autoComplete={autoComplete}
+                      defaultValue={saved?.[name]}
                       name={name}
                       required
                       type={type}
@@ -516,7 +521,7 @@ export function CheckoutPage({ checkoutEnabled, deliveryFee, policyVersion }: {
             </section>
             <section>
               <h2>Delivery address</h2>
-              <AddressFields errors={errors} prefix="delivery" />
+              <AddressFields errors={errors} prefix="delivery" saved={saved} />
             </section>
             <section>
               <h2>Billing address</h2>

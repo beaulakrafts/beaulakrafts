@@ -4,9 +4,11 @@ export type EmailDesign = {
   heading: string;
   intro: string[];
   rows: { label: string; value: string; strong?: boolean; photo?: string | null }[];
-  button: { label: string; url: string };
+  button?: { label: string; url: string };
   notes: string[];
-  orderNumber: string;
+  orderNumber?: string;
+  // A sign-in code, shown large.
+  code?: string;
   // Shown after the subject in the inbox list.
   preview: string;
 };
@@ -23,7 +25,7 @@ export function escapeHtml(text: string) {
 const paragraph = (text: string, color = TEXT) =>
   `<p style="margin:0 0 14px;font:15px/1.6 ${SANS};color:${color}">${escapeHtml(text)}</p>`;
 
-export function emailHtml({ heading, intro, rows, button, notes, orderNumber, preview }: EmailDesign) {
+export function emailHtml({ heading, intro, rows, button, notes, orderNumber, code, preview }: EmailDesign) {
   const lines = rows.map(({ label, value, strong, photo }) => {
     const style = `padding:10px 0;border-top:1px solid ${LINE};font:${strong ? "bold 16px" : "15px"}/1.5 ${SANS};color:${strong ? PLUM : TEXT}`;
     // The name sits beside the photo, so the photo needs no words of its own.
@@ -33,6 +35,10 @@ export function emailHtml({ heading, intro, rows, button, notes, orderNumber, pr
     if (!value) return `<tr><td colspan="2" style="${style}">${name}</td></tr>`;
     return `<tr><td style="${style}">${name}</td><td align="right" style="${style};padding-left:16px;word-break:break-word">${escapeHtml(value)}</td></tr>`;
   }).join("");
+  const order = orderNumber ? `<p style="margin:22px 0 8px;font:bold 13px/1.5 ${SANS};color:${GOLD}">Order ${escapeHtml(orderNumber)}</p>
+<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid ${LINE}">${lines}</table>` : "";
+  const codeBox = code ? `<p style="margin:22px 0;padding:18px 10px;background:${CREAM};border:1px solid ${LINE};font:bold 32px/1.2 ${SANS};letter-spacing:8px;text-align:center;color:${PLUM}">${escapeHtml(code)}</p>` : "";
+  const link = button ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0"><tr><td bgcolor="${PLUM}" style="background:${PLUM}"><a href="${escapeHtml(button.url)}" style="display:inline-block;padding:14px 26px;font:bold 14px/1 ${SANS};color:#ffffff;text-decoration:none">${escapeHtml(button.label)}</a></td></tr></table>` : "";
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><title>${escapeHtml(heading)}</title></head>
 <body style="margin:0;padding:0;background:${CREAM}">
@@ -43,9 +49,8 @@ export function emailHtml({ heading, intro, rows, button, notes, orderNumber, pr
 <tr><td style="padding:32px 28px 12px">
 <h1 style="margin:0 0 18px;font:normal 26px/1.3 ${SERIF};color:${PLUM}">${escapeHtml(heading)}</h1>
 ${intro.map((text) => paragraph(text)).join("\n")}
-<p style="margin:22px 0 8px;font:bold 13px/1.5 ${SANS};color:${GOLD}">Order ${escapeHtml(orderNumber)}</p>
-<table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="border-bottom:1px solid ${LINE}">${lines}</table>
-<table role="presentation" cellpadding="0" cellspacing="0" style="margin:26px 0"><tr><td bgcolor="${PLUM}" style="background:${PLUM}"><a href="${escapeHtml(button.url)}" style="display:inline-block;padding:14px 26px;font:bold 14px/1 ${SANS};color:#ffffff;text-decoration:none">${escapeHtml(button.label)}</a></td></tr></table>
+${order}${codeBox}
+${link}
 ${notes.map((text) => paragraph(text, MUTED)).join("\n")}
 </td></tr></table>
 </td></tr></table>

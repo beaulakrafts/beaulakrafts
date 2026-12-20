@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState, type FormEvent } from "react";
-import { customerEmail, type CustomerOrder } from "@/lib/customer-email-message";
+import { customerEmail, signInEmail, type CustomerOrder } from "@/lib/customer-email-message";
 import {
   EMAIL_FIELDS, EMAIL_KINDS, ORDER_PLACEHOLDER, type CustomerEmailKind, type EmailContent,
 } from "@/lib/email-content";
@@ -35,7 +35,8 @@ export function EmailEditor({ canEdit, initial }: { canEdit: boolean; initial: E
   }, []);
 
   const dirty = JSON.stringify(content) !== JSON.stringify(saved);
-  const preview = customerEmail(kind, SAMPLE, {}, content[kind]);
+  const preview = kind === "customer_sign_in"
+    ? signInEmail("482913", content[kind]) : customerEmail(kind, SAMPLE, {}, content[kind]);
 
   async function save(event: FormEvent) {
     event.preventDefault();
@@ -108,7 +109,7 @@ export function EmailEditor({ canEdit, initial }: { canEdit: boolean; initial: E
           )}
         </form>
         <div className="email-preview">
-          <p><strong>Preview with a made-up order</strong></p>
+          <p><strong>Preview with a made-up {kind === "customer_sign_in" ? "code" : "order"}</strong></p>
           <p>Subject: {preview.subject}</p>
           <iframe
             onLoad={fit}

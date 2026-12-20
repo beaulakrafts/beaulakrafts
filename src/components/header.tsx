@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { BrandMark } from "./brand-mark";
 import { HeaderSearch } from "./header-search";
-import { BagIcon, MenuIcon } from "./icons";
+import { AccountIcon, BagIcon, MenuIcon } from "./icons";
 import type { PublicCategory } from "@/lib/public-catalog";
 import { useCart } from "@/components/cart-provider";
 import { NavigationProgress } from "@/components/navigation-progress";
@@ -59,6 +59,9 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
         </Link>
         <div className="header-actions">
           <HeaderSearch />
+          <Link aria-label="Your account" href="/account">
+            <AccountIcon className="header-icon" />
+          </Link>
           <Link
             aria-label={`Shopping cart, ${hydrated ? itemCount : 0} items`}
             href="/cart"
