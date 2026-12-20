@@ -7,7 +7,13 @@ import {
   requirePermission,
 } from "@/lib/admin-auth";
 import { db } from "@/lib/db";
-import { removeProduct, setProductArchived } from "@/lib/product-removal";
+import {
+  readProductIds,
+  removeProduct,
+  saveProductOrder,
+  setProductArchived,
+  setProductsActive,
+} from "@/lib/product-removal";
 import { freeWebAddress, nextProductCode } from "@/lib/product-identifiers";
 import {
   ProductCatalogError,
@@ -128,7 +134,7 @@ export async function getProductManagementData() {
        LEFT JOIN product_availability AS pa ON pa.product_id = p.id
        LEFT JOIN product_customisation_options AS custom ON custom.product_id = p.id
        WHERE p.removed_at IS NULL
-       ORDER BY p.updated_at DESC, p.id`,
+       ORDER BY p.sort_order, p.created_at DESC, lower(p.name), p.id`,
     ),
     db.query<{ name: string }>(
       `SELECT name
@@ -688,6 +694,22 @@ export async function archiveAdminProduct(productId: string, body: unknown) {
   // Restoring can put a product back on sale, so it needs the same right as publishing one.
   await requirePermission(archived ? "products.discontinue" : "products.publish");
   return setProductArchived(db, productId, adminUserId, archived);
+}
+
+export async function changeAdminProductsStatus(body: unknown) {
+  const { adminUserId } = await requireAdmin();
+  const active = (body as { active?: unknown } | null)?.active;
+  if (typeof active !== "boolean") {
+    throw new ProductCatalogError(400, "Choose whether to make the products active or archive them.");
+  }
+  await requirePermission(active ? "products.publish" : "products.discontinue");
+  return setProductsActive(db, readProductIds(body), adminUserId, active);
+}
+
+export async function orderAdminProducts(body: unknown) {
+  await requireAdmin();
+  await requirePermission("products.update");
+  return saveProductOrder(db, readProductIds(body));
 }
 
 export function getProductApiError(error: unknown) {

@@ -13,9 +13,11 @@ type ProductListProps = {
   onRemove: (product: ProductRecord) => void;
   onView: (productId: string) => void;
   busyId: string | null;
+  selectedIds: Set<string>;
+  onSelect: (productId: string, selected: boolean) => void;
 };
 
-function ProductThumbnail({ product }: { product: ProductRecord }) {
+export function ProductThumbnail({ product }: { product: ProductRecord }) {
   const image = product.images.find(
     (productImage) => productImage.id === product.mainImageId,
   );
@@ -44,10 +46,27 @@ function ProductThumbnail({ product }: { product: ProductRecord }) {
   );
 }
 
-function ProductStatus({ status }: { status: ProductRecord["status"] }) {
+export function ProductStatus({ status }: { status: ProductRecord["status"] }) {
   const statusClass = status.toLowerCase().replace(/ /g, "-");
 
   return <span className={`product-status product-status-${statusClass}`}>{status}</span>;
+}
+
+function ProductCheckbox({
+  product,
+  selectedIds,
+  onSelect,
+}: Pick<ProductListProps, "selectedIds" | "onSelect"> & { product: ProductRecord }) {
+  return (
+    <label className="product-check">
+      <input
+        aria-label={`Select ${product.name}`}
+        checked={selectedIds.has(product.id)}
+        onChange={(event) => onSelect(product.id, event.target.checked)}
+        type="checkbox"
+      />
+    </label>
+  );
 }
 
 function ProductActions({
@@ -116,6 +135,8 @@ export function ProductList({
   onRemove,
   onView,
   busyId,
+  selectedIds,
+  onSelect,
 }: ProductListProps) {
   if (view === "grid") {
     return (
@@ -125,6 +146,7 @@ export function ProductList({
           : products.map((product) => (
               <article className="product-result-card" key={product.id}>
                 <div className="product-result-card-image">
+                  <ProductCheckbox onSelect={onSelect} product={product} selectedIds={selectedIds} />
                   <ProductThumbnail product={product} />
                 </div>
                 <div className="product-result-card-body">
@@ -171,6 +193,7 @@ export function ProductList({
       <table className="product-table">
         <thead>
           <tr>
+            <th scope="col"><span className="sr-only">Select</span></th>
             <th scope="col"><span className="sr-only">Photo</span></th>
             <th scope="col">Product</th>
             <th scope="col">Status</th>
@@ -183,13 +206,16 @@ export function ProductList({
         <tbody>
           {products.length === 0 ? (
             <tr>
-              <td className="product-table-empty-cell" colSpan={7}>
+              <td className="product-table-empty-cell" colSpan={8}>
                 {emptyState}
               </td>
             </tr>
           ) : (
             products.map((product) => (
               <tr key={product.id}>
+                <td>
+                  <ProductCheckbox onSelect={onSelect} product={product} selectedIds={selectedIds} />
+                </td>
                 <td>
                   <ProductThumbnail product={product} />
                 </td>

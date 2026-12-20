@@ -289,7 +289,7 @@ export async function getPublicProducts(): Promise<PublicProduct[]> {
      JOIN categories AS c ON c.id = p.category_id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
      WHERE ${publicProductWhere("AND c.is_active")}
-     ORDER BY p.created_at DESC, lower(p.name), p.id`,
+     ORDER BY p.sort_order, p.created_at DESC, lower(p.name), p.id`,
   );
   return mapPublicProducts(result.rows);
 }
@@ -323,7 +323,7 @@ export async function getPublicCategoryProducts(
      JOIN categories AS c ON c.id = p.category_id
      LEFT JOIN product_availability AS pa ON pa.product_id = p.id
      WHERE ${publicProductWhere(`AND c.is_active AND ${listedInCategory("$1::uuid")}`)}
-     ORDER BY p.created_at DESC, lower(p.name), p.id`,
+     ORDER BY p.sort_order, p.created_at DESC, lower(p.name), p.id`,
     [category.id],
   );
   return {

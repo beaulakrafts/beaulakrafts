@@ -113,7 +113,19 @@ export async function renameLibraryImage(imageId: string, input: unknown) {
 export async function removeLibraryImage(imageId: string) {
   await requireAdmin();
   await requirePermission("products.update");
-  const { bucketName, objectKey } = await deleteImageRecord(db, imageId);
+  const client = await db.connect();
+  let deleted;
+  try {
+    await client.query("BEGIN");
+    deleted = await deleteImageRecord(client, imageId);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
+  const { bucketName, objectKey } = deleted;
   // The photo is already gone from the library; a leftover file is harmless.
   await deleteProductImageObject(objectKey, bucketName).catch((error) =>
     console.error("A deleted photo was left in storage.", { objectKey, error }),

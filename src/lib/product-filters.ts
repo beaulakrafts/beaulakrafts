@@ -1,7 +1,7 @@
 import type { PublicProduct } from "@/lib/public-catalog";
 
 export const SORT_OPTIONS = [
-  { value: "newest", label: "Newest" },
+  { value: "featured", label: "Featured" },
   { value: "price-low", label: "Price: low to high" },
   { value: "price-high", label: "Price: high to low" },
   { value: "name", label: "Name: A to Z" },
@@ -47,13 +47,13 @@ export function readFilters(
   const price = params.get("price") ?? "";
   const fragrance = params.get("fragrance") ?? "";
   return {
-    sort: SORT_OPTIONS.find((option) => option.value === sort)?.value ?? "newest",
+    sort: SORT_OPTIONS.find((option) => option.value === sort)?.value ?? "featured",
     price: options.prices.some((range) => range.value === price) ? price : "",
     fragrance: options.fragrances.includes(fragrance) ? fragrance : "",
   };
 }
 
-// Products arrive newest first, so that order is left as it is.
+// Products arrive in the order the owner chose, so that order is left as it is.
 export function applyFilters<T extends FilterableProduct>(
   products: T[],
   { sort, price, fragrance }: ProductFilters,

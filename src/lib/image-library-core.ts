@@ -79,8 +79,27 @@ export async function replaceImageFile(
 }
 
 // A photo still shown somewhere is kept, so deleting one never leaves a gap.
+// Products that were removed let go of it. Run in a transaction, so a refusal undoes that.
 export async function deleteImageRecord(client: Queryable, imageId: string) {
   if (!isUuid(imageId)) throw new ProductCatalogError(404, "The photo was not found.");
+  await client.query("SET CONSTRAINTS ALL DEFERRED", []);
+  await client.query(
+    `UPDATE products AS p
+     SET main_image_id = (
+       SELECT other.id FROM product_images AS other
+       WHERE other.product_id = p.id AND other.media_asset_id <> $1
+       ORDER BY other.display_order LIMIT 1
+     )
+     FROM product_images AS image
+     WHERE image.id = p.main_image_id AND image.media_asset_id = $1 AND p.removed_at IS NOT NULL`,
+    [imageId],
+  );
+  await client.query(
+    `DELETE FROM product_images AS image
+     USING products AS p
+     WHERE p.id = image.product_id AND image.media_asset_id = $1 AND p.removed_at IS NOT NULL`,
+    [imageId],
+  );
   const result = await client.query(
     `DELETE FROM media_assets AS asset
      WHERE asset.id = $1
@@ -101,6 +120,6 @@ export async function deleteImageRecord(client: Queryable, imageId: string) {
   }
   const existing = await client.query(`SELECT id FROM media_assets WHERE id = $1`, [imageId]);
   throw existing.rows.length
-    ? new ProductCatalogError(409, "This photo is used by a product, by one you removed, or in your Christmas theme, so it was kept.")
+    ? new ProductCatalogError(409, "This photo is used by a product or in your Christmas theme, so it was kept.")
     : new ProductCatalogError(404, "This photo has already been deleted. Reload the page.");
 }

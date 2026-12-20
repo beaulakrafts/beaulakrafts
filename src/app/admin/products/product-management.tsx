@@ -5,6 +5,7 @@ import { useEffect, useRef, useState } from "react";
 import { ProductDetails } from "./product-details";
 import { ProductForm } from "./product-form";
 import { ProductList } from "./product-list";
+import { ProductOrder } from "./product-order";
 import {
   PRODUCT_STATUSES,
   createEmptyProductForm,
@@ -19,6 +20,7 @@ import { shrinkProductImage } from "./shrink-product-image";
 
 type ActivePanel =
   | { type: "list" }
+  | { type: "order" }
   | { type: "form"; productId: string | null }
   | { type: "view"; productId: string };
 
@@ -52,6 +54,7 @@ export function ProductManagement({
   const [view, setView] = useState<"table" | "grid">("table");
   const [busyId, setBusyId] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [stockProductId, setStockProductId] = useState<string | null>(null);
   const previewUrls = useRef(new Set<string>());
 
@@ -224,6 +227,48 @@ export function ProductManagement({
     }
   }
 
+  async function setStatusOfSelected(active: boolean, chosen: ProductRecord[]) {
+    const count = chosen.length === 1 ? `"${chosen[0].name}"` : `${chosen.length} products`;
+    if (
+      !window.confirm(
+        active
+          ? `Make ${count} active? Anything with stock will show in your shop straight away.`
+          : `Archive ${count}? They will leave your shop. You can make them active again at any time.`,
+      )
+    ) return;
+
+    setBusyId("selected");
+    setNotice(null);
+    try {
+      const response = await fetch("/api/admin/products", {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ ids: chosen.map(({ id }) => id), active }),
+      });
+      const result = (await response.json().catch(() => ({}))) as { error?: string; changed?: number };
+      if (!response.ok) throw new Error(result.error);
+      const changed = result.changed === 1 ? "1 product is" : `${result.changed} products are`;
+      const noStock = chosen.filter(({ stockQuantity }) => Number(stockQuantity) <= 0).length;
+      setNotice({
+        text: !active
+          ? `${changed} now archived and no longer in your shop.`
+          : noStock
+            ? `${changed} now active. ${noStock} ${noStock === 1 ? "has" : "have"} no stock and will show in your shop once you add some.`
+            : `${changed} now active.`,
+        failed: false,
+      });
+      setSelectedIds(new Set());
+      router.refresh();
+    } catch (error) {
+      setNotice({
+        text: (error instanceof Error && error.message) || "The products could not be changed. Please try again.",
+        failed: true,
+      });
+    } finally {
+      setBusyId(null);
+    }
+  }
+
   const archivedCount = products.filter(({ status }) => status === "Archived").length;
   // Nothing left to show once the last archived product is restored.
   const showArchived = statusFilter === "Archived" && archivedCount > 0;
@@ -246,6 +291,10 @@ export function ProductManagement({
       : product.status !== "Archived" && (!activeFilter || product.status === activeFilter);
     return matchesSearch && matchesCategory && matchesStatus;
   });
+  // Only ticked products on show are changed, never ones hidden by a filter.
+  const selected = filteredProducts.filter(({ id }) => selectedIds.has(id));
+  const toActivate = selected.filter(({ status }) => status === "Draft" || status === "Archived");
+  const toArchive = selected.filter(({ status }) => status !== "Archived");
   const emptyState =
     products.length === 0 ? (
       <div className="product-empty-state">
@@ -333,6 +382,21 @@ export function ProductManagement({
     );
   }
 
+  if (activePanel.type === "order") {
+    return (
+      <ProductOrder
+        categories={filterCategories}
+        onCancel={() => setActivePanel({ type: "list" })}
+        onSaved={() => {
+          setNotice({ text: "The new order is saved and showing in your shop.", failed: false });
+          setActivePanel({ type: "list" });
+          router.refresh();
+        }}
+        products={products}
+      />
+    );
+  }
+
   if (activePanel.type === "view") {
     if (!viewedProduct) {
       return (
@@ -366,13 +430,27 @@ export function ProductManagement({
           <h1>Products</h1>
           <p>Manage product details, pricing and stock. Products with no stock are hidden from your shop.</p>
         </div>
-        <button
-          className="product-button product-button-primary"
-          onClick={() => openForm()}
-          type="button"
-        >
-          <span aria-hidden="true">+</span> Add Product
-        </button>
+        <div className="product-order-actions">
+          {products.length > 1 && (
+            <button
+              className="product-button product-button-secondary"
+              onClick={() => {
+                setNotice(null);
+                setActivePanel({ type: "order" });
+              }}
+              type="button"
+            >
+              Change order
+            </button>
+          )}
+          <button
+            className="product-button product-button-primary"
+            onClick={() => openForm()}
+            type="button"
+          >
+            <span aria-hidden="true">+</span> Add Product
+          </button>
+        </div>
       </header>
 
       {notice && (
@@ -474,6 +552,43 @@ export function ProductManagement({
             )}
           </div>
         )}
+        {filteredProducts.length > 0 && (
+          <div className="product-bulk-bar">
+            <label className="product-check">
+              <input
+                checked={selected.length === filteredProducts.length}
+                onChange={(event) =>
+                  setSelectedIds(new Set(event.target.checked ? filteredProducts.map(({ id }) => id) : []))
+                }
+                ref={(input) => {
+                  if (input) input.indeterminate = selected.length > 0 && selected.length < filteredProducts.length;
+                }}
+                type="checkbox"
+              />
+              {selected.length > 0 ? `${selected.length} selected` : "Select all"}
+            </label>
+            {selected.length > 0 && (
+              <>
+                <button
+                  className="product-button product-button-secondary"
+                  disabled={busyId !== null || toActivate.length === 0}
+                  onClick={() => setStatusOfSelected(true, toActivate)}
+                  type="button"
+                >
+                  Make active
+                </button>
+                <button
+                  className="product-button product-button-secondary"
+                  disabled={busyId !== null || toArchive.length === 0}
+                  onClick={() => setStatusOfSelected(false, toArchive)}
+                  type="button"
+                >
+                  Archive
+                </button>
+              </>
+            )}
+          </div>
+        )}
         <ProductList
           emptyState={emptyState}
           onArchive={setArchived}
@@ -486,6 +601,13 @@ export function ProductManagement({
           onView={(productId) => setActivePanel({ type: "view", productId })}
           products={filteredProducts}
           busyId={busyId}
+          onSelect={(productId, checked) => {
+            const next = new Set(selectedIds);
+            if (checked) next.add(productId);
+            else next.delete(productId);
+            setSelectedIds(next);
+          }}
+          selectedIds={selectedIds}
           view={view}
         />
       </section>

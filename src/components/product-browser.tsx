@@ -67,7 +67,7 @@ export function ProductBrowser({ products }: { products: PublicProduct[] }) {
           <span>Sort by</span>
           <select
             onChange={(event) =>
-              setParams({ sort: event.target.value === "newest" ? "" : event.target.value })
+              setParams({ sort: event.target.value === "featured" ? "" : event.target.value })
             }
             value={filters.sort}
           >

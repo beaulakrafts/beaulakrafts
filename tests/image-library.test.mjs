@@ -92,14 +92,34 @@ test("renaming changes only the name", async () => {
   await assert.rejects(renameImage(db, "nope", "Rose"), { status: 404 });
 });
 
+const remove = (id) => db.transaction((tx) => deleteImageRecord(tx, id));
+
 test("deletes only photos that nothing uses", async () => {
-  await assert.rejects(deleteImageRecord(db, ids.used), { status: 409 });
-  await assert.rejects(deleteImageRecord(db, ids.website), { status: 409 });
-  assert.deepEqual(await deleteImageRecord(db, ids.free), {
+  await assert.rejects(remove(ids.used), { status: 409 });
+  await assert.rejects(remove(ids.website), { status: 409 });
+  assert.deepEqual(await remove(ids.free), {
     bucketName: "photos",
     objectKey: "products/free.jpg",
   });
-  await assert.rejects(deleteImageRecord(db, ids.free), { status: 404 });
-  await assert.rejects(deleteImageRecord(db, "nope"), { status: 404 });
+  await assert.rejects(remove(ids.free), { status: 404 });
+  await assert.rejects(remove("nope"), { status: 404 });
   assert.equal((await listImages(db)).length, 2);
+});
+
+test("a photo only removed products use can be deleted, and a refusal changes nothing", async () => {
+  const links = async () => (await db.query("SELECT count(*)::int AS n FROM product_images")).rows[0].n;
+  // The earlier refusal kept the removed product's photo too.
+  assert.equal(await links(), 3);
+  const second = await addAsset("second.jpg");
+  const old = (await db.query("SELECT id FROM products WHERE name = 'Old'")).rows[0].id;
+  const spare = (await db.query(
+    "INSERT INTO product_images (product_id, media_asset_id, display_order) VALUES ($1, $2, 1) RETURNING id", [old, second],
+  )).rows[0].id;
+  await db.query("UPDATE products SET removed_at = now()");
+  await remove(ids.used);
+  assert.equal(await links(), 1);
+  assert.equal((await db.query("SELECT main_image_id AS id FROM products WHERE name = 'Old'")).rows[0].id, spare);
+  await remove(second);
+  assert.equal(await links(), 0);
+  assert.equal((await db.query("SELECT count(*)::int AS n FROM products")).rows[0].n, 3);
 });

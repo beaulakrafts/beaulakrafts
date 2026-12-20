@@ -18,6 +18,7 @@ import {
   accountOrders, findAccount, handleDeleteAccount, handleSaveDetails, handleSendCode, handleSignIn, handleSignOut,
   lastOrderDetails, sendSignInCode, signInWithCode,
 } from "../src/lib/customer-account.ts";
+import { saveProductOrder, setProductsActive } from "../src/lib/product-removal.ts";
 import { readGuestOrder } from "../src/lib/guest-access.ts";
 import { handleRazorpayGuestRequest, handleRazorpayWebhook } from "../src/lib/razorpay-request.ts";
 import { initiateRazorpayOrder } from "../src/lib/razorpay-workflow.ts";
@@ -245,7 +246,7 @@ test("migrations execute in order and runtime privileges remain limited", async 
   assert.ok(migrationsApplied.includes("20261212170000_automate_payment_reconciliation.js"));
   assert.ok(migrationsApplied.includes("20261212180000_checkout_bulk_pricing.js"));
   assert.ok(migrationsApplied.includes("20261212190000_lock_checkout_catalog.js"));
-  assert.equal(migrationsApplied.at(-1), "20261220180000_customer_accounts.js");
+  assert.equal(migrationsApplied.at(-1), "20261220210000_product_order.js");
   const grants = (await admin.query(`
     SELECT has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'SELECT') AS read_locations,
       has_table_privilege('beaulakrafts_app', 'public.inventory_locations', 'UPDATE') AS update_locations,
@@ -1652,6 +1653,29 @@ test("restricted checkout catalog reads only published products and supported op
     await admin.query("UPDATE products SET publication_status = 'draft' WHERE id = $1", [f.product]);
     assert.deepEqual(await getCheckoutCatalog(c, [f.product]), []);
   } finally { await c.end(); }
+});
+
+test("the admin can order products and change several at once, but not removed ones", async () => {
+  const [a, b, gone] = [await publishedFixture(), await publishedFixture(), await publishedFixture()].map((f) => f.product);
+  const read = async (id) =>
+    (await admin.query("SELECT sort_order, publication_status, sales_status, updated_at FROM products WHERE id = $1", [id])).rows[0];
+  await admin.query("UPDATE products SET removed_at = now(), publication_status = 'draft' WHERE id = $1", [gone]);
+  const before = await read(a);
+  assert.equal(before.sort_order, 0);
+  await saveProductOrder(admin, [b, gone, a]);
+  assert.deepEqual([(await read(b)).sort_order, (await read(a)).sort_order, (await read(gone)).sort_order], [1, 3, 0]);
+  assert.deepEqual((await read(a)).updated_at, before.updated_at);
+
+  assert.deepEqual(await setProductsActive(admin, [a, b, gone], adminId, false), { changed: 2 });
+  assert.equal((await read(a)).sales_status, "discontinued");
+  await admin.query("UPDATE products SET publication_status = 'draft' WHERE id = $1", [b]);
+  assert.deepEqual(await setProductsActive(admin, [a, b, gone], adminId, true), { changed: 2 });
+  for (const id of [a, b]) {
+    const row = await read(id);
+    assert.deepEqual([row.publication_status, row.sales_status], ["published", "available"]);
+  }
+  assert.equal((await read(gone)).publication_status, "draft");
+  await assert.rejects(setProductsActive(admin, [gone], adminId, true), { status: 404 });
 });
 
 test("a guest order keeps the chosen colours and refuses invented ones", async () => {

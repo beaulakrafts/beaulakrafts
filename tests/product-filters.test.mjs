@@ -13,7 +13,7 @@ const run = (query, list = products) =>
     (product) => product.name,
   );
 
-test("sorts by price as numbers and by name, and keeps newest first by default", () => {
+test("sorts by price as numbers and by name, and keeps the owner's order by default", () => {
   assert.deepEqual(run(""), ["Peony", "Amber", "Sachet", "Bowl"]);
   assert.deepEqual(run("sort=price-low"), ["Sachet", "Bowl", "Peony", "Amber"]);
   assert.deepEqual(run("sort=price-high"), ["Amber", "Peony", "Bowl", "Sachet"]);

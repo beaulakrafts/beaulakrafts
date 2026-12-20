@@ -116,6 +116,7 @@ test("the database change adds tags, and a hero photo in use cannot be deleted",
   await db.exec("GRANT SELECT ON website_content_media TO beaulakrafts_app; SET ROLE beaulakrafts_app");
   await db.query("INSERT INTO website_content_media (website_content_id, media_asset_id, slot_key) VALUES ($1, $2, 'hero')", [content, photo]);
   await db.exec("RESET ROLE");
+  await db.exec("ALTER TABLE products ADD COLUMN removed_at timestamptz");
   await assert.rejects(deleteImageRecord(db, photo), /used by/);
   await db.exec("SET ROLE beaulakrafts_app");
   await db.query("DELETE FROM website_content_media WHERE website_content_id = $1", [content]);

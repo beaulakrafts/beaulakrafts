@@ -428,7 +428,7 @@ export function ContentEditor(props: Props) {
           </div>
         </Card>
 
-        <Card id="content-other" title="Studio / Instagram" description="Shows your latest product photos.">
+        <Card id="content-other" title="Studio / Instagram" description="Shows photos of the first products in your shop.">
           <div className="settings-form">
             {visibility("instagram", "Show “Studio / Instagram”")}
           </div>
