@@ -197,11 +197,20 @@ img {
 }
 
 .wordmark {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35em;
   grid-column: 2;
-  color: var(--brand);
+  color: var(--brand-hover);
   font-size: 34px;
   letter-spacing: -0.02em;
   line-height: 1;
+}
+
+.brand-mark {
+  width: 1.5em;
+  height: 1.5em;
+  flex: none;
 }
 
 .desktop-nav {
@@ -1833,7 +1842,7 @@ img {
 }
 
 .site-footer .wordmark {
-  color: var(--white);
+  color: var(--cream);
 }
 
 .site-footer a:focus-visible {
@@ -2020,7 +2029,7 @@ img {
   }
 
   .wordmark {
-    font-size: 27px;
+    font-size: 23px;
   }
 
   .header-actions {
@@ -2094,7 +2103,7 @@ img {
   }
 
   .wordmark {
-    font-size: 22px;
+    font-size: 20px;
   }
 
   .button {

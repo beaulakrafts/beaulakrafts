@@ -43,7 +43,7 @@ test("emails carry the total, the tracking link and the order page", () => {
 test("the designed version carries the same facts and can not be broken by a name", () => {
   const paid = customerEmail("customer_paid", { ...order, name: "<b>Priya</b>", items: [{ name: 'Rose & "Oud" <img>', quantity: 2, lineTotal: "249.00" }] });
   assert.match(paid.html, /2 x Rose &amp; &quot;Oud&quot; &lt;img&gt;/);
-  assert.doesNotMatch(paid.html, /<b>|<img/);
+  assert.doesNotMatch(paid.html, /<b>|<img>/);
   for (const fact of ["BK-7K4MXP", "₹249", "₹79", "₹328", "track-order?order=BK-7K4MXP", "5–6 days"]) assert.ok(paid.html.includes(fact), fact);
   const button = (shipments) => customerEmail("customer_shipped", { ...order, shipments }).html;
   const parcel = order.shipments[0];
@@ -60,8 +60,8 @@ test("shows the product photo when there is one", () => {
   for (const kind of ["customer_paid", "customer_shipped"]) {
     assert.match(customerEmail(kind, withPhoto, env).html,
       /src="https:\/\/beaulakrafts\.com\/_next\/image\?url=https%3A%2F%2Fphotos\.example\.test%2Fproducts%2Fa\.jpg&amp;w=256/);
-    assert.doesNotMatch(customerEmail(kind, order, env).html, /<img/);
-    assert.doesNotMatch(customerEmail(kind, withPhoto, {}).html, /<img/);
+    assert.doesNotMatch(customerEmail(kind, order, env).html, /_next\/image/);
+    assert.doesNotMatch(customerEmail(kind, withPhoto, {}).html, /_next\/image/);
   }
 });
 

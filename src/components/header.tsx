@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { BrandMark } from "./brand-mark";
 import { HeaderSearch } from "./header-search";
 import { BagIcon, MenuIcon } from "./icons";
 import type { PublicCategory } from "@/lib/public-catalog";
@@ -53,6 +54,7 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
           </nav>
         </details>
         <Link aria-label="BeaulaKrafts home" className="wordmark serif" href="/">
+          <BrandMark />
           BeaulaKrafts
         </Link>
         <div className="header-actions">

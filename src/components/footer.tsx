@@ -1,6 +1,7 @@
 import { cookies } from "next/headers";
 import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
+import { BrandMark } from "./brand-mark";
 import { CookieNotice } from "./cookie-notice";
 import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
 import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
@@ -23,6 +24,7 @@ export async function Footer({
       <div className="footer-main">
         <div className="footer-brand">
           <Link className="wordmark serif" href="/">
+            <BrandMark />
             BeaulaKrafts
           </Link>
           <p>
