@@ -30,7 +30,7 @@ test("groups IPv6 networks and stores only keyed hashes", async () => {
   await checkCheckoutRateLimit(pool, { ip: "2001:db8:0:1::abcd", secret, kind: "validate" });
   assert.equal(pool.counts.size, 1);
   assert.equal([...pool.counts.values()][0], 2);
-  assert.match([...pool.counts.keys()][0], /^validate:ip:[0-9a-f]{64}$/);
+  assert.match([...pool.counts.keys()][0], /^validate:ip:[0-9a-f]{64}:1$/);
 });
 
 test("rejects missing secrets and invalid IPs before connecting", async () => {

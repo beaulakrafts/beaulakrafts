@@ -24,7 +24,7 @@ import { initiateRazorpayOrder } from "../src/lib/razorpay-workflow.ts";
 import { confirmationToken, readPaymentConfirmation } from "../src/lib/payment-confirmation.ts";
 import { handlePaymentConfirmation } from "../src/lib/payment-confirmation-request.ts";
 import { PAYMENT_RECONCILIATION_ESCALATED_SQL, reconcilePayment as checkPayment, reconcilePaymentAutomatically as checkPaymentAutomatically } from "../src/lib/payment-reconciliation.ts";
-import { runPaymentReconciliationBatch as runPaymentBatch } from "../src/lib/payment-reconciliation-worker.ts";
+import { releaseAbandonedPayments, runPaymentReconciliationBatch as runPaymentBatch } from "../src/lib/payment-reconciliation-worker.ts";
 import {
   changeOrderStatus,
   decidePaymentReview,
@@ -750,6 +750,40 @@ test("automated reconciliation recovers a lost order-creation response by receip
     )).rows[0];
     assert.deepEqual(row, { provider_order_id: saved.id, status: "captured" });
     assert.equal(creates, 1);
+  } finally { await pool.end(); }
+});
+
+test("an abandoned payment window gives its stock back as soon as Razorpay confirms nothing was paid", async () => {
+  const pool = appPool();
+  try {
+    const { token, order } = await paymentFixture(pool);
+    let saved;
+    let payments = [];
+    const provider = {
+      createOrder: async (receipt, amount) => (saved = { id: `order_${randomBytes(8).toString("hex")}`, receipt, amount, currency: "INR" }),
+      findOrder: async (receipt) => receipt === saved.receipt ? saved : null,
+      orderPayments: async () => payments,
+    };
+    await initiateRazorpayOrder(pool, order.id, token, provider);
+    const status = async () => (await admin.query(
+      "SELECT status FROM inventory_reservations WHERE order_id = $1", [order.id])).rows[0].status;
+    const age = (minutes) => admin.query(
+      `UPDATE inventory_reservations SET created_at = clock_timestamp() - interval '1 hour',
+              expires_at = clock_timestamp() - $2 * interval '1 minute' WHERE order_id = $1`, [order.id, minutes]);
+    await agePaymentInitiation(order.id);
+    await releaseAbandonedPayments(pool, provider);
+    assert.equal(await status(), "active", "still in its 15 minutes");
+    await age(2);
+    await releaseAbandonedPayments(pool, provider);
+    assert.equal(await status(), "active", "a late payment can still arrive");
+    await age(6);
+    payments = [{ id: "pay_pending", orderId: saved.id, amount: saved.amount, currency: "INR", status: "authorized" }];
+    await releaseAbandonedPayments(pool, provider);
+    assert.equal(await status(), "active", "a payment is still in progress");
+    await admin.query("UPDATE payment_reconciliation_runs SET started_at = clock_timestamp() - interval '6 minutes' WHERE order_id = $1", [order.id]);
+    payments = [];
+    await releaseAbandonedPayments(pool, provider);
+    assert.equal(await status(), "expired");
   } finally { await pool.end(); }
 });
 
@@ -2478,9 +2512,9 @@ const accountRequest = (body, token) => new Request("https://shop.example.test/a
 async function emailedCode(pool, email) {
   let code;
   await admin.query("UPDATE customer_login_codes SET created_at = created_at - interval '2 minutes' WHERE email = $1", [email]);
-  assert.equal(await sendSignInCode(pool, email, async (to, value) => { assert.equal(to, email); code = value; }, accountSecret), "sent");
+  const request = await sendSignInCode(pool, email, async (to, value) => { assert.equal(to, email); code = value; }, accountSecret);
   assert.match(code, /^\d{6}$/);
-  return code;
+  return [request.id, code];
 }
 const otherCode = (code) => (code === "000000" ? "000001" : "000000");
 
@@ -2509,34 +2543,40 @@ test("customer sign-in codes work once, expire, and allow five tries", async () 
   const pool = accountPool();
   const email = "codes@example.test";
   try {
-    let code = await emailedCode(pool, email);
+    let [id, code] = await emailedCode(pool, email);
     const stored = (await admin.query("SELECT code_hash FROM customer_login_codes WHERE email = $1", [email])).rows[0].code_hash;
     assert.ok(!stored.includes(code));
-    assert.equal(await signInWithCode(pool, "someone-else@example.test", code, accountSecret), null);
-    assert.equal(await signInWithCode(pool, email, otherCode(code), accountSecret), null);
-    const token = await signInWithCode(pool, email, code, accountSecret);
+    assert.equal(await signInWithCode(pool, "someone-else@example.test", id, code, accountSecret), null);
+    assert.equal(await signInWithCode(pool, email, id, otherCode(code), accountSecret), null);
+    const token = await signInWithCode(pool, email, id, code, accountSecret);
     assert.match(token, /^[0-9a-f]{64}$/);
-    assert.equal(await signInWithCode(pool, email, code, accountSecret), null, "used");
+    assert.equal(await signInWithCode(pool, email, id, code, accountSecret), null, "used");
     assert.equal((await findAccount(pool, token)).email, email);
     assert.equal((await admin.query("SELECT count(*)::int AS n FROM customer_sessions WHERE token_hash = $1", [token])).rows[0].n, 0);
     await admin.query("UPDATE customer_sessions SET expires_at = now() - interval '1 second'");
     assert.equal(await findAccount(pool, token), null, "old session");
 
-    const older = await emailedCode(pool, email);
-    code = await emailedCode(pool, email);
-    if (older !== code) assert.equal(await signInWithCode(pool, email, older, accountSecret), null, "replaced");
+    [id, code] = await emailedCode(pool, email);
+    assert.equal(await signInWithCode(pool, email, randomUUID(), code, accountSecret), null, "another page");
     await admin.query("UPDATE customer_login_codes SET expires_at = now() - interval '1 second' WHERE email = $1", [email]);
-    assert.equal(await signInWithCode(pool, email, code, accountSecret), null, "expired");
+    assert.equal(await signInWithCode(pool, email, id, code, accountSecret), null, "expired");
 
     // Guesses arriving together still share the same five tries.
-    code = await emailedCode(pool, email);
-    const guesses = await Promise.all(Array.from({ length: 8 }, () => signInWithCode(pool, email, otherCode(code), accountSecret)));
+    [id, code] = await emailedCode(pool, email);
+    const guesses = await Promise.all(Array.from({ length: 8 }, () => signInWithCode(pool, email, id, otherCode(code), accountSecret)));
     assert.ok(guesses.every((guess) => guess === null));
     assert.equal((await admin.query("SELECT max(attempts) AS n FROM customer_login_codes WHERE email = $1", [email])).rows[0].n, 5);
-    assert.equal(await signInWithCode(pool, email, code, accountSecret), null, "too many tries");
+    assert.equal(await signInWithCode(pool, email, id, code, accountSecret), null, "too many tries");
 
-    code = await emailedCode(pool, email);
-    const together = await Promise.all(Array.from({ length: 4 }, () => signInWithCode(pool, email, code, accountSecret)));
+    // A stranger asking for a code and guessing it doesn't spoil the customer's own code.
+    await admin.query("DELETE FROM customer_login_codes WHERE email = $1", [email]);
+    const [mine, myCode] = await emailedCode(pool, email);
+    const [theirs] = await emailedCode(pool, email);
+    for (let guess = 0; guess < 5; guess++) await signInWithCode(pool, email, theirs, otherCode(myCode), accountSecret);
+    assert.match(await signInWithCode(pool, email, mine, myCode, accountSecret), /^[0-9a-f]{64}$/);
+
+    [id, code] = await emailedCode(pool, email);
+    const together = await Promise.all(Array.from({ length: 4 }, () => signInWithCode(pool, email, id, code, accountSecret)));
     assert.equal(together.filter(Boolean).length, 1, "one code, one sign-in");
   } finally {
     await pool.end();
@@ -2550,7 +2590,7 @@ test("customer sign-in codes are limited for each email and for the shop", async
   try {
     await admin.query("DELETE FROM customer_login_codes");
     const burst = await Promise.all(Array.from({ length: 4 }, () => sendSignInCode(pool, "limit@example.test", send, accountSecret)));
-    assert.deepEqual(burst.sort(), ["sent", "wait", "wait", "wait"]);
+    assert.deepEqual(burst.map((result) => typeof result === "string" ? result : "sent").sort(), ["sent", "wait", "wait", "wait"]);
     for (let count = 1; count < 5; count++) await emailedCode(pool, "limit@example.test");
     await admin.query("UPDATE customer_login_codes SET created_at = created_at - interval '2 minutes'");
     assert.equal(await sendSignInCode(pool, "limit@example.test", send, accountSecret), "wait", "five an hour");
@@ -2559,6 +2599,11 @@ test("customer sign-in codes are limited for each email and for the shop", async
        SELECT 'filler' || n || '@example.test', 'x', now() FROM generate_series(1, 45) n`,
     );
     assert.equal(await sendSignInCode(pool, "new@example.test", send, accountSecret), "busy");
+    await admin.query("DELETE FROM customer_login_codes WHERE email = 'filler1@example.test'");
+    let warnings = 0;
+    await sendSignInCode(pool, "new@example.test", send, accountSecret, () => { warnings++; });
+    assert.equal(warnings, 1, "the owner hears about it near the limit");
+    sent.pop();
     assert.equal(sent.length, 1);
     await admin.query("DELETE FROM customer_login_codes");
 
@@ -2568,7 +2613,8 @@ test("customer sign-in codes are limited for each email and for the shop", async
     const known = await handleSendCode(accountRequest({ email: "guest@example.test" }), pool, send, accountSecret);
     const unknown = await handleSendCode(accountRequest({ email: " Fail@Example.test " }), pool, send, accountSecret);
     assert.equal(sent.at(-1), "fail@example.test");
-    assert.deepEqual([known.status, await known.text()], [unknown.status, await unknown.text()], "never says who is a customer");
+    const shown = async (response) => [response.status, (await response.text()).replace(/[0-9a-f]{8}-[0-9a-f-]{27}/, "id")];
+    assert.deepEqual(await shown(known), await shown(unknown), "never says who is a customer");
     assert.equal((await handleSendCode(accountRequest({ email: "not an email" }), pool, send, accountSecret)).status, 400);
   } finally {
     await pool.end();
@@ -2583,7 +2629,8 @@ test("an account shows only its own paid orders, and deleting it keeps them", as
     const theirs = await accountOrder("rahul@example.test", true, "Delhi");
     const tokens = {};
     for (const email of ["priya@example.test", "rahul@example.test"]) {
-      const response = await handleSignIn(accountRequest({ email, code: await emailedCode(pool, email) }), pool, accountSecret);
+      const [requestId, code] = await emailedCode(pool, email);
+      const response = await handleSignIn(accountRequest({ email, code, requestId }), pool, accountSecret);
       const cookie = response.headers.get("set-cookie");
       assert.match(cookie, /; HttpOnly; SameSite=Lax; Secure$/);
       tokens[email] = /=([0-9a-f]{64});/.exec(cookie)[1];
@@ -2619,6 +2666,52 @@ test("an account shows only its own paid orders, and deleting it keeps them", as
   } finally {
     await pool.end();
   }
+});
+
+test("one visitor gets only part of the shop's sign-in codes", async () => {
+  const pool = appPool();
+  const ask = (ip) => checkCheckoutRateLimit(pool, { ip, secret: accountSecret, kind: "codeEmail" });
+  const later = (time) => admin.query("UPDATE checkout_rate_limits SET window_started_at = window_started_at - $1::interval WHERE scope LIKE 'codeEmail:%'", [time]);
+  try {
+    for (let count = 0; count < 8; count++) assert.equal((await ask("203.0.113.1")).allowed, true);
+    const refused = await ask("203.0.113.1");
+    assert.equal(refused.allowed, false, "eight an hour");
+    assert.ok(refused.retryAfter > 3000);
+    assert.equal((await ask("203.0.113.2")).allowed, true, "other visitors are not affected");
+    await later("61 minutes");
+    let allowed = 0;
+    for (let count = 0; count < 8; count++) if ((await ask("203.0.113.1")).allowed) allowed++;
+    assert.equal(allowed, 6, "fifteen a day, counting the refused one");
+    await later("1 day");
+    assert.equal((await ask("203.0.113.1")).allowed, true);
+  } finally { await pool.end(); }
+});
+
+test("one visitor can hold stock with only a few unpaid orders", async () => {
+  const pool = appPool();
+  const visitor = "b".repeat(64);
+  try {
+    const f = await publishedFixture();
+    await admin.query("UPDATE inventory_balances SET quantity_on_hand = 500 WHERE product_id = $1", [f.product]);
+    const body = { details: guestDetails, items: [{ productId: f.product, quantity: 5 }], expectedPrices: { [f.product]: "100.00" } };
+    const place = (who = visitor, key = randomUUID()) => handleGuestOrderRequest(orderRequest(body, key), pool, true, who);
+    const together = await Promise.all(Array.from({ length: 5 }, () => place()));
+    assert.deepEqual(together.map(({ status }) => status).sort(), [201, 201, 201, 403, 403], "three at once");
+    const refused = await (await place()).json();
+    assert.equal(refused.code, "unpaid_limit");
+    const key = randomUUID();
+    assert.equal((await place("c".repeat(64), key)).status, 201, "other visitors can order");
+    assert.equal((await place("c".repeat(64), key)).status, 200, "a repeat of the same order is not a new one");
+
+    const orders = `SELECT substr(scope, 14)::uuid FROM checkout_rate_limits WHERE subject_hash = '${visitor}'`;
+    const free = () => admin.query(`UPDATE inventory_reservations SET status = 'released', resolved_at = now() WHERE status = 'active' AND order_id IN (${orders})`);
+    await free();
+    for (let count = 0; count < 3; count++) assert.equal((await place()).status, 201);
+    await free();
+    assert.equal((await place()).status, 403, "six unpaid a day");
+    await admin.query(`UPDATE orders SET paid_at = now(), status = 'paid' WHERE id IN (${orders})`);
+    assert.equal((await place()).status, 201, "paid orders don't count");
+  } finally { await pool.end(); }
 });
 
 test("the customer accounts migration can be undone and applied again", async () => {

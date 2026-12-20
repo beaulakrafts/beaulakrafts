@@ -3,6 +3,8 @@ import "server-only";
 import { after } from "next/server";
 import { runCheckoutExpiryBatch } from "./checkout-expiry-worker";
 import { db } from "./db";
+import { releaseAbandonedPayments } from "./payment-reconciliation-worker";
+import { RazorpayClient } from "./razorpay";
 
 const RELEASE_LIMIT = 20;
 const WAIT_MS = 60_000;
@@ -19,9 +21,21 @@ export async function releaseExpiredStock() {
   }
 }
 
+// Asks Razorpay about payment windows that were opened and left, then frees their stock.
+async function releaseAbandoned() {
+  await releaseExpiredStock();
+  if (process.env.PAYMENT_RECONCILIATION_ENABLED !== "true") return;
+  try {
+    await releaseAbandonedPayments(db,
+      new RazorpayClient(process.env.RAZORPAY_KEY_ID ?? "", process.env.RAZORPAY_KEY_SECRET ?? ""));
+  } catch {
+    console.error("Abandoned payments could not be checked early.");
+  }
+}
+
 // Runs after the page is sent, at most once a minute for each server.
 export function releaseExpiredStockSoon() {
   if (Date.now() - lastStarted < WAIT_MS) return;
   lastStarted = Date.now();
-  after(releaseExpiredStock);
+  after(releaseAbandoned);
 }

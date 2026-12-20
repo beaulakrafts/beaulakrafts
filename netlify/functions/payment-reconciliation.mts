@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { warnOwner } from "../../src/lib/owner-warning.ts";
 import { sendOrderEmails } from "../../src/lib/customer-emails.ts";
 import { runPaymentReconciliationBatch } from "../../src/lib/payment-reconciliation-worker.ts";
 import { RazorpayClient, REFUND_RECONCILIATION_READY } from "../../src/lib/razorpay.ts";
@@ -15,6 +16,9 @@ async function paymentReconciliation() {
   try {
     const result = await runPaymentReconciliationBatch(pool, provider);
     console.log("Payment reconciliation run.", result);
+  } catch (error) {
+    await warnOwner("scheduledJob");
+    throw error;
   } finally {
     // Also after a failed run: a paid order must still reach the owner.
     console.log("Order emails run.", await sendOrderEmails(pool));

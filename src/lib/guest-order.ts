@@ -11,6 +11,7 @@ import { finaliseShippingQuoteInTransaction } from "./checkout-quote.ts";
 import { currentDeliveryFee } from "./upfront-shipping.ts";
 import { assertShopOpen } from "./shop-closure.ts";
 import { createOrderNumber } from "./order-number.ts";
+import { limitUnpaidOrders, recordUnpaidOrder } from "./unpaid-orders.ts";
 import { readPrivacyPolicy } from "./privacy-policy.ts";
 
 type GuestItem = { productId: string; quantity: number; customisation: CartCustomisation };
@@ -63,7 +64,7 @@ function parseInput(body: Record<string, unknown>) {
 
 // The flat delivery charge is added here, so the order is ready to pay at once.
 export async function createGuestOrder(
-  pool: CheckoutPool, body: Record<string, unknown>, idempotencyKey: string,
+  pool: CheckoutPool, body: Record<string, unknown>, idempotencyKey: string, visitor: string | null = null,
 ) {
   if (!/^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(idempotencyKey)) {
     throw new OrderValidationError("A valid idempotency key is required.", 400);
@@ -110,6 +111,7 @@ export async function createGuestOrder(
       return { id: prior.id, orderNumber: prior.order_number, status: prior.status, paymentStatus: prior.payment_status, replayed: true };
     }
     await assertShopOpen(client);
+    if (visitor) await limitUnpaidOrders(client, visitor);
     // A policy updated during checkout doesn't stop the order: it records the version the customer saw.
     if (policyVersion > (await readPrivacyPolicy(client)).version) {
       throw new OrderValidationError("The policy version is not valid. Refresh this page and try again.", 400);
@@ -165,6 +167,7 @@ export async function createGuestOrder(
       orderId = orders.rows[0]?.id as string | undefined;
     }
     if (!orderId) throw new Error("An order number could not be created.");
+    if (visitor) await recordUnpaidOrder(client, visitor, orderId);
     await client.query(
       `INSERT INTO guest_order_access (order_id, token_hash, expires_at)
        VALUES ($1, $2, clock_timestamp() + $3 * interval '1 hour')`,

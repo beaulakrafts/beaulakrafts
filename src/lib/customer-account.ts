@@ -6,6 +6,7 @@ import { checkoutTransaction, type CheckoutPool } from "./checkout-transaction.t
 import { validateCheckoutDetails } from "./checkout-validation.ts";
 import { signInEmail } from "./customer-email-message.ts";
 import { readEmailContent, type EmailWording } from "./email-content.ts";
+import { isUuid } from "./inventory-validation.ts";
 import { post } from "./order-alerts.ts";
 import { ORDER_EMAIL } from "./order-contact.ts";
 
@@ -34,6 +35,7 @@ const MAX_TRIES = 5;
 const CODES_PER_HOUR = 5;
 // Codes share the email allowance with order emails, so misuse must not use it all up.
 const SHOP_CODES_PER_DAY = 50;
+const WARN_AT_CODES = 40;
 
 const sha256 = (value: string) => createHash("sha256").update(value).digest("hex");
 
@@ -58,8 +60,8 @@ export function codeSender(env: Env = process.env, request: typeof fetch = fetch
 
 // Never says whether the email has ordered before.
 export async function sendSignInCode(
-  pool: AccountPool, email: string, send: SendCode, secret: string,
-): Promise<"sent" | "wait" | "busy"> {
+  pool: AccountPool, email: string, send: SendCode, secret: string, warn: () => void = () => {},
+): Promise<{ id: string } | "wait" | "busy"> {
   const code = String(randomInt(1_000_000)).padStart(6, "0");
   const codeHash = hashCode(email, code, secret);
   const result = await checkoutTransaction(pool, async (client) => {
@@ -74,6 +76,7 @@ export async function sendSignInCode(
     );
     if (Number(rows[0].minute) > 0 || Number(rows[0].hour) >= CODES_PER_HOUR) return "wait" as const;
     if (Number(rows[0].today) >= SHOP_CODES_PER_DAY) return "busy" as const;
+    if (Number(rows[0].today) >= WARN_AT_CODES) warn();
     const saved = await client.query(
       `INSERT INTO customer_login_codes (email, code_hash, expires_at)
        VALUES ($1, $2, clock_timestamp() + $3 * interval '1 minute') RETURNING id`,
@@ -92,20 +95,20 @@ export async function sendSignInCode(
     await pool.query("DELETE FROM customer_login_codes WHERE id = $1", [result.id]);
     throw error;
   }
-  return "sent";
+  return result;
 }
 
 // Returns the new session's secret, or null when the code is wrong, used or too old.
-export async function signInWithCode(pool: AccountPool, email: string, code: string, secret: string) {
+// The id ties the code to the page that asked for it, so a stranger's guesses don't use up its tries.
+export async function signInWithCode(pool: AccountPool, email: string, id: string, code: string, secret: string) {
   const given = Buffer.from(hashCode(email, code, secret));
   return checkoutTransaction(pool, async (client) => {
-    // The try is counted before the code is compared, and only the newest code counts.
+    // The try is counted before the code is compared.
     const { rows } = await client.query(
       `UPDATE customer_login_codes SET attempts = attempts + 1
-       WHERE id = (SELECT id FROM customer_login_codes WHERE email = $1 ORDER BY created_at DESC, id LIMIT 1)
-         AND used_at IS NULL AND attempts < $2 AND expires_at > clock_timestamp()
+       WHERE id = $3 AND email = $1 AND used_at IS NULL AND attempts < $2 AND expires_at > clock_timestamp()
        RETURNING id, code_hash`,
-      [email, MAX_TRIES],
+      [email, MAX_TRIES, id],
     );
     if (rows.length !== 1 || !timingSafeEqual(given, Buffer.from(rows[0].code_hash as string))) return null;
     await client.query("UPDATE customer_login_codes SET used_at = clock_timestamp() WHERE id = $1", [rows[0].id]);
@@ -208,6 +211,7 @@ function requestToken(request: Request) {
 
 export async function handleSendCode(
   request: Request, pool: AccountPool, send = codeSender(), secret = process.env.CHECKOUT_RATE_LIMIT_SECRET ?? "",
+  warn: () => void = () => {},
 ) {
   const parsed = await readBody(request);
   if (parsed.error) return parsed.error;
@@ -215,8 +219,8 @@ export async function handleSendCode(
   if (!email) return Response.json({ error: "Enter a valid email address." }, { status: 400, headers });
   if (!send) return unavailable("Customer sign-in emails are not set up.", null);
   try {
-    const result = await sendSignInCode(pool, email, send, secret);
-    if (result === "sent") return Response.json({ sent: true }, { headers });
+    const result = await sendSignInCode(pool, email, send, secret, warn);
+    if (typeof result !== "string") return Response.json({ sent: true, requestId: result.id }, { headers });
     return Response.json({
       error: result === "wait"
         ? "We've just sent you a code. Check your inbox and spam, or wait a few minutes to ask for another."
@@ -234,8 +238,9 @@ export async function handleSignIn(
   if (parsed.error) return parsed.error;
   const email = cleanEmail(parsed.body.email);
   const code = typeof parsed.body.code === "string" ? parsed.body.code.replace(/\s/g, "") : "";
+  const id = parsed.body.requestId;
   try {
-    const token = email && /^\d{6}$/.test(code) ? await signInWithCode(pool, email, code, secret) : null;
+    const token = email && isUuid(id) && /^\d{6}$/.test(code) ? await signInWithCode(pool, email, id, code, secret) : null;
     if (!token) {
       return Response.json({ error: "That code is wrong or too old. Check it, or ask for a new one." }, { status: 400, headers });
     }

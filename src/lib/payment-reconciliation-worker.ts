@@ -28,3 +28,29 @@ export async function runPaymentReconciliationBatch(
   }
   return { processed, failed };
 }
+
+// Only payments whose stock hold ended over five minutes ago, so one check can free
+// the stock. Newest first: the oldest may be waiting for the owner to review them.
+export async function releaseAbandonedPayments(
+  pool: CheckoutPool, provider: RazorpayReconciliationProvider, limit = 10, budgetMs = 8_000,
+) {
+  const started = Date.now();
+  const { rows } = await checkoutTransaction(pool, (client) => client.query(
+    `SELECT r.order_id FROM inventory_reservations r
+     JOIN razorpay_order_initiations i ON i.payment_attempt_id = r.payment_attempt_id
+     WHERE r.status = 'active' AND r.expires_at <= clock_timestamp() - interval '5 minutes'
+     ORDER BY r.expires_at DESC LIMIT $1`, [limit],
+  ));
+  let checked = 0;
+  for (const { order_id: orderId } of rows) {
+    if (Date.now() - started >= budgetMs) break;
+    try {
+      if (await reconcilePaymentAutomatically(pool, orderId as string, provider)) checked++;
+    } catch (error) {
+      // Razorpay is down, or another check has this payment. The half-hourly job tries again.
+      if (error instanceof RazorpayUnavailable) break;
+      if (!(error instanceof OrderValidationError)) throw error;
+    }
+  }
+  return { checked };
+}

@@ -273,6 +273,8 @@ const getRibbonIds = cache(async () => {
 });
 
 export async function getPublicProducts(): Promise<PublicProduct[]> {
+  // Sold-out products aren't in this list, so unpaid orders holding stock are checked on every visit.
+  releaseExpiredStockSoon();
   const result = await db.query<ProductRow>(
     `SELECT p.id, p.name, p.seo_slug, p.description, p.tags, p.colours,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,

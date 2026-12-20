@@ -1,4 +1,5 @@
 import { Pool } from "pg";
+import { warnOwner } from "../../src/lib/owner-warning.ts";
 import { runCheckoutExpiryBatch } from "../../src/lib/checkout-expiry-worker.ts";
 
 async function checkoutExpiry() {
@@ -37,6 +38,9 @@ async function checkoutExpiry() {
     await pool.query("DELETE FROM customer_login_codes WHERE created_at < clock_timestamp() - interval '1 day'");
     await pool.query("DELETE FROM customer_sessions WHERE expires_at < clock_timestamp()");
     console.log("Checkout expiry run.", result);
+  } catch (error) {
+    await warnOwner("scheduledJob");
+    throw error;
   } finally {
     await pool.end();
   }

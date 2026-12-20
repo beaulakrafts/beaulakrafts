@@ -1,6 +1,6 @@
 import { fetchCheckoutJson } from "./checkout-fetch.ts";
 
-type AccountResult = { error: string; errors?: Record<string, string>; signedOut?: boolean };
+type AccountResult = { error: string; errors?: Record<string, string>; signedOut?: boolean; requestId?: string };
 
 // The error is "" when it worked.
 export async function accountRequest(action: string, body: Record<string, unknown> = {}): Promise<AccountResult> {
@@ -8,7 +8,7 @@ export async function accountRequest(action: string, body: Record<string, unknow
     const result = await fetchCheckoutJson(`/api/public/account/${action}`, {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body),
     }, new AbortController().signal);
-    if (result.ok) return { error: "" };
+    if (result.ok) return { error: "", requestId: (result.data as { requestId?: string }).requestId };
     if (result.status === 503) return { error: "Accounts are not available right now. Please try again soon." };
     const { error, errors } = result.data as { error?: string; errors?: Record<string, string> };
     return {

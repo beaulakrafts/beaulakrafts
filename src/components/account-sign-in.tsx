@@ -9,6 +9,7 @@ export function AccountSignIn() {
   const router = useRouter();
   const [email, setEmail] = useState("");
   const [codeSent, setCodeSent] = useState(false);
+  const [requestId, setRequestId] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [message, setMessage] = useState("");
@@ -20,6 +21,7 @@ export function AccountSignIn() {
     const result = await accountRequest("code", { email });
     setBusy(false);
     if (result.error) return setError(result.error);
+    setRequestId(result.requestId ?? "");
     setCodeSent(true);
     setMessage("We've sent a 6-digit code to your email. It can take a minute. Check your spam folder too.");
   }
@@ -28,7 +30,7 @@ export function AccountSignIn() {
     const code = new FormData(event.currentTarget).get("code");
     setBusy(true);
     setError("");
-    const result = await accountRequest("sign-in", { email, code });
+    const result = await accountRequest("sign-in", { email, code, requestId });
     if (!result.error) return router.refresh();
     setBusy(false);
     setMessage("");
