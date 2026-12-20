@@ -24,7 +24,7 @@ test("sends only to the customer, with replies going to the shop", async () => {
   await send("customer_paid", order);
   assert.deepEqual(calls[0].body.to, ["priya@example.test"]);
   assert.equal(calls[0].body.from, "Shop <orders@example.test>");
-  assert.equal(calls[0].body.reply_to, "beaulakrafts@gmail.com");
+  assert.equal(calls[0].body.reply_to, "contact@beaulakrafts.com");
   assert.equal(calls[0].headers["Idempotency-Key"], `customer_paid/${order.id}`);
 });
 

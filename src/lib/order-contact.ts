@@ -2,7 +2,7 @@
 export const ORDER_WHATSAPP_NUMBER = "919000460042";
 export const ORDER_PHONE_DISPLAY = "+91 90004 60042";
 export const ORDER_PHONE_HREF = "tel:+919000460042";
-export const ORDER_EMAIL = "beaulakrafts@gmail.com";
+export const ORDER_EMAIL = "contact@beaulakrafts.com";
 
 // A tap-to-call link for the number in Settings, written the same way everywhere.
 export function phoneLink(saved: string) {

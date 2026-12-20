@@ -89,7 +89,7 @@ We may need to keep some order and payment records where the law requires it.`,
 
 Our grievance officer is Beaula Gaddam. Contact them with any privacy request, or a complaint about how we handle your information:
 
-- Email: beaulakrafts@gmail.com
+- Email: contact@beaulakrafts.com
 - WhatsApp or phone: +91 90004 60042
 
 They will confirm that they have your message within 3 working days.`,
