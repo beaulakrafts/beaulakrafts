@@ -89,7 +89,7 @@ export default async function SettingsPage() {
             </div>
           </div>
           <p className="settings-note">
-            Alerts go only to you. Customers are not sent emails or messages yet.
+            Alerts go only to you. Customers get their own emails, which you can edit in Emails.
           </p>
         </section>
 
