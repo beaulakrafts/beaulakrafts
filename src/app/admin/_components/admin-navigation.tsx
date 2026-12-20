@@ -64,6 +64,13 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
           <path d="M15 5.5a3 3 0 0 1 0 5.8M17 14a4.5 4.5 0 0 1 3.5 4.4V19H17" />
         </>
       );
+    case "emails":
+      return (
+        <>
+          <rect x="3.5" y="5.5" width="17" height="13" rx="1" />
+          <path d="m4 6.5 8 6.5 8-6.5" />
+        </>
+      );
     case "enquiries":
       return (
         <>
@@ -87,6 +94,13 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
           <circle cx="15" cy="7" r="2" />
           <circle cx="9" cy="12" r="2" />
           <circle cx="13" cy="17" r="2" />
+        </>
+      );
+    case "privacy":
+      return (
+        <>
+          <path d="M12 3.5 19 6v5.5c0 4.2-2.8 7.4-7 9-4.2-1.6-7-4.8-7-9V6l7-2.5Z" />
+          <path d="m9 12 2.2 2.2L15.2 10" />
         </>
       );
   }

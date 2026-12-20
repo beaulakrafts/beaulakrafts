@@ -43,6 +43,14 @@ async function hasPermission(key: string) {
   }
 }
 
+// For the Emails and Privacy Policy pages, where saving publishes at once.
+export async function canEditContent() {
+  await requireAdmin();
+  await requirePermission("content.view");
+  const allowed = await Promise.all([hasPermission("content.update"), hasPermission("content.publish")]);
+  return allowed.every(Boolean);
+}
+
 export async function getContentEditorData(): Promise<ContentEditorData> {
   await requireAdmin();
   await requirePermission("content.view");

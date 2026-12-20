@@ -1,4 +1,4 @@
-// The privacy policy and cookie notice. The owner edits them in admin, Website Content;
+// The privacy policy and cookie notice. The owner edits them in admin, Privacy Policy;
 // the text here is used until something is saved there.
 export const PRIVACY_CONTENT_KEY = "privacy-policy";
 

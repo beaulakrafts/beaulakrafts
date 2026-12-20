@@ -10,7 +10,7 @@ export const POLICIES_UPDATED = "17 December 2026";
 
 // Wording agreed with the shop owner. Keep it in line with what the site does.
 // Customers agree to the terms at checkout, so after changing them, raise the policy
-// version in admin (Website Content, Privacy policy, "important change").
+// version in admin (Privacy Policy, "important change").
 export const POLICIES: Policy[] = [
   {
     slug: "shipping",

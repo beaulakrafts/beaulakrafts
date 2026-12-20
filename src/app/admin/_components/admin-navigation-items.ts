@@ -6,10 +6,12 @@ export type AdminNavigationIcon =
   | "categories"
   | "orders"
   | "customers"
+  | "emails"
   | "enquiries"
   | "content"
   | "themes"
-  | "settings";
+  | "settings"
+  | "privacy";
 
 export type AdminNavigationItem = {
   id: string;
@@ -74,6 +76,14 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     viewPermission: "orders.view",
   },
   {
+    id: "emails",
+    label: "Emails",
+    icon: "emails",
+    parent: "customers",
+    href: "/admin/emails",
+    viewPermission: "content.view",
+  },
+  {
     id: "bulk-enquiries",
     label: "Bulk Enquiries",
     icon: "enquiries",
@@ -100,5 +110,13 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     icon: "settings",
     href: "/admin/settings",
     viewPermission: "settings.view",
+  },
+  {
+    id: "privacy",
+    label: "Privacy Policy",
+    icon: "privacy",
+    parent: "settings",
+    href: "/admin/privacy",
+    viewPermission: "content.view",
   },
 ];

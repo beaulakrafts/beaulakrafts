@@ -3401,7 +3401,7 @@ a.settings-button {
   color: #1a1a1a;
 }
 
-.admin-navigation-link:last-child {
+.admin-navigation-link[href="/admin/settings"] {
   margin-top: auto;
 }
 
@@ -3703,7 +3703,7 @@ a.settings-button {
     min-height: 44px;
   }
 
-  .admin-navigation-link:last-child {
+  .admin-navigation-link[href="/admin/settings"] {
     margin-top: 0;
   }
 

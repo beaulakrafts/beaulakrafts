@@ -1,4 +1,4 @@
-// The wording of the customer emails. The owner edits it in admin, Website Content;
+// The wording of the customer emails. The owner edits it in admin, Emails;
 // the text here is used until something is saved there.
 import { ContentValidationError, record, text } from "./content-validation.ts";
 
