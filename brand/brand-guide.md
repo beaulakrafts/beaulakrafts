@@ -59,7 +59,7 @@ Website colours are set at the top of `src/app/globals.css`. If they change ther
 |---|---|---|
 | Full logo | Light plum, and cream for dark backgrounds | Labels, boxes, Instagram |
 | BK circle | Light plum and cream | Website header and emails, beside the brand name |
-| BK letters only, no circle | Light plum, or cream on a light plum square | Browser tab, phone icon and anything very small |
+| BK letters only, no circle | Light plum on a transparent background. Phone icon: cream on a light plum square | Browser tab, phone home screen and anything very small |
 
 - Use one flat colour: light plum #4D3044 on light backgrounds, cream #FBF7EE on dark ones.
 - Supply SVG files, or PNG at least 2000px wide with a transparent background.
