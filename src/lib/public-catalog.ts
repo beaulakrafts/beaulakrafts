@@ -36,6 +36,8 @@ export type PublicProduct = {
   slug: string;
   description: string;
   category: PublicCategory;
+  // Only read for the whole catalogue, where the home page needs it.
+  extraCategoryIds?: string[];
   price: string;
   bulkPricingTiers?: CheckoutPriceTier[];
   unit: string;
@@ -70,6 +72,7 @@ type ProductRow = {
   category_id: string;
   category_name: string;
   category_slug: string;
+  extra_category_ids?: string[];
   product_price: string;
   unit: string;
   product_weight: string | null;
@@ -182,6 +185,7 @@ async function mapPublicProducts(
         name: row.category_name,
         slug: row.category_slug,
       },
+      extraCategoryIds: row.extra_category_ids,
       price: row.product_price,
       unit: row.unit,
       weight: row.product_weight ?? "",
@@ -272,6 +276,10 @@ export async function getPublicProducts(): Promise<PublicProduct[]> {
   const result = await db.query<ProductRow>(
     `SELECT p.id, p.name, p.seo_slug, p.description, p.tags, p.colours,
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
+            ARRAY(
+              SELECT extra.category_id::text FROM product_extra_categories AS extra
+              WHERE extra.product_id = p.id
+            ) AS extra_category_ids,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity

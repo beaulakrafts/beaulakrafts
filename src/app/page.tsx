@@ -14,6 +14,7 @@ import { ChristmasHero } from "../components/christmas-hero";
 import { JsonLd } from "../components/json-ld";
 import { HeadingStar } from "../components/season-art";
 import { UspStrip } from "../components/usp-strip";
+import { withCategoryPhotos } from "@/lib/category-photos";
 import type { HomepageSectionId } from "@/lib/content-validation";
 import {
   getPublicCategories,
@@ -51,12 +52,7 @@ export default async function Home() {
     const image = product.images.find((item) => item.url !== null)?.url;
     return image ? [{ id: product.id, product, image }] : [];
   });
-  const categoryCards = categories.flatMap((category) => {
-    const image = photographed.find(
-      ({ product }) => product.category.id === category.id,
-    )?.image;
-    return image ? [{ ...category, image }] : [];
-  });
+  const categoryCards = withCategoryPhotos(categories, photographed);
   const featuredCategories = content.collections.categoryIds.length
     ? pick(categoryCards, content.collections.categoryIds)
     : categoryCards.slice(0, 4);
