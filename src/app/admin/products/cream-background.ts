@@ -1,8 +1,20 @@
-// Puts a cut-out product on the shop's cream background with a soft shadow.
+// Puts a cut-out product on a plain coloured background with a soft shadow.
 import type { CutOutReply } from "./cut-out-worker";
 import { fitSize, type CropBox, type PhotoScene } from "./photo-edit";
 
 export type CreamShadow = "flat" | "standing";
+
+// Lit from the top left: light is the colour there, deep is the far corner.
+// A shadow needs to be darker to show up on the stronger colours.
+const BACKDROPS = {
+  cream: { light: "#f8f3ea", deep: "#ebe2d4", flat: "90 70 50", standing: "66 49 33", strength: 1 },
+  grey: { light: "#e9e9e8", deep: "#cdcdcc", flat: "55 55 55", standing: "40 40 40", strength: 1 },
+  charcoal: { light: "#66666a", deep: "#444447", flat: "0 0 0", standing: "0 0 0", strength: 1.45 },
+  plum: { light: "#785269", deep: "#513448", flat: "0 0 0", standing: "0 0 0", strength: 1.45 },
+  green: { light: "#597766", deep: "#3a5144", flat: "0 0 0", standing: "0 0 0", strength: 1.45 },
+  brown: { light: "#7f6552", deep: "#564234", flat: "0 0 0", standing: "0 0 0", strength: 1.45 },
+};
+export type BackdropColour = keyof typeof BACKDROPS;
 
 // The shop's photos are 4 wide to 5 tall.
 export const CREAM_SIZE = { width: 1200, height: 1500 };
@@ -61,6 +73,28 @@ function newCanvas(width: number, height: number) {
   return { canvas, context };
 }
 
+export function copyOf(source: HTMLCanvasElement) {
+  const { canvas, context } = newCanvas(source.width, source.height);
+  context.drawImage(source, 0, 0);
+  return canvas;
+}
+
+// The whole photo, and a mask that is solid where the product is.
+export type CutOut = { photo: HTMLCanvasElement; mask: HTMLCanvasElement };
+
+// Only the product, with everything around it see-through.
+export function productOf({ photo, mask }: CutOut): HTMLCanvasElement {
+  const { width, height } = photo;
+  const { data } = mask.getContext("2d")!.getImageData(0, 0, width, height);
+  const box = solidBox(Uint8ClampedArray.from({ length: width * height }, (_, index) => data[index * 4 + 3]), width, height);
+  if (!box) throw new Error("The product could not be found in this photo. Try a photo with a plainer background.");
+  const { canvas, context } = newCanvas(box.width, box.height);
+  context.drawImage(photo, -box.left, -box.top);
+  context.globalCompositeOperation = "destination-in";
+  context.drawImage(mask, -box.left, -box.top);
+  return canvas;
+}
+
 function findProduct(worker: Worker, pixels: Uint8ClampedArray, onProgress: (message: string) => void) {
   return new Promise<Uint8ClampedArray<ArrayBuffer>>((resolve, reject) => {
     worker.onmessage = ({ data }: MessageEvent<CutOutReply>) => {
@@ -74,8 +108,7 @@ function findProduct(worker: Worker, pixels: Uint8ClampedArray, onProgress: (mes
   });
 }
 
-// Returns only the product, with everything around it see-through.
-export async function cutOutProduct(file: File, onProgress: (message: string) => void): Promise<HTMLCanvasElement> {
+export async function cutOutProduct(file: File, onProgress: (message: string) => void): Promise<CutOut> {
   onProgress("Getting the background tool ready…");
   const bitmap = await createImageBitmap(file);
   const size = fitSize(bitmap);
@@ -102,49 +135,47 @@ export async function cutOutProduct(file: File, onProgress: (message: string) =>
   const { data } = stretched.context.getImageData(0, 0, size.width, size.height);
   const mask = trimEdge(Uint8ClampedArray.from({ length: size.width * size.height }, (_, index) => data[index * 4]), size.width, size.height);
 
-  const box = solidBox(mask, size.width, size.height);
-  if (!box) throw new Error("The product could not be found in this photo. Try a photo with a plainer background.");
-  const pixels = photo.context.getImageData(0, 0, size.width, size.height);
+  const solid = newCanvas(size.width, size.height);
+  const pixels = solid.context.createImageData(size.width, size.height);
   mask.forEach((value, index) => { pixels.data[index * 4 + 3] = value; });
-  photo.context.putImageData(pixels, 0, 0);
-  const product = newCanvas(box.width, box.height);
-  product.context.drawImage(photo.canvas, -box.left, -box.top);
-  return product.canvas;
+  solid.context.putImageData(pixels, 0, 0);
+  return { photo: photo.canvas, mask: solid.canvas };
 }
 
-function softEllipse(context: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, opacity: number) {
+function softEllipse(context: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, colour: string, opacity: number) {
   context.save();
   context.translate(x, y);
   context.scale(rx, ry);
   const fade = context.createRadialGradient(0, 0, 0, 0, 0, 1);
-  fade.addColorStop(0, `rgb(66 49 33 / ${opacity})`);
-  fade.addColorStop(0.55, `rgb(66 49 33 / ${opacity * 0.7})`);
-  fade.addColorStop(1, "rgb(66 49 33 / 0)");
+  fade.addColorStop(0, `rgb(${colour} / ${opacity})`);
+  fade.addColorStop(0.55, `rgb(${colour} / ${opacity * 0.7})`);
+  fade.addColorStop(1, `rgb(${colour} / 0)`);
   context.fillStyle = fade;
   context.fillRect(-1, -1, 2, 2);
   context.restore();
 }
 
-export function creamScene(product: HTMLCanvasElement, shadow: CreamShadow): PhotoScene {
+export function creamScene(product: HTMLCanvasElement, shadow: CreamShadow, colour: BackdropColour): PhotoScene {
+  const { light, deep, flat, standing, strength } = BACKDROPS[colour];
   const { width, height } = CREAM_SIZE;
   const { canvas, context } = newCanvas(width, height);
-  const cream = context.createRadialGradient(width * 0.35, height * 0.25, 0, width * 0.35, height * 0.25, height * 0.95);
-  cream.addColorStop(0, "#f8f3ea");
-  cream.addColorStop(1, "#ebe2d4");
-  context.fillStyle = cream;
+  const fill = context.createRadialGradient(width * 0.35, height * 0.25, 0, width * 0.35, height * 0.25, height * 0.95);
+  fill.addColorStop(0, light);
+  fill.addColorStop(1, deep);
+  context.fillStyle = fill;
   context.fillRect(0, 0, width, height);
 
   const place = creamPlace(product);
   if (shadow === "standing") {
     const middle = place.left + place.width / 2;
     const base = place.top + place.height;
-    softEllipse(context, middle + 34, base - place.height * 0.05, place.width * 0.57, place.height * 0.1, 0.42);
-    softEllipse(context, middle + 6, base - place.height * 0.045, place.width * 0.48, place.height * 0.07, 0.5);
+    softEllipse(context, middle + 34, base - place.height * 0.05, place.width * 0.57, place.height * 0.1, standing, 0.42 * strength);
+    softEllipse(context, middle + 6, base - place.height * 0.045, place.width * 0.48, place.height * 0.07, standing, 0.5 * strength);
   } else {
     // Drawn out of sight to the left, so that only its shadow lands on the photo.
     for (const [x, y, blur, opacity] of [[26, 34, 68, 0.3], [6, 9, 18, 0.32]]) {
       context.save();
-      context.shadowColor = `rgb(90 70 50 / ${opacity})`;
+      context.shadowColor = `rgb(${flat} / ${opacity * strength})`;
       context.shadowBlur = blur;
       context.shadowOffsetX = width * 2 + x;
       context.shadowOffsetY = y;

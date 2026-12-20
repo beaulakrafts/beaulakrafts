@@ -22,7 +22,8 @@ import {
   type PhotoLook,
   type PhotoScene,
 } from "./photo-edit";
-import { CREAM_SIZE, creamScene, cutOutProduct, type CreamShadow } from "./cream-background";
+import { CREAM_SIZE, creamScene, cutOutProduct, productOf, type BackdropColour, type CreamShadow, type CutOut } from "./cream-background";
+import { CutOutBrush } from "./cut-out-brush";
 
 const HANDLES: (CropHandle & { label: string })[] = [
   { x: -1, y: -1, label: "top left corner" },
@@ -42,10 +43,19 @@ const ARROWS: Record<string, [number, number]> = {
   ArrowDown: [0, 1],
 };
 
-const BACKGROUNDS: { shadow: CreamShadow | null; label: string }[] = [
-  { shadow: null, label: "Original" },
-  { shadow: "flat", label: "Cream, lying flat" },
-  { shadow: "standing", label: "Cream, standing up" },
+const BACKGROUNDS: { colour: BackdropColour | null; label: string }[] = [
+  { colour: null, label: "Original" },
+  { colour: "cream", label: "Cream" },
+  { colour: "grey", label: "Grey" },
+  { colour: "charcoal", label: "Dark grey" },
+  { colour: "plum", label: "Plum" },
+  { colour: "green", label: "Green" },
+  { colour: "brown", label: "Brown" },
+];
+
+const SHADOWS: { shadow: CreamShadow; label: string }[] = [
+  { shadow: "flat", label: "Lying flat" },
+  { shadow: "standing", label: "Standing up" },
 ];
 
 const SLIDERS: { name: keyof PhotoLook; label: string; min: number; max: number }[] = [
@@ -91,8 +101,9 @@ export function ProductPhotoEditor({
   const [edit, setEdit] = useState(initialEdit);
   const [error, setError] = useState("");
   const [working, setWorking] = useState(false);
-  const product = useRef<HTMLCanvasElement | null>(null);
-  const [cream, setCream] = useState<{ shadow: CreamShadow; scene: PhotoScene; editBefore: PhotoEdit } | null>(null);
+  const cutOut = useRef<CutOut | null>(null);
+  const [fixing, setFixing] = useState<CutOut | null>(null);
+  const [cream, setCream] = useState<{ colour: BackdropColour; shadow: CreamShadow; scene: PhotoScene; editBefore: PhotoEdit } | null>(null);
   const [comparing, setComparing] = useState(false);
   const [progressText, setProgressText] = useState("");
 
@@ -130,7 +141,7 @@ export function ProductPhotoEditor({
     const look = comparing ? PLAIN_LOOK : { brightness, contrast, warmth, saturation, shadows, sharpness };
     const shown = { ...DEFAULT_PHOTO_EDIT, ...look, rotation };
     drawPhoto(canvas.current, scene, shown, { left: 0, top: 0, ...turnedSize(scene.subject, shown) }, PREVIEW_SIDE);
-  }, [scene, rotation, brightness, contrast, warmth, saturation, shadows, sharpness, comparing]);
+  }, [scene, rotation, brightness, contrast, warmth, saturation, shadows, sharpness, comparing, fixing]);
 
   function change(values: Partial<PhotoEdit>) {
     setEdit((current) => ({ ...current, ...values }));
@@ -183,11 +194,11 @@ export function ProductPhotoEditor({
     change(autoLook(context.getImageData(0, 0, width, height).data));
   }
 
-  async function changeBackground(shadow: CreamShadow | null) {
-    if (!bitmap || working || shadow === (cream?.shadow ?? null)) return;
+  async function changeBackground(colour: BackdropColour | null, shadow: CreamShadow = cream?.shadow ?? "flat") {
+    if (!bitmap || working) return;
     setError("");
-    if (!shadow) {
-      product.current = null;
+    if (!colour) {
+      cutOut.current = null;
       if (cream) change({ shape: cream.editBefore.shape, rotation: cream.editBefore.rotation, crop: cream.editBefore.crop });
       setCream(null);
       return;
@@ -195,11 +206,11 @@ export function ProductPhotoEditor({
     setWorking(true);
     try {
       // A crop chosen by hand is kept; otherwise the whole photo is searched.
-      product.current ??= await cutOutProduct(
+      cutOut.current ??= await cutOutProduct(
         await exportPhoto({ subject: bitmap }, { ...(edit.crop ? edit : wholePhoto(bitmap, edit)), ...PLAIN_LOOK }, file.name),
         setProgressText,
       );
-      setCream({ shadow, scene: creamScene(product.current, shadow), editBefore: cream?.editBefore ?? edit });
+      setCream({ colour, shadow, scene: creamScene(productOf(cutOut.current), shadow, colour), editBefore: cream?.editBefore ?? edit });
       if (!cream) change({ shape: "free", rotation: 0, crop: { left: 0, top: 0, ...CREAM_SIZE } });
     } catch (reason) {
       setError(reason instanceof Error ? reason.message : "The background could not be changed.");
@@ -208,13 +219,26 @@ export function ProductPhotoEditor({
     setWorking(false);
   }
 
+  function applyFixedMask(mask: HTMLCanvasElement) {
+    if (!cream || !fixing) return;
+    const fixed = { ...fixing, mask };
+    try {
+      setCream({ ...cream, scene: creamScene(productOf(fixed), cream.shadow, cream.colour) });
+      cutOut.current = fixed;
+      setError("");
+      setFixing(null);
+    } catch {
+      setError("Almost everything is erased. Bring some of your product back first.");
+    }
+  }
+
   async function apply() {
     if (!scene || working) return;
     setWorking(true);
     setError("");
     try {
       const photo = await exportPhoto(scene, edit, file.name);
-      // A cream photo is finished in one piece, so later edits start from the result.
+      // A photo with a new background is finished in one piece, so later edits start from the result.
       const finished = wholePhoto(fitSize(cropArea(scene.subject, edit)), DEFAULT_PHOTO_EDIT);
       await onApply(photo, cream ? finished : edit, cream ? photo : file);
     } catch (reason) {
@@ -224,7 +248,7 @@ export function ProductPhotoEditor({
   }
 
   function reset() {
-    product.current = null;
+    cutOut.current = null;
     setCream(null);
     setEdit(DEFAULT_PHOTO_EDIT);
   }
@@ -246,7 +270,8 @@ export function ProductPhotoEditor({
       className="photo-editor"
       onCancel={(event) => {
         event.preventDefault();
-        if (!working) onClose();
+        if (fixing) setFixing(null);
+        else if (!working) onClose();
       }}
       ref={dialog}
     >
@@ -256,6 +281,9 @@ export function ProductPhotoEditor({
         {note && <p>{note}</p>}
       </div>
 
+      {fixing ? (
+        <CutOutBrush cutOut={fixing} onCancel={() => setFixing(null)} onDone={applyFixedMask} />
+      ) : (<>
       <div className="photo-editor-stage">
         {bitmap ? (
           <div className="photo-crop">
@@ -320,12 +348,25 @@ export function ProductPhotoEditor({
         </div>
         <div aria-labelledby="photo-background-title" className="photo-editor-backgrounds" role="group">
           <p id="photo-background-title">Background</p>
-          {BACKGROUNDS.map(({ shadow, label }) => (
-            <button aria-pressed={(cream?.shadow ?? null) === shadow} className="product-button product-button-secondary" key={label} onClick={() => changeBackground(shadow)} type="button">
+          {BACKGROUNDS.map(({ colour, label }) => (
+            <button aria-pressed={(cream?.colour ?? null) === colour} className="product-button product-button-secondary" key={label} onClick={() => changeBackground(colour)} type="button">
               {label}
             </button>
           ))}
         </div>
+        {cream && (
+          <div aria-labelledby="photo-shadow-title" className="photo-editor-backgrounds" role="group">
+            <p id="photo-shadow-title">The product is</p>
+            {SHADOWS.map(({ shadow, label }) => (
+              <button aria-pressed={cream.shadow === shadow} className="product-button product-button-secondary" key={label} onClick={() => changeBackground(cream.colour, shadow)} type="button">
+                {label}
+              </button>
+            ))}
+            <button className="product-button product-button-secondary" onClick={() => setFixing(cutOut.current)} type="button">
+              Fix cut-out
+            </button>
+          </div>
+        )}
         <div aria-labelledby="photo-filter-title" className="photo-editor-backgrounds" role="group">
           <p id="photo-filter-title">Filters</p>
           {PHOTO_FILTERS.map(({ label, look }) => (
@@ -368,8 +409,6 @@ export function ProductPhotoEditor({
           This part of the photo is small and may look blurry. Make the box bigger or use a larger photo.
         </p>
       )}
-      {error && <p className="product-field-error" role="alert">{error}</p>}
-
       <div className="photo-editor-actions">
         <button className="product-button product-button-secondary" disabled={!bitmap || working} onClick={reset} type="button">
           Reset
@@ -381,6 +420,8 @@ export function ProductPhotoEditor({
           {working && !progressText ? "Preparing…" : applyLabel}
         </button>
       </div>
+      </>)}
+      {error && <p className="product-field-error" role="alert">{error}</p>}
     </dialog>
   );
 }

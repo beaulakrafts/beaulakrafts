@@ -250,7 +250,7 @@ export function autoLook(pixels: Uint8ClampedArray): PhotoLook {
 }
 
 // The photo, or a cut-out product with its own background behind it. Looks are
-// used on the subject only, so the shop's cream is the same on every photo.
+// used on the subject only, so each background is the same on every photo.
 export type PhotoScene = {
   subject: ImageBitmap | HTMLCanvasElement;
   backdrop?: HTMLCanvasElement;
