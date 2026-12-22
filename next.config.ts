@@ -40,6 +40,11 @@ const nextConfig: NextConfig = {
   },
   poweredByHeader: false,
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],
+  // Old shop links that Google still remembers, sent to the matching new page.
+  redirects: async () => [
+    { source: "/policies/refund-policy", destination: "/policies/returns", permanent: true },
+    { source: "/products/mini-candle-bouquet-peach-ivory", destination: "/product/mini-bouquet-peach-ivory", permanent: true },
+  ],
   turbopack: {
     rules: {
       "*.css": {

@@ -12,7 +12,7 @@ async function paymentReconciliation() {
     throw new Error("Restricted checkout database credentials are required.");
   }
   const provider = new RazorpayClient(process.env.RAZORPAY_KEY_ID ?? "", process.env.RAZORPAY_KEY_SECRET ?? "");
-  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 3000, statement_timeout: 3000 });
+  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000, statement_timeout: 3000 });
   try {
     const result = await runPaymentReconciliationBatch(pool, provider);
     console.log("Payment reconciliation run.", result);

@@ -25,7 +25,7 @@ async function checkoutExpiry() {
       url.searchParams.getAll("user").some((user) => user !== "" && user !== "beaulakrafts_app")) {
     throw new Error("Restricted checkout database credentials are required.");
   }
-  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 3000, statement_timeout: 3000 });
+  const pool = new Pool({ connectionString, max: 1, connectionTimeoutMillis: 10_000, statement_timeout: 3000 });
   try {
     const result = await runCheckoutExpiryBatch(pool, 150);
     await pool.query(
