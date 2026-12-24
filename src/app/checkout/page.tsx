@@ -67,7 +67,7 @@ export default async function CheckoutRoutePage() {
           </p>
           <p>
             <a
-              className="button"
+              className="button button-outline"
               href={whatsAppOrderUrl()}
               rel="noopener noreferrer"
               target="_blank"

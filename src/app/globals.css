@@ -537,7 +537,6 @@ img {
 /* The main button is flame amber with near-black text (5.2:1). */
 .hero-photo-button {
   --button-fill: var(--flame);
-  border-color: var(--flame);
   background-color: var(--flame);
   color: var(--charcoal);
 }
@@ -643,7 +642,7 @@ img {
 }
 
 .button {
-  border: 1px solid var(--brand);
+  border: 0;
   display: inline-flex;
   min-height: 50px;
   align-items: center;
@@ -657,7 +656,6 @@ img {
 }
 
 .button-dark {
-  border: 1px solid var(--brand);
   background-color: var(--brand);
   color: var(--white);
 }
@@ -3209,13 +3207,11 @@ summary:active {
 }
 
 .button-accent {
-  border-color: var(--accent);
   background: var(--accent);
   color: var(--white);
 }
 
 .button-accent:hover {
-  border-color: var(--accent-hover);
   background: var(--accent-hover);
 }
 
@@ -3375,7 +3371,9 @@ summary:active {
   gap: 14px;
 }
 
+/* Outline buttons have no fill, so they keep a border to look like buttons. */
 .button-outline {
+  border: 1px solid var(--brand);
   color: var(--brand);
 }
 
