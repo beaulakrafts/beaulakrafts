@@ -516,7 +516,7 @@ img {
 .hero-photo::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(74 46 43 / 70%) 0%, rgb(74 46 43 / 45%) 45%, rgb(74 46 43 / 30%) 75%);
+  background: linear-gradient(90deg, rgb(74 46 43 / 78%) 0%, rgb(74 46 43 / 58%) 45%, rgb(74 46 43 / 42%) 75%);
   content: "";
 }
 
@@ -560,7 +560,7 @@ img {
   }
 
   .hero-photo::after {
-    background: rgb(74 46 43 / 25%);
+    background: rgb(74 46 43 / 35%);
   }
 
   .hero-with-photo .hero-copy {
