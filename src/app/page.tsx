@@ -158,7 +158,7 @@ export default async function Home() {
         </div>
       )}
       <Header categories={categories} />
-      <main>
+      <main className="home-page">
         {season && !season.christmas.hero.visible ? (
           // The page still needs a main heading for screen readers and search.
           <h1 className="sr-only">BeaulaKrafts</h1>

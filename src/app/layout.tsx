@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { DM_Sans, Playfair_Display } from "next/font/google";
+import { DM_Sans, Outfit, Playfair_Display } from "next/font/google";
 import { CartProvider } from "@/components/cart-provider";
 import { VisitCounter } from "@/components/visit-counter";
 import { getSeason } from "@/lib/public-content";
@@ -13,6 +13,12 @@ const dmSans = DM_Sans({
 
 const playfairDisplay = Playfair_Display({
   variable: "--font-playfair-display",
+  subsets: ["latin"],
+});
+
+// Headings on the home page.
+const outfit = Outfit({
+  variable: "--font-outfit",
   subsets: ["latin"],
 });
 
@@ -33,7 +39,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
   // The theme only changes colours and decoration; see the [data-theme] rules in globals.css.
   const season = await getSeason();
   return (
-    <html lang="en" data-theme={season?.theme} className={`${dmSans.variable} ${playfairDisplay.variable}`}>
+    <html lang="en" data-theme={season?.theme} className={`${dmSans.variable} ${playfairDisplay.variable} ${outfit.variable}`}>
       <body>
         <CartProvider>{children}</CartProvider>
         <VisitCounter />
