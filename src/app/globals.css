@@ -207,9 +207,7 @@ img {
   gap: 0.35em;
   grid-column: 2;
   color: var(--brand);
-  font-family: var(--font-dm-sans), Arial, sans-serif;
   font-size: 27px;
-  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1;
 }

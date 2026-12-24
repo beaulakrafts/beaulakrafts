@@ -70,12 +70,12 @@ These are screen colours. Ask the printer for a sample before a big print run, b
 
 Both are free from Google Fonts, for print as well as the website.
 
-- **Playfair Display**, for headings: https://fonts.google.com/specimen/Playfair+Display
+- **Playfair Display**, for the brand name and headings: https://fonts.google.com/specimen/Playfair+Display
 - **DM Sans**, for everything else: https://fonts.google.com/specimen/DM+Sans
 
 | Text | Font | Style | Size on computers | Size on phones |
 |---|---|---|---|---|
-| Brand name, beside the BK mark | DM Sans | SemiBold 600 | 27px | 20px |
+| Brand name, beside the BK mark | Playfair Display | Regular 400 | 27px | 20px |
 | Main heading | Playfair Display | Regular 400 | 42 to 68px | 38 to 60px |
 | Section headings | Playfair Display | Regular 400 | up to 40px | from 28px |
 | Text | DM Sans | Regular 400 | 15px | 15px |
