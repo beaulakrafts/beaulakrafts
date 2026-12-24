@@ -511,11 +511,12 @@ img {
   object-fit: cover;
 }
 
-/* A dark wash behind the words, so they stay readable on any photo. */
+/* A thin see-through dark brown layer over the whole photo, a little deeper
+   behind the words so they stay readable on any photo. */
 .hero-photo::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(46 35 33 / 82%) 0%, rgb(46 35 33 / 55%) 45%, rgb(46 35 33 / 0%) 75%);
+  background: linear-gradient(90deg, rgb(74 46 43 / 70%) 0%, rgb(74 46 43 / 45%) 45%, rgb(74 46 43 / 30%) 75%);
   content: "";
 }
 
@@ -559,7 +560,7 @@ img {
   }
 
   .hero-photo::after {
-    content: none;
+    background: rgb(74 46 43 / 25%);
   }
 
   .hero-with-photo .hero-copy {
