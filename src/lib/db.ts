@@ -1,6 +1,7 @@
 import "server-only";
 
 import { Pool } from "pg";
+import { strictDatabaseUrl } from "./database-url.ts";
 
 const connectionString = process.env.DATABASE_APP_URL;
 
@@ -18,7 +19,7 @@ const globalForPg = globalThis as typeof globalThis & {
 
 export const db =
   globalForPg.beaulakraftsAppPgPool ?? new Pool({
-    connectionString,
+    connectionString: strictDatabaseUrl(connectionString),
     // A stuck request gives up instead of holding the shop. Neon's pooler ignores
     // statement_timeout, so the limit is kept on this side.
     connectionTimeoutMillis: 10_000,

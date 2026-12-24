@@ -24,7 +24,9 @@ export async function AdminShell({ children }: { children: ReactNode }) {
       <header className="admin-topbar">
         <Link className="admin-brand" href="/admin">BeaulaKrafts</Link>
         <div className="admin-topbar-end">
-          <Link className="admin-storefront-link" href="/">View shop</Link>
+          <a className="admin-storefront-link" href="/" rel="noopener" target="_blank">
+            View shop<span className="sr-only"> (opens in a new tab)</span>
+          </a>
           <span className="admin-user" title={`Signed in as ${displayName}`}>
             <span className="admin-user-name">{displayName}</span>
             <span aria-hidden="true" className="admin-user-mark">
