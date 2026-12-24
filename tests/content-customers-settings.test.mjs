@@ -93,6 +93,34 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
   assert.equal(parsed.sectionOrder[0], "instagram");
 });
 
+test("the hero photo needs a valid Images id and a description", () => {
+  const cases = [
+    (c) => { c.hero.imageId = "not-a-uuid"; },
+    (c) => { c.hero.imageId = uuid; c.hero.imageAlt = " "; },
+    (c) => { c.hero.imageId = uuid; c.hero.imageAlt = "x".repeat(161); },
+    (c) => { c.hero.imageId = uuid; c.hero.imageAlt = "<b>Candles</b>"; },
+  ];
+  for (const mutate of cases) {
+    const content = clone();
+    mutate(content);
+    assert.throws(() => parseHomepageContent(content), ContentValidationError);
+  }
+  const ok = clone();
+  ok.hero.imageId = uuid;
+  ok.hero.imageAlt = " Lavender candle bouquet ";
+  assert.deepEqual(
+    [parseHomepageContent(ok).hero.imageId, parseHomepageContent(ok).hero.imageAlt],
+    [uuid, "Lavender candle bouquet"],
+  );
+  // A description left over without a photo is dropped.
+  const none = clone();
+  none.hero.imageAlt = "Old words";
+  assert.equal(parseHomepageContent(none).hero.imageAlt, "");
+  // Content saved before the photo existed still loads, with no photo.
+  const merged = mergeStoredContent({ hero: { heading: "Hello" } });
+  assert.deepEqual([merged.hero.imageId, merged.hero.imageAlt], ["", ""]);
+});
+
 test("top bar messages and selling points are validated", () => {
   const cases = [
     (c) => { c.announcement.messages = []; },

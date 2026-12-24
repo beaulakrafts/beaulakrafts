@@ -41,6 +41,7 @@ export default async function ContentPage() {
           draftUpdatedAt={data.draftUpdatedAt}
           hasPublished={data.hasPublished}
           hasUnpublishedChanges={data.hasUnpublishedChanges}
+          heroImageUrl={data.heroImageUrl}
           live={data.live}
           products={data.products}
           publishedAt={data.publishedAt}

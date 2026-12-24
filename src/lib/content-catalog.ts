@@ -14,6 +14,7 @@ import {
 } from "@/lib/content-validation";
 import { db } from "@/lib/db";
 import { PrivacyPolicyError } from "@/lib/privacy-policy";
+import { getProductImageUrl } from "@/lib/product-media";
 import {
   HOMEPAGE_CONTENT_KEY,
   HOMEPAGE_DRAFT_KEY,
@@ -31,7 +32,35 @@ export type ContentEditorData = {
   products: { id: string; name: string }[];
   canUpdate: boolean;
   canPublish: boolean;
+  // The hero photo chosen in the draft, or else in the live content.
+  heroImageUrl: string | null;
 };
+
+type Queryable = Pick<typeof db, "query">;
+
+async function findPhotoUrl(client: Queryable, imageId: string) {
+  if (!imageId) return null;
+  const photo = await client.query<{ object_key: string }>(
+    "SELECT object_key FROM media_assets WHERE id = $1",
+    [imageId],
+  );
+  return photo.rows[0] ? getProductImageUrl(photo.rows[0].object_key) : null;
+}
+
+// This link stops the hero photo being deleted from Images while it is in use.
+async function linkHeroPhoto(client: Queryable, contentId: string, imageId: string) {
+  await client.query(
+    "DELETE FROM website_content_media WHERE website_content_id = $1 AND slot_key = 'hero'",
+    [contentId],
+  );
+  if (imageId) {
+    await client.query(
+      `INSERT INTO website_content_media (website_content_id, media_asset_id, slot_key)
+       VALUES ($1, $2, 'hero')`,
+      [contentId, imageId],
+    );
+  }
+}
 
 async function hasPermission(key: string) {
   try {
@@ -76,6 +105,7 @@ export async function getContentEditorData(): Promise<ContentEditorData> {
   const draftRow = rows.rows.find((row) => row.content_key === HOMEPAGE_DRAFT_KEY);
   const live = mergeStoredContent(liveRow?.content);
   const draft = draftRow ? mergeStoredContent(draftRow.content) : null;
+  const heroImageUrl = await findPhotoUrl(db, (draft ?? live).hero.imageId);
 
   return {
     live,
@@ -89,10 +119,11 @@ export async function getContentEditorData(): Promise<ContentEditorData> {
     products: products.map((p) => ({ id: p.id, name: p.name })),
     canUpdate,
     canPublish,
+    heroImageUrl,
   };
 }
 
-async function assertSelectionsExist(content: HomepageContent) {
+async function assertSelectionsExist(content: HomepageContent, client: Queryable = db) {
   const [categories, products] = await Promise.all([
     getActiveCategories(),
     getPublicProducts(),
@@ -111,23 +142,41 @@ async function assertSelectionsExist(content: HomepageContent) {
       409,
     );
   }
+  if (content.hero.imageId && !(await findPhotoUrl(client, content.hero.imageId))) {
+    throw new ContentValidationError(
+      "The hero photo was deleted from Images. Choose another photo.",
+      409,
+    );
+  }
 }
 
 export async function saveHomepageDraft(body: unknown) {
   await requireAdmin();
   const { adminUserId } = await requirePermission("content.update");
   const content = parseHomepageContent(body);
-  await assertSelectionsExist(content);
 
-  await db.query(
-    `INSERT INTO website_content
-       (content_key, content_type, title, content, publication_status, updated_by)
-     VALUES ($1, 'homepage', 'Homepage draft', $2::jsonb, 'draft', $3)
-     ON CONFLICT (content_key) DO UPDATE
-       SET content = EXCLUDED.content, updated_by = EXCLUDED.updated_by,
-           updated_at = now()`,
-    [HOMEPAGE_DRAFT_KEY, JSON.stringify(content), adminUserId],
-  );
+  const client = await db.connect();
+  try {
+    await client.query("BEGIN");
+    await assertSelectionsExist(content, client);
+    const saved = await client.query<{ id: string }>(
+      `INSERT INTO website_content
+         (content_key, content_type, title, content, publication_status, updated_by)
+       VALUES ($1, 'homepage', 'Homepage draft', $2::jsonb, 'draft', $3)
+       ON CONFLICT (content_key) DO UPDATE
+         SET content = EXCLUDED.content, updated_by = EXCLUDED.updated_by,
+             updated_at = now()
+       RETURNING id`,
+      [HOMEPAGE_DRAFT_KEY, JSON.stringify(content), adminUserId],
+    );
+    await linkHeroPhoto(client, saved.rows[0].id, content.hero.imageId);
+    await client.query("COMMIT");
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => undefined);
+    throw error;
+  } finally {
+    client.release();
+  }
   return { saved: true };
 }
 
@@ -148,9 +197,9 @@ export async function publishHomepageDraft() {
       throw new ContentValidationError("Save a draft before publishing.", 409);
     }
     const content = parseHomepageContent(draft.rows[0].content);
-    await assertSelectionsExist(content);
+    await assertSelectionsExist(content, client);
 
-    await client.query(
+    const published = await client.query<{ id: string }>(
       `INSERT INTO website_content
          (content_key, content_type, title, content, publication_status,
           updated_by, published_at)
@@ -158,9 +207,11 @@ export async function publishHomepageDraft() {
        ON CONFLICT (content_key) DO UPDATE
          SET content = EXCLUDED.content, publication_status = 'published',
              updated_by = EXCLUDED.updated_by, updated_at = now(),
-             published_at = now()`,
+             published_at = now()
+       RETURNING id`,
       [HOMEPAGE_CONTENT_KEY, JSON.stringify(content), adminUserId],
     );
+    await linkHeroPhoto(client, published.rows[0].id, content.hero.imageId);
     await client.query("COMMIT");
     revalidatePath("/", "layout");
     return { published: true };

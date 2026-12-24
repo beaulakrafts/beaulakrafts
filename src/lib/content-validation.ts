@@ -45,6 +45,9 @@ export type HomepageContent = {
     heading: string;
     description: string;
     ctaText: string;
+    // A photo from Images; "" shows the first bestseller's photo instead.
+    imageId: string;
+    imageAlt: string;
   };
   usp: { visible: boolean; items: UspItem[] };
   collections: {
@@ -85,6 +88,8 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
     description:
       "Handmade soy candles and scented creations, made to bring a little calm to your home and a little joy to someone's day.",
     ctaText: "Shop Collection",
+    imageId: "",
+    imageAlt: "",
   },
   usp: {
     visible: true,
@@ -291,6 +296,7 @@ export function parseHomepageContent(input: unknown): HomepageContent {
       heading: text(hero, "heading", "Hero heading", 120, true),
       description: text(hero, "description", "Hero description", 400, true),
       ctaText: text(hero, "ctaText", "Hero button text", 40, true),
+      ...heroPhoto(hero),
     },
     usp: {
       visible: flag(usp, "visible", "Selling points"),
@@ -318,6 +324,20 @@ export function parseHomepageContent(input: unknown): HomepageContent {
     instagram: { visible: flag(instagram, "visible", "Studio") },
     sectionOrder: order as HomepageSectionId[],
   };
+}
+
+function heroPhoto(hero: Record<string, unknown>) {
+  const imageId = text(hero, "imageId", "Hero photo", 36, false);
+  if (imageId && !UUID.test(imageId)) {
+    throw new ContentValidationError("The hero photo is invalid. Choose it again.");
+  }
+  const imageAlt = text(hero, "imageAlt", "Hero photo description", 160, false);
+  if (imageId && !imageAlt) {
+    throw new ContentValidationError(
+      "Describe the hero photo in a few words, for people who can't see it.",
+    );
+  }
+  return { imageId, imageAlt: imageId ? imageAlt : "" };
 }
 
 // Stored rows may predate newer fields, so missing fields use the defaults.

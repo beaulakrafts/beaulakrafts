@@ -20,7 +20,7 @@ import {
   getPublicCategories,
   getPublicProducts,
 } from "@/lib/public-catalog";
-import { getHomepageContent, getSeason } from "@/lib/public-content";
+import { getHomepageContent, getHomepageHeroImageUrl, getSeason } from "@/lib/public-content";
 import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 import { pageMetadata, siteJsonLd } from "@/lib/seo";
 
@@ -63,11 +63,14 @@ export default async function Home() {
     ? pick(photographed, content.bestsellers.productIds)
     : photographed.slice(0, 8);
   const studioProducts = photographed.slice(0, 3);
-  // The hero shows the first bestseller's photo, so it changes with the
-  // bestsellers chosen in Website Content.
-  const heroPhoto = featuredProducts[0]
-    ? { url: featuredProducts[0].image, alt: featuredProducts[0].product.name }
-    : null;
+  // The hero shows the photo chosen in Website Content, or else the first
+  // bestseller's photo.
+  const chosenHeroUrl = await getHomepageHeroImageUrl(content.hero.imageId);
+  const heroPhoto = chosenHeroUrl
+    ? { url: chosenHeroUrl, alt: content.hero.imageAlt }
+    : featuredProducts[0]
+      ? { url: featuredProducts[0].image, alt: featuredProducts[0].product.name }
+      : null;
 
   const christmas = season?.christmas;
   const giftsHref = season?.hasGifts ? CHRISTMAS_GIFTS_PATH : "/shop";

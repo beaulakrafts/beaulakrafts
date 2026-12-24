@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { UspIcon } from "@/components/usp-icon";
@@ -12,6 +13,7 @@ import {
   type UspIconId,
   type UspItem,
 } from "@/lib/content-validation";
+import { ImagePicker } from "../images/image-picker";
 import { MessageList } from "./message-list";
 
 type Option = { id: string; name: string };
@@ -27,6 +29,7 @@ type Props = {
   products: Option[];
   canUpdate: boolean;
   canPublish: boolean;
+  heroImageUrl: string | null;
 };
 
 type TextKey<T> = {
@@ -69,6 +72,11 @@ export function ContentEditor(props: Props) {
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [needsPublish, setNeedsPublish] = useState(props.hasUnpublishedChanges);
+  // Photo addresses by Images id, so Discard shows the right photo again.
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>(
+    initial.hero.imageId && props.heroImageUrl ? { [initial.hero.imageId]: props.heroImageUrl } : {},
+  );
+  const [picking, setPicking] = useState(false);
 
   const dirty = JSON.stringify(content) !== saved;
   const editable = props.canUpdate;
@@ -376,6 +384,45 @@ export function ContentEditor(props: Props) {
             {field("hero-heading", "Heading", content.hero.heading, (v) => setText("hero", "heading", v), { max: 120 })}
             {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
             {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
+            <div className="settings-field settings-field-wide season-photo">
+              <span className="season-photo-label">Photo</span>
+              {content.hero.imageId && photoUrls[content.hero.imageId] ? (
+                <Image alt="" height={120} src={photoUrls[content.hero.imageId]} unoptimized width={288} />
+              ) : (
+                <p className="settings-note">
+                  No photo chosen, so the hero shows your first bestseller&apos;s photo.
+                </p>
+              )}
+              <p className="settings-note">
+                Best size: 1600 × 650 pixels, a wide photo, as a JPG under 300 KB.
+                On computers the photo fills the full width at 520 pixels tall or
+                more, so a little of the top and bottom may be cut off. On phones
+                only the middle square shows, so keep the candle in the centre.
+              </p>
+              {editable && (
+                <div className="season-photo-actions">
+                  <button className="settings-button-secondary" onClick={() => setPicking(true)} type="button">
+                    Choose from Images
+                  </button>
+                  {content.hero.imageId && (
+                    <button
+                      className="settings-button-secondary"
+                      onClick={() =>
+                        setContent((current) => ({
+                          ...current,
+                          hero: { ...current.hero, imageId: "", imageAlt: "" },
+                        }))
+                      }
+                      type="button"
+                    >
+                      Remove photo
+                    </button>
+                  )}
+                </div>
+              )}
+            </div>
+            {content.hero.imageId &&
+              field("hero-image-alt", "Describe the photo (for people who cannot see it)", content.hero.imageAlt, (v) => setText("hero", "imageAlt", v), { max: 160, wide: true })}
           </div>
         </Card>
 
@@ -552,6 +599,18 @@ export function ContentEditor(props: Props) {
           )}
         </div>
       </section>
+      {picking && (
+        <ImagePicker
+          limit={1}
+          onChoose={([image]) => {
+            setPhotoUrls((current) => ({ ...current, [image.id]: image.url }));
+            setContent((current) => ({ ...current, hero: { ...current.hero, imageId: image.id } }));
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+          usedIds={[]}
+        />
+      )}
     </>
   );
 }

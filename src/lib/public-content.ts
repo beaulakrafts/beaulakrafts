@@ -46,6 +46,20 @@ export const getHomepageContent = cache(async (): Promise<HomepageContent> => {
   }
 });
 
+// The photo chosen for the home page hero, or null to use a bestseller's photo.
+export async function getHomepageHeroImageUrl(imageId: string): Promise<string | null> {
+  if (!imageId) return null;
+  try {
+    const photo = await db.query<{ object_key: string }>(
+      "SELECT object_key FROM media_assets WHERE id = $1",
+      [imageId],
+    );
+    return photo.rows[0] ? getProductImageUrl(photo.rows[0].object_key) : null;
+  } catch {
+    return null;
+  }
+}
+
 export type Season = {
   theme: "christmas";
   christmas: ChristmasContent;
