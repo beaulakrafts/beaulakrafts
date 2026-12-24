@@ -2,6 +2,7 @@ import { cookies } from "next/headers";
 import Link from "next/link";
 import type { PublicCategory } from "@/lib/public-catalog";
 import { BrandMark } from "./brand-mark";
+import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "./icons";
 import { CookieNotice } from "./cookie-notice";
 import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
 import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
@@ -43,6 +44,7 @@ export async function Footer({
               {category.name}
             </Link>
           ))}
+          <Link href="/our-story">Our Story</Link>
         </div>
         <div className="footer-column">
           <h2>Customer care</h2>
@@ -58,15 +60,21 @@ export async function Footer({
           <h2>Say hello</h2>
           <a href={`mailto:${store.email || ORDER_EMAIL}`}>{store.email || ORDER_EMAIL}</a>
           <a href={phone.href}>{phone.display}</a>
-          <a href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">WhatsApp us</a>
           {store.address && <span>{store.address}</span>}
           {storefront.contactUrl && <a href={storefront.contactUrl}>Contact us</a>}
-          {storefront.instagramUrl ? (
-            <a href={storefront.instagramUrl}>Instagram</a>
-          ) : (
-            <a href="https://instagram.com/beaulakrafts" rel="noopener noreferrer" target="_blank">Instagram</a>
-          )}
-          {storefront.facebookUrl && <a href={storefront.facebookUrl}>Facebook</a>}
+          <div className="footer-social">
+            <a aria-label="Instagram" href={storefront.instagramUrl || "https://instagram.com/beaulakrafts"} rel="noopener noreferrer" target="_blank">
+              <InstagramIcon />
+            </a>
+            {storefront.facebookUrl && (
+              <a aria-label="Facebook" href={storefront.facebookUrl} rel="noopener noreferrer" target="_blank">
+                <FacebookIcon />
+              </a>
+            )}
+            <a aria-label="WhatsApp us" href={whatsAppOrderUrl()} rel="noopener noreferrer" target="_blank">
+              <WhatsAppIcon />
+            </a>
+          </div>
         </div>
       </div>
       <div className="footer-bottom">

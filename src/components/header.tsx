@@ -8,17 +8,23 @@ import type { PublicCategory } from "@/lib/public-catalog";
 import { useCart } from "@/components/cart-provider";
 import { NavigationProgress } from "@/components/navigation-progress";
 
-function NavigationLinks({ categories }: { categories: PublicCategory[] }) {
-  const links = [
-    { label: "Home", href: "/" },
+// The wide header keeps to the shop itself; the phone menu also lists the rest.
+function NavigationLinks({ categories, slim = false }: { categories: PublicCategory[]; slim?: boolean }) {
+  const shop = [
     { label: "Shop", href: "/shop" },
     ...categories.slice(0, 4).map((category) => ({
       label: category.name,
       href: `/category/${category.slug}`,
     })),
-    { label: "Our Story", href: "/our-story" },
-    { label: "Track Order", href: "/track-order" },
   ];
+  const links = slim
+    ? shop
+    : [
+        { label: "Home", href: "/" },
+        ...shop,
+        { label: "Our Story", href: "/our-story" },
+        { label: "Track Order", href: "/track-order" },
+      ];
   return (
     <>
       {links.map((link) => (
@@ -57,6 +63,9 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
           <BrandMark />
           BeaulaKrafts
         </Link>
+        <nav aria-label="Main navigation" className="desktop-nav">
+          <NavigationLinks categories={categories} slim />
+        </nav>
         <div className="header-actions">
           <HeaderSearch />
           <Link aria-label="Your account" href="/account">
@@ -74,9 +83,6 @@ export function Header({ categories = [] }: { categories?: PublicCategory[] }) {
           </Link>
         </div>
       </div>
-      <nav aria-label="Main navigation" className="desktop-nav">
-        <NavigationLinks categories={categories} />
-      </nav>
     </header>
   );
 }

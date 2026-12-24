@@ -63,6 +63,11 @@ export default async function Home() {
     ? pick(photographed, content.bestsellers.productIds)
     : photographed.slice(0, 8);
   const studioProducts = photographed.slice(0, 3);
+  // The hero shows the first bestseller's photo, so it changes with the
+  // bestsellers chosen in Website Content.
+  const heroPhoto = featuredProducts[0]
+    ? { url: featuredProducts[0].image, alt: featuredProducts[0].product.name }
+    : null;
 
   const christmas = season?.christmas;
   const giftsHref = season?.hasGifts ? CHRISTMAS_GIFTS_PATH : "/shop";
@@ -165,7 +170,11 @@ export default async function Home() {
             today={season.today}
           />
         ) : (
-          <Hero content={content.hero} ctaHref={showCollections ? "#collections" : "/shop"} />
+          <Hero
+            content={content.hero}
+            ctaHref={heroPhoto ? "/shop" : showCollections ? "#collections" : "/shop"}
+            image={heroPhoto}
+          />
         )}
         {christmas?.gifting.visible && (
           <ChristmasGifting content={christmas.gifting} shopHref={giftsHref} />
