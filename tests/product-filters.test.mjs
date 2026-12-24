@@ -38,5 +38,20 @@ test("offers only filters that narrow the list", () => {
     "under-250", "250-500", "1000-up",
   ]);
   assert.deepEqual(filterOptions(products).fragrances, ["Rose", "Vanilla"]);
-  assert.deepEqual(filterOptions([products[0]]), { prices: [], fragrances: [] });
+  assert.deepEqual(filterOptions([products[0]]), {
+    prices: [],
+    fragrances: [],
+    inStock: false,
+  });
+});
+
+test("shows only products in stock when asked, and only when some are sold out", () => {
+  const stocked = products.map((product, index) => ({ ...product, inStock: index !== 1 }));
+  assert.equal(filterOptions(stocked).inStock, true);
+  assert.deepEqual(run("stock=in", stocked), ["Peony", "Sachet", "Bowl"]);
+  assert.deepEqual(run("stock=in&fragrance=Vanilla", stocked), ["Peony"]);
+  assert.deepEqual(run("stock=yes", stocked).length, 4);
+  const allIn = products.map((product) => ({ ...product, inStock: true }));
+  assert.equal(filterOptions(allIn).inStock, false);
+  assert.equal(run("stock=in", allIn).length, 4);
 });

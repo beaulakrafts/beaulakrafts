@@ -26,8 +26,8 @@ export function ProductBrowser({ products }: { products: PublicProduct[] }) {
   const options = filterOptions(products);
   const filters = readFilters(useSearchParams(), options);
   const shown = applyFilters(products, filters);
-  const filtered = Boolean(filters.price || filters.fragrance);
-  const clear = () => setParams({ price: "", fragrance: "" });
+  const filtered = Boolean(filters.price || filters.fragrance || filters.inStockOnly);
+  const clear = () => setParams({ price: "", fragrance: "", stock: "" });
 
   return (
     <>
@@ -61,6 +61,16 @@ export function ProductBrowser({ products }: { products: PublicProduct[] }) {
                 <option key={name} value={name}>{name}</option>
               ))}
             </select>
+          </label>
+        )}
+        {options.inStock && (
+          <label className="catalogue-check">
+            <input
+              checked={filters.inStockOnly}
+              onChange={(event) => setParams({ stock: event.target.checked ? "in" : "" })}
+              type="checkbox"
+            />
+            <span>In stock only</span>
           </label>
         )}
         <label>

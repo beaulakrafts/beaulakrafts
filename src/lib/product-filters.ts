@@ -17,8 +17,13 @@ const PRICE_RANGES = [
   { value: "1000-up", label: "₹1,000 and above", min: 1000, max: Infinity },
 ];
 
-export type ProductFilters = { sort: SortValue; price: string; fragrance: string };
-type FilterableProduct = Pick<PublicProduct, "name" | "price" | "fragrances">;
+export type ProductFilters = {
+  sort: SortValue;
+  price: string;
+  fragrance: string;
+  inStockOnly: boolean;
+};
+type FilterableProduct = Pick<PublicProduct, "name" | "price" | "fragrances" | "inStock">;
 
 const inRange = (price: string, range: (typeof PRICE_RANGES)[number]) =>
   Number(price) >= range.min && Number(price) < range.max;
@@ -35,6 +40,7 @@ export function filterOptions(products: FilterableProduct[]) {
     fragrances: fragrances.filter((name) =>
       narrows((product) => product.fragrances.includes(name)),
     ),
+    inStock: narrows((product) => product.inStock),
   };
 }
 
@@ -50,19 +56,21 @@ export function readFilters(
     sort: SORT_OPTIONS.find((option) => option.value === sort)?.value ?? "featured",
     price: options.prices.some((range) => range.value === price) ? price : "",
     fragrance: options.fragrances.includes(fragrance) ? fragrance : "",
+    inStockOnly: options.inStock && params.get("stock") === "in",
   };
 }
 
 // Products arrive in the order the owner chose, so that order is left as it is.
 export function applyFilters<T extends FilterableProduct>(
   products: T[],
-  { sort, price, fragrance }: ProductFilters,
+  { sort, price, fragrance, inStockOnly }: ProductFilters,
 ): T[] {
   const range = PRICE_RANGES.find((item) => item.value === price);
   const matches = products.filter(
     (product) =>
       (!range || inRange(product.price, range)) &&
-      (!fragrance || product.fragrances.includes(fragrance)),
+      (!fragrance || product.fragrances.includes(fragrance)) &&
+      (!inStockOnly || product.inStock),
   );
   if (sort === "price-low") matches.sort((a, b) => Number(a.price) - Number(b.price));
   if (sort === "price-high") matches.sort((a, b) => Number(b.price) - Number(a.price));
