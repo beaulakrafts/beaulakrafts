@@ -3862,6 +3862,13 @@ a.settings-button {
   object-fit: cover;
 }
 
+/* The home page hero is wide, so its thumbnail is too. */
+.hero-photo-field img {
+  width: 288px;
+  max-width: 100%;
+  height: 117px;
+}
+
 .season-photo-actions {
   display: flex;
   flex-wrap: wrap;

@@ -384,7 +384,7 @@ export function ContentEditor(props: Props) {
             {field("hero-heading", "Heading", content.hero.heading, (v) => setText("hero", "heading", v), { max: 120 })}
             {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
             {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
-            <div className="settings-field settings-field-wide season-photo">
+            <div className="settings-field settings-field-wide season-photo hero-photo-field">
               <span className="season-photo-label">Photo</span>
               {content.hero.imageId && photoUrls[content.hero.imageId] ? (
                 <Image alt="" height={120} src={photoUrls[content.hero.imageId]} unoptimized width={288} />
