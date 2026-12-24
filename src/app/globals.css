@@ -1,34 +1,39 @@
 @import "tailwindcss";
 
 :root {
-  /* The default theme: plum, cream and gold. */
-  --brand: #321b2b;
-  --brand-hover: #4d3044;
+  /* The default theme: dark brown, mauve and flame amber, from the logo. */
+  --brand: #4a2e2b;
+  --brand-hover: #5e3c38;
   --accent: var(--brand);
   --accent-hover: var(--brand-hover);
-  --gold: #7c5e34;
+  --gold: var(--brand);
+  /* Mauve is too pale for small text on cream, so it is only used for icons. */
+  --mauve: #8e6c64;
+  --flame: #d9822b;
+  --mark-main: var(--mauve);
+  --mark-flame: var(--flame);
   --label: var(--gold);
   --price: var(--muted);
-  --page: var(--white);
-  --stone: #f7f5f2;
-  --art: #f1e9d8;
-  --cream: #fbf7ee;
-  --cream-line: #e4d9c3;
+  --page: #fffdfa;
+  --stone: #f9f5f0;
+  --art: #f3e9de;
+  --cream: #fbf6ef;
+  --cream-line: #e6d9cb;
   --footer: var(--brand);
-  --footer-heading: #d9b99b;
-  --footer-text: #e5d9de;
-  --footer-muted: #cdbcc6;
+  --footer-heading: #eda04e;
+  --footer-text: #f1e7e3;
+  --footer-muted: #d6c4bf;
 
   /* The same in every theme. */
   --white: #ffffff;
-  --charcoal: #241f22;
+  --charcoal: #2e2321;
   --muted: #6b6468;
   --line: #e6e1dc;
   --field-line: #948b90;
   --field-line-soft: #bcaea3;
   --disabled: #bbb1a7;
   --error: #873a3a;
-  --progress: #b5793f;
+  --progress: var(--flame);
 }
 
 /* Christmas: pine, cranberry and gold. This gold is too pale for text, so it
@@ -201,15 +206,18 @@ img {
   align-items: center;
   gap: 0.35em;
   grid-column: 2;
-  color: var(--brand-hover);
-  font-size: 34px;
+  color: var(--brand);
+  font-family: var(--font-dm-sans), Arial, sans-serif;
+  font-size: 27px;
+  font-weight: 600;
   letter-spacing: -0.02em;
   line-height: 1;
 }
 
+/* The drawing is 1.3 times the height of the capital letters beside it. */
 .brand-mark {
-  width: 1.5em;
-  height: 1.5em;
+  width: 0.92em;
+  height: 0.91em;
   flex: none;
 }
 
@@ -502,6 +510,7 @@ img {
   width: 36px;
   height: 36px;
   margin: 0 auto 14px;
+  color: var(--mauve);
 }
 
 .usp-strip h3 {
@@ -1380,6 +1389,84 @@ img {
   cursor: not-allowed;
 }
 
+/* The main button on the product page is flame amber. Near-black text keeps it
+   readable (5.2:1); white text on this amber would be too faint. */
+.product-cart-controls .product-cart-button:not(:disabled) {
+  --button-fill: var(--flame);
+  border-color: var(--flame);
+  background-color: var(--flame);
+  color: var(--charcoal);
+}
+
+/* Phones only: a bar at the bottom of the screen while the main button is
+   scrolled out of view. */
+.product-sticky-bar {
+  display: none;
+}
+
+.goes-well-with {
+  margin-top: 72px;
+}
+
+.goes-well-with h2 {
+  margin: 0 0 28px;
+  color: var(--brand);
+  font-family: var(--font-playfair-display), Georgia, serif;
+  font-size: clamp(26px, 3vw, 34px);
+  font-weight: 400;
+  text-align: center;
+}
+
+@media (max-width: 760px) {
+  .product-sticky-bar:not([hidden]) {
+    position: fixed;
+    z-index: 30;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 10px 16px calc(10px + env(safe-area-inset-bottom));
+    border-top: 1px solid var(--line);
+    background: var(--page);
+    box-shadow: 0 -4px 16px rgb(0 0 0 / 8%);
+    gap: 12px;
+  }
+
+  .product-sticky-text {
+    display: grid;
+    min-width: 0;
+    color: var(--charcoal);
+    font-size: 14px;
+    line-height: 1.35;
+  }
+
+  .product-sticky-name {
+    overflow: hidden;
+    font-weight: 600;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .product-sticky-button {
+    display: inline-flex;
+    min-height: 46px;
+    flex: none;
+    align-items: center;
+    padding: 0 22px;
+  }
+
+  /* Room for the bar, so it never covers the footer's last lines. */
+  body:has(.product-sticky-bar) {
+    padding-bottom: 72px;
+  }
+
+  .goes-well-with {
+    margin-top: 48px;
+  }
+}
+
 .cart-page {
   width: min(100% - 72px, 1240px);
   min-height: 60vh;
@@ -1842,7 +1929,9 @@ img {
 }
 
 .site-footer .wordmark {
-  color: var(--cream);
+  --mark-main: var(--white);
+  --mark-flame: var(--footer-heading);
+  color: var(--white);
 }
 
 .site-footer a:focus-visible {
@@ -2029,7 +2118,7 @@ img {
   }
 
   .wordmark {
-    font-size: 23px;
+    font-size: 20px;
   }
 
   .header-actions {

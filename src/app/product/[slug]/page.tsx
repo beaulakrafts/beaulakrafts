@@ -10,11 +10,13 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { ProductGallery } from "@/components/product-gallery";
 import { JsonLd } from "@/components/json-ld";
+import { ProductCard } from "@/components/product-card";
 import { ProductCartControls } from "@/components/product-cart-controls";
 import { formatPrice } from "@/lib/format-price";
 import {
   getPublicCategories,
   getPublicProductBySlug,
+  getPublicProducts,
 } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
 import { pageMetadata, pageTitle, productJsonLd, shorten } from "@/lib/seo";
@@ -50,12 +52,21 @@ export default async function ProductPage({ params }: ProductPageProps) {
   const closed = await shopClosedPage();
   if (closed) return closed;
   const { slug } = await params;
-  const [product, categories, { storefront }] = await Promise.all([
+  const [product, categories, { storefront }, allProducts] = await Promise.all([
     getProduct(slug),
     getPublicCategories(),
     getStoreSettings(),
+    getPublicProducts(),
   ]);
   if (!product) notFound();
+
+  // Others from the same category, with a photo, so the row never shows empty tiles.
+  const goesWellWith = allProducts
+    .filter((other) =>
+      other.id !== product.id &&
+      other.category.id === product.category.id &&
+      other.images.some(({ url }) => url !== null))
+    .slice(0, 4);
 
   const photos = product.images.flatMap(({ id, url }) => (url ? [{ id, url }] : []));
   const customisationLabels = [
@@ -103,10 +114,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
             {product.inStock ? null : (
               <p className="product-detail-status">Out of stock</p>
             )}
-            {product.description ? (
-              <p className="product-detail-description">{product.description}</p>
-            ) : null}
-
             <ProductCartControls
               availableQuantity={product.availableQuantity}
               colours={product.colours}
@@ -122,6 +129,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 ? `Flat ${formatPrice(storefront.deliveryFee)} delivery per order, anywhere in India.`
                 : "Free delivery, anywhere in India."}
             </p>
+            {product.description ? (
+              <p className="product-detail-description">{product.description}</p>
+            ) : null}
 
             <div className="product-folds">
               {product.weight && product.weightUnit ? (
@@ -174,6 +184,17 @@ export default async function ProductPage({ params }: ProductPageProps) {
             </p>
           </section>
         </div>
+
+        {goesWellWith.length > 0 && (
+          <section aria-labelledby="goes-well-with" className="goes-well-with">
+            <h2 id="goes-well-with">Goes well with</h2>
+            <div className="product-grid">
+              {goesWellWith.map((other) => (
+                <ProductCard key={other.id} product={other} />
+              ))}
+            </div>
+          </section>
+        )}
       </main>
       <Footer categories={categories} />
     </>

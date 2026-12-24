@@ -16,12 +16,12 @@ type Props = {
 
 // The colours shown on each card: main, accent, background, gold.
 const SWATCHES: Record<ThemeId, string[]> = {
-  default: ["#321b2b", "#f1e9d8", "#f7f5f2", "#7c5e34"],
+  default: ["#4a2e2b", "#f3e9de", "#f9f5f0", "#d9822b"],
   christmas: ["#1f3a2e", "#9e2a2b", "#faf7f2", "#b08d57"],
 };
 
 const THEME_NOTES: Record<ThemeId, string> = {
-  default: "Your everyday plum, cream and gold.",
+  default: "Your everyday dark brown, cream and flame amber.",
   christmas: "Pine, cranberry and gold, with Christmas words and gifts.",
 };
 

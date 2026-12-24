@@ -1,8 +1,9 @@
 "use client";
 
 import Link from "next/link";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useCart } from "@/components/cart-provider";
+import { formatPrice } from "@/lib/format-price";
 
 type ProductCartControlsProps = {
   productId: string;
@@ -31,6 +32,10 @@ export function ProductCartControls({
   const [colour, setColour] = useState("");
   const [adding, setAdding] = useState(false);
   const [error, setError] = useState("");
+  // The phone bar shows only while the main button is off the screen.
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const controls = useRef<HTMLDivElement>(null);
+  const [mainVisible, setMainVisible] = useState(true);
   const minimum = minimumOrderQuantity;
   const maximum = Math.max(0, availableQuantity);
   const canAdd = maximum >= minimum;
@@ -38,6 +43,25 @@ export function ProductCartControls({
   const normalizedQuantity = Number.isFinite(parsedQuantity)
     ? Math.min(maximum, Math.max(minimum, Math.floor(parsedQuantity)))
     : minimum;
+
+  useEffect(() => {
+    const button = mainButton.current;
+    if (!button) return;
+    const watcher = new IntersectionObserver(([entry]) => setMainVisible(entry.isIntersecting));
+    watcher.observe(button);
+    return () => watcher.disconnect();
+  }, []);
+
+  // A colour has to be chosen next to the photos, so the bar takes the customer there.
+  function handleBarAdd() {
+    if (colours.length > 0 && !colour) {
+      controls.current?.scrollIntoView({ block: "center" });
+      controls.current?.querySelector<HTMLInputElement>("input[type=radio]")?.focus({ preventScroll: true });
+      setError("Please choose a colour first.");
+      return;
+    }
+    void handleAdd();
+  }
 
   function changeQuantity(nextValue: number) {
     if (!Number.isFinite(nextValue)) return;
@@ -81,7 +105,7 @@ export function ProductCartControls({
   }
 
   return (
-    <div className="product-cart-controls">
+    <div className="product-cart-controls" ref={controls}>
       {colours.length > 0 && (
         <fieldset className="colour-choice">
           <legend>Colour{colour ? `: ${colour}` : ""}</legend>
@@ -152,6 +176,7 @@ export function ProductCartControls({
         className="product-cart-button"
         disabled={!canAdd || adding}
         onClick={handleAdd}
+        ref={mainButton}
         type="button"
       >
         {adding
@@ -164,6 +189,21 @@ export function ProductCartControls({
       <p className="product-cart-added" role="status">
         {addedQuantity !== null ? <Link className="go-to-cart" href="/cart">Go to cart</Link> : null}
       </p>
+      {canAdd && (
+        <div className="product-sticky-bar" hidden={mainVisible}>
+          <span className="product-sticky-text">
+            <span className="product-sticky-name">{name}</span>
+            <span>{formatPrice(price)}</span>
+          </span>
+          {addedQuantity !== null ? (
+            <Link className="product-cart-button product-sticky-button" href="/cart">Go to cart</Link>
+          ) : (
+            <button className="product-cart-button product-sticky-button" disabled={adding} onClick={handleBarAdd} type="button">
+              {adding ? "Adding…" : "Add to cart"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

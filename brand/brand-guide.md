@@ -1,6 +1,6 @@
 # BeaulaKrafts colours and fonts
 
-The colours and fonts used on https://beaulakrafts.com, for designers and printers. `brand-guide.png` shows the same thing as a picture.
+The colours and fonts used on https://beaulakrafts.com, for designers and printers. The old plum logo and guide picture are kept in `old-plum-logo/`.
 
 Website colours are set at the top of `src/app/globals.css`. If they change there, update this file too.
 
@@ -10,44 +10,38 @@ Website colours are set at the top of `src/app/globals.css`. If they change ther
 
 | Colour | Code | RGB | Where it is used |
 |---|---|---|---|
-| Deep plum | `#321B2B` | 50, 27, 43 | Brand name, headings, buttons, top bar, footer |
-| Light plum | `#4D3044` | 77, 48, 68 | The logo, and main buttons when you point at them |
-| Muted gold | `#7C5E34` | 124, 94, 52 | Small labels and small decorations |
-| Cream | `#FBF7EE` | 251, 247, 238 | Selling points strip, email background |
-| Warm cream | `#F1E9D8` | 241, 233, 216 | Home banner and behind product photos |
-| White | `#FFFFFF` | 255, 255, 255 | Page background |
+| Dark brown | `#4A2E2B` | 74, 46, 43 | Brand name, headings, labels, buttons, top bar, footer |
+| Mauve | `#8E6C64` | 142, 108, 100 | The B and lower leaf of the logo, and the selling-point icons. Too pale for small text |
+| Flame amber | `#D9822B` | 217, 130, 43 | The top leaf of the logo, and the progress bar. Not for text |
+| Light amber | `#EDA04E` | 237, 160, 78 | The top leaf and footer headings on dark brown |
+| Cream | `#FBF6EF` | 251, 246, 239 | Selling points strip, email background |
+| Warm cream | `#F3E9DE` | 243, 233, 222 | Home banner and behind product photos |
+| Off-white | `#FFFDFA` | 255, 253, 250 | Page background |
 
 ### Text and lines
 
 | Colour | Code | RGB | Where it is used |
 |---|---|---|---|
-| Charcoal | `#241F22` | 36, 31, 34 | Main text |
+| Near-black brown | `#2E2321` | 46, 35, 33 | Main text |
 | Soft grey | `#6B6468` | 107, 100, 104 | Descriptions and prices on product cards |
-| Cream line | `#E4D9C3` | 228, 217, 195 | Thin lines on cream areas |
+| Cream line | `#E6D9CB` | 230, 217, 203 | Thin lines on cream areas |
 | Light line | `#E6E1DC` | 230, 225, 220 | Thin lines on white areas |
-| Stone | `#F7F5F2` | 247, 245, 242 | Soft background for some sections |
+| Stone | `#F9F5F0` | 249, 245, 240 | Soft background for some sections |
 | Message red | `#873A3A` | 135, 58, 58 | Error messages only |
 
-### Footer text, on deep plum
+### Footer text, on dark brown
 
 | Colour | Code | RGB | Where it is used |
 |---|---|---|---|
-| Soft gold | `#D9B99B` | 217, 185, 155 | Footer headings |
-| Pale pink | `#E5D9DE` | 229, 217, 222 | Footer text |
-| Dusty pink | `#CDBCC6` | 205, 188, 198 | Small print at the bottom |
-
-### Logo
-
-| Colour | Code | RGB | Where it is used |
-|---|---|---|---|
-| Light plum | `#4D3044` | 77, 48, 68 | The logo on white or cream |
-| Cream | `#FBF7EE` | 251, 247, 238 | The logo on deep plum or other dark colours |
+| Light amber | `#EDA04E` | 237, 160, 78 | Footer headings |
+| Pale pink | `#F1E7E3` | 241, 231, 227 | Footer text |
+| Dusty pink | `#D6C4BF` | 214, 196, 191 | Small print at the bottom |
 
 ### Christmas theme, only when switched on
 
 | Colour | Code | RGB | Where it is used |
 |---|---|---|---|
-| Forest green | `#1F3A2E` | 31, 58, 46 | Replaces deep plum |
+| Forest green | `#1F3A2E` | 31, 58, 46 | Replaces dark brown |
 | Christmas red | `#9E2A2B` | 158, 42, 43 | Labels and special buttons |
 | Bright gold | `#B08D57` | 176, 141, 87 | Decorations |
 | Light gold | `#F3D9B1` | 243, 217, 177 | Highlights |
@@ -55,16 +49,18 @@ Website colours are set at the top of `src/app/globals.css`. If they change ther
 
 ## Logo versions
 
-| Version | Colour | Where to use it |
-|---|---|---|
-| Full logo | Light plum, and cream for dark backgrounds | Labels, boxes, Instagram |
-| BK circle | Light plum and cream | Website header and emails, beside the brand name |
-| BK letters only, no circle | Cream on a deep plum square | Browser tab, phone home screen and anything very small |
+Files are in `svg/`, `png/` (2000px wide, transparent) and `icon/`.
 
-- Use one flat colour: light plum #4D3044 on light backgrounds, cream #FBF7EE on dark ones.
-- Supply SVG files, or PNG at least 2000px wide with a transparent background.
+| Version | Where to use it |
+|---|---|
+| `mark` (BK alone) | Website header and footer, beside the name typed as "BeaulaKrafts", and emails |
+| `horizontal` and `stacked` | Labels, boxes, print. Note: these spell the name "Beaula Krafts" with a space |
+| `icon/` (white and amber BK on dark brown) | Browser tab, phone home screen, profile pictures |
+
+Each comes in `colour` (for light backgrounds), `on-dark` (white and light amber, for dark brown), `black` and `white`.
+
+- On the website the BK mark is 1.3 times the height of the capital letters beside it.
 - Don't stretch it, tilt it, or add shadows or extra colours.
-- Plum can look darker in print than on screen, so check a printed sample, especially for small labels.
 
 ## Printing
 
@@ -74,12 +70,12 @@ These are screen colours. Ask the printer for a sample before a big print run, b
 
 Both are free from Google Fonts, for print as well as the website.
 
-- **Playfair Display**, for the brand name and headings: https://fonts.google.com/specimen/Playfair+Display
+- **Playfair Display**, for headings: https://fonts.google.com/specimen/Playfair+Display
 - **DM Sans**, for everything else: https://fonts.google.com/specimen/DM+Sans
 
 | Text | Font | Style | Size on computers | Size on phones |
 |---|---|---|---|---|
-| Brand name | Playfair Display | Regular 400 | 34px | 27px |
+| Brand name, beside the BK mark | DM Sans | SemiBold 600 | 27px | 20px |
 | Main heading | Playfair Display | Regular 400 | 42 to 68px | 38 to 60px |
 | Section headings | Playfair Display | Regular 400 | up to 40px | from 28px |
 | Text | DM Sans | Regular 400 | 15px | 15px |
@@ -87,8 +83,8 @@ Both are free from Google Fonts, for print as well as the website.
 | Small labels | DM Sans | Medium 500 | 14px | 14px |
 | Buttons | DM Sans | SemiBold 600, capitals, wide spacing | 12px | 12px |
 
-Customer emails use Georgia and Arial instead, because most email apps can't show website fonts. Always use the logo files for the logo; don't retype it.
+Customer emails use Georgia and Arial instead, because most email apps can't show website fonts. Always use the logo files for the BK mark; don't redraw it.
 
 ## Buttons
 
-Deep plum with white text, or white with a deep plum border. Corners are almost square (2px).
+Dark brown with white text, or white with a dark brown border. Corners are almost square (2px).

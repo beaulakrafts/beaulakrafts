@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import type { UspIconId } from "@/lib/content-validation";
 
-// Thin-line drawings: plum from the surrounding text, with one gold detail each.
+// Thin-line drawings: the colour of the surrounding text (mauve), with one darker detail each.
 const gold = "var(--gold)";
 const drawings: Record<UspIconId, ReactNode> = {
   leaf: (

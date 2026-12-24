@@ -644,9 +644,10 @@ test("product controls enforce the minimum and disable adding when stock is belo
   const jsx = (type, props) => ({ type, props: props ?? {} });
   let added;
   const mocks = {
-    react: { useState: (initial) => [initial, () => {}] },
+    react: { useState: (initial) => [initial, () => {}], useRef: () => ({ current: null }), useEffect: () => {} },
     "react/jsx-runtime": { jsx, jsxs: jsx },
     "@/components/cart-provider": { useCart: () => ({ addItem: async (_item, quantity) => { added = quantity; } }) },
+    "@/lib/format-price": { formatPrice: (price) => `₹${price}` },
   };
   const exports = {};
   vm.runInNewContext(code, { exports, require: (name) => mocks[name] });
@@ -661,6 +662,9 @@ test("product controls enforce the minimum and disable adding when stock is belo
   const add = rendered.find((node) => node.type === "button" && node.props.className === "product-cart-button");
   await add.props.onClick();
   assert.equal(added, 3);
+  // The phone bar starts hidden, because the main button is on the screen.
+  const bar = rendered.find((node) => node.props.className === "product-sticky-bar");
+  assert.equal(bar.props.hidden, true);
   rendered = nodes(exports.ProductCartControls({ ...props, availableQuantity: 2 }));
   assert.equal(rendered.find((node) => node.type === "button" && node.props.className === "product-cart-button").props.disabled, true);
 });
