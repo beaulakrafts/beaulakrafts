@@ -395,9 +395,9 @@ export function ContentEditor(props: Props) {
               )}
               <p className="settings-note">
                 Best size: 1600 × 650 pixels, a wide photo, as a JPG under 300 KB.
-                On computers the photo fills the full width at 520 pixels tall or
-                more, so a little of the top and bottom may be cut off. On phones
-                only the middle square shows, so keep the candle in the centre.
+                Keep the candles in the right half: on computers the words sit on
+                the left, and phones show only the right part of the photo. A little
+                of the top and bottom may be cut off on computers.
               </p>
               {editable && (
                 <div className="season-photo-actions">

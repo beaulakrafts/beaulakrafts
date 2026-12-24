@@ -511,12 +511,12 @@ img {
   object-fit: cover;
 }
 
-/* A thin see-through dark brown layer over the whole photo, a little deeper
-   behind the words so they stay readable on any photo. */
+/* A see-through dark brown layer, deep behind the words on the left so they
+   stay readable, and fading out on the right so the photo keeps its colours. */
 .hero-photo::after {
   position: absolute;
   inset: 0;
-  background: linear-gradient(90deg, rgb(74 46 43 / 78%) 0%, rgb(74 46 43 / 58%) 45%, rgb(74 46 43 / 42%) 75%);
+  background: linear-gradient(90deg, rgb(74 46 43 / 78%) 0%, rgb(74 46 43 / 55%) 35%, rgb(74 46 43 / 15%) 60%, rgb(74 46 43 / 5%) 100%);
   content: "";
 }
 
@@ -554,13 +554,19 @@ img {
     min-height: 0;
   }
 
+  /* Wider than a square, and lined up on the right, where the candles sit
+     because the words take the left on computers. */
   .hero-photo {
     position: relative;
-    aspect-ratio: 1;
+    aspect-ratio: 4 / 3;
+  }
+
+  .hero-photo img {
+    object-position: right center;
   }
 
   .hero-photo::after {
-    background: rgb(74 46 43 / 35%);
+    background: rgb(74 46 43 / 12%);
   }
 
   .hero-with-photo .hero-copy {
