@@ -276,12 +276,6 @@ img {
   font-size: 14px;
 }
 
-@media (min-width: 1200px) {
-  .desktop-nav a {
-    font-size: 16px;
-  }
-}
-
 /* Keeps the bigger menu on one line on narrower computer screens. */
 @media (min-width: 1081px) and (max-width: 1300px) {
   .desktop-nav {
