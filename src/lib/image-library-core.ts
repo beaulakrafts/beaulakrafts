@@ -23,7 +23,8 @@ export async function listImages(client: Queryable): Promise<LibraryImageRow[]> 
               '{}'
             ) AS products,
             ARRAY(
-              SELECT DISTINCT CASE
+              SELECT place FROM (
+              SELECT CASE
                 WHEN w.content_key = 'homepage' AND m.slot_key = 'hero-mobile' THEN 'Home page top photo (phones)'
                 WHEN w.content_key = 'homepage' THEN 'Home page top photo (computers)'
                 WHEN w.content_key = 'homepage.draft' THEN 'Home page draft (not published)'
@@ -40,6 +41,11 @@ export async function listImages(client: Queryable): Promise<LibraryImageRow[]> 
                     WHERE lw.content_key = 'homepage' AND live.media_asset_id = asset.id
                   )
                 )
+              UNION
+              SELECT 'Category cover: ' || c.name
+              FROM categories AS c
+              WHERE c.cover_media_id = asset.id
+              ) AS used_in (place)
               ORDER BY 1
             ) AS places
      FROM media_assets AS asset
@@ -144,6 +150,9 @@ export async function deleteImageRecord(client: Queryable, imageId: string) {
        AND NOT EXISTS (
          SELECT 1 FROM website_content_media AS media WHERE media.media_asset_id = asset.id
        )
+       AND NOT EXISTS (
+         SELECT 1 FROM categories AS c WHERE c.cover_media_id = asset.id
+       )
      RETURNING asset.bucket_name, asset.object_key, asset.original_object_key`,
     [imageId],
   );
@@ -156,6 +165,6 @@ export async function deleteImageRecord(client: Queryable, imageId: string) {
   }
   const existing = await client.query(`SELECT id FROM media_assets WHERE id = $1`, [imageId]);
   throw existing.rows.length
-    ? new ProductCatalogError(409, "This photo is used by a product, on your home page or in your Christmas theme, so it was kept.")
+    ? new ProductCatalogError(409, "This photo is used by a product, on your home page, as a category cover or in your Christmas theme, so it was kept.")
     : new ProductCatalogError(404, "This photo has already been deleted. Reload the page.");
 }

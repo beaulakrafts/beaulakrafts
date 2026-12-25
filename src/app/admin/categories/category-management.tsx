@@ -1,7 +1,9 @@
 "use client";
 
+import Image from "next/image";
 import { useState, type FormEvent } from "react";
 import type { CategoryRecord } from "@/lib/category-catalog";
+import { ImagePicker } from "../images/image-picker";
 
 type FormState = {
   name: string;
@@ -9,6 +11,8 @@ type FormState = {
   description: string;
   sortOrder: string;
   isActive: boolean;
+  coverImageId: string;
+  coverUrl: string;
 };
 
 const emptyForm: FormState = {
@@ -17,6 +21,8 @@ const emptyForm: FormState = {
   description: "",
   sortOrder: "0",
   isActive: true,
+  coverImageId: "",
+  coverUrl: "",
 };
 
 export function CategoryManagement({
@@ -30,6 +36,7 @@ export function CategoryManagement({
   const [busyId, setBusyId] = useState<string | "save" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [picking, setPicking] = useState(false);
 
   async function refresh() {
     const response = await fetch("/api/admin/categories", {
@@ -56,6 +63,8 @@ export function CategoryManagement({
       description: category.description ?? "",
       sortOrder: String(category.sortOrder),
       isActive: category.isActive,
+      coverImageId: category.coverImageId ?? "",
+      coverUrl: category.coverUrl ?? "",
     });
     setMessage("");
     setError("");
@@ -86,6 +95,7 @@ export function CategoryManagement({
             description: form.description,
             sortOrder: form.sortOrder.trim() === "" ? undefined : sortOrder,
             isActive: form.isActive,
+            coverImageId: form.coverImageId || null,
           }),
         },
       );
@@ -274,6 +284,33 @@ export function CategoryManagement({
               <option value="inactive">Inactive</option>
             </select>
           </div>
+          <div className="category-form-field category-form-wide season-photo category-cover-field">
+            <span className="season-photo-label">Cover photo (home page card)</span>
+            {form.coverUrl ? (
+              <Image alt="" height={120} src={form.coverUrl} unoptimized width={120} />
+            ) : (
+              <p className="settings-note">
+                No cover chosen, so the home page card shows one of this category&apos;s product photos.
+              </p>
+            )}
+            <p className="settings-note">
+              Best size: 1200 × 1200 pixels (square), as a JPG under 300 KB. The card shows it as a square.
+            </p>
+            <div className="season-photo-actions">
+              <button className="settings-button-secondary" onClick={() => setPicking(true)} type="button">
+                Choose from Images
+              </button>
+              {form.coverImageId && (
+                <button
+                  className="settings-button-secondary"
+                  onClick={() => setForm({ ...form, coverImageId: "", coverUrl: "" })}
+                  type="button"
+                >
+                  Remove cover
+                </button>
+              )}
+            </div>
+          </div>
           <div className="category-form-actions category-form-wide">
             <button
               className="product-button product-button-primary"
@@ -314,6 +351,7 @@ export function CategoryManagement({
                   <th scope="col">Name</th>
                   <th scope="col">Slug</th>
                   <th scope="col">Description</th>
+                  <th scope="col">Cover</th>
                   <th scope="col">Status</th>
                   <th scope="col">Products</th>
                   <th scope="col">Actions</th>
@@ -326,6 +364,20 @@ export function CategoryManagement({
                     <td>{category.name}</td>
                     <td>{category.slug}</td>
                     <td>{category.description ?? "—"}</td>
+                    <td>
+                      {category.coverUrl ? (
+                        <Image
+                          alt={`Cover photo for ${category.name}`}
+                          className="category-cover-thumb"
+                          height={44}
+                          src={category.coverUrl}
+                          unoptimized
+                          width={44}
+                        />
+                      ) : (
+                        "Automatic"
+                      )}
+                    </td>
                     <td>
                       <span
                         className={
@@ -378,6 +430,17 @@ export function CategoryManagement({
           </div>
         )}
       </section>
+      {picking && (
+        <ImagePicker
+          limit={1}
+          onChoose={([image]) => {
+            setForm((current) => ({ ...current, coverImageId: image.id, coverUrl: image.url }));
+            setPicking(false);
+          }}
+          onClose={() => setPicking(false)}
+          usedIds={[]}
+        />
+      )}
     </div>
   );
 }

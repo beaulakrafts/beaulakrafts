@@ -35,3 +35,20 @@ test("a photo is shared when it is the only one, and a category without photos i
     ["creations", "bouquet"],
   ]);
 });
+
+test("a cover chosen in the admin is used, and other cards avoid repeating it", () => {
+  const products = [item("cover", "creations", ["jars"]), item("jar", "jars"), item("teddy", "creations")];
+  const covers = new Map([["jars", "cover"]]);
+  assert.deepEqual(
+    withCategoryPhotos([jars, creations], products, covers).map(({ id, image }) => [id, image]),
+    [["jars", "cover"], ["creations", "teddy"]],
+  );
+});
+
+test("a category with a cover but no photographed products still gets its cover", () => {
+  const covers = new Map([["jars", "cover"]]);
+  assert.deepEqual(
+    withCategoryPhotos([jars], [], covers).map(({ id, image }) => [id, image]),
+    [["jars", "cover"]],
+  );
+});

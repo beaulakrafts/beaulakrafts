@@ -42,7 +42,13 @@ test("parseCategoryInput normalises and defaults fields", () => {
     description: null,
     sortOrder: 0,
     isActive: true,
+    coverImageId: null,
   });
+  assert.equal(
+    parseCategoryInput({ name: "A", coverImageId: "6F9619FF-8B86-4D01-B42D-00CF4FC964FF" }).coverImageId,
+    "6f9619ff-8b86-4d01-b42d-00cf4fc964ff",
+  );
+  assert.equal(parseCategoryInput({ name: "A", coverImageId: "" }).coverImageId, null);
   assert.equal(
     parseCategoryInput({ name: "A", slug: "Custom-Slug", description: "  " })
       .slug,
@@ -63,6 +69,8 @@ test("parseCategoryInput rejects invalid input", () => {
     { name: "A", sortOrder: "2" },
     { name: "A", isActive: "yes" },
     { name: "A", description: "x".repeat(1001) },
+    { name: "A", coverImageId: "not-a-photo" },
+    { name: "A", coverImageId: 5 },
   ]) {
     assert.throws(() => parseCategoryInput(body), CategoryValidationError);
   }

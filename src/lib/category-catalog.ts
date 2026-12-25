@@ -12,6 +12,7 @@ import {
 } from "@/lib/category-validation";
 import { deleteCategoryRecord } from "@/lib/category-core";
 import { db } from "@/lib/db";
+import { getProductImageUrl } from "@/lib/product-media";
 import { listedInCategory } from "@/lib/public-product-filter";
 
 export type CategoryRecord = {
@@ -22,6 +23,8 @@ export type CategoryRecord = {
   sortOrder: number;
   isActive: boolean;
   productCount: number;
+  coverImageId: string | null;
+  coverUrl: string | null;
 };
 
 export class CategoryCatalogError extends Error {
@@ -59,12 +62,16 @@ export async function getCategoryManagementData(): Promise<CategoryRecord[]> {
     sort_order: number;
     is_active: boolean;
     product_count: string;
+    cover_media_id: string | null;
+    cover_key: string | null;
   }>(
     `SELECT c.id, c.name, c.slug, c.description, c.sort_order, c.is_active,
-            COUNT(p.id)::text AS product_count
+            COUNT(p.id)::text AS product_count,
+            c.cover_media_id, cover.object_key AS cover_key
      FROM categories AS c
+     LEFT JOIN media_assets AS cover ON cover.id = c.cover_media_id
      LEFT JOIN products AS p ON ${listedInCategory("c.id")} AND p.removed_at IS NULL
-     GROUP BY c.id
+     GROUP BY c.id, cover.object_key
      ORDER BY c.sort_order, lower(btrim(c.name)), c.id`,
   );
 
@@ -76,6 +83,8 @@ export async function getCategoryManagementData(): Promise<CategoryRecord[]> {
     sortOrder: row.sort_order,
     isActive: row.is_active,
     productCount: Number(row.product_count),
+    coverImageId: row.cover_media_id,
+    coverUrl: row.cover_key ? getProductImageUrl(row.cover_key) : null,
   }));
 }
 
@@ -86,8 +95,8 @@ export async function createCategory(body: unknown) {
 
   try {
     const result = await db.query<{ id: string }>(
-      `INSERT INTO categories (name, slug, description, sort_order, is_active)
-       VALUES ($1, $2, $3, $4, $5)
+      `INSERT INTO categories (name, slug, description, sort_order, is_active, cover_media_id)
+       VALUES ($1, $2, $3, $4, $5, $6)
        RETURNING id`,
       [
         input.name,
@@ -95,6 +104,7 @@ export async function createCategory(body: unknown) {
         input.description,
         input.sortOrder,
         input.isActive,
+        input.coverImageId,
       ],
     );
     revalidateStorefront();
@@ -114,7 +124,7 @@ export async function updateCategory(id: string, body: unknown) {
     const result = await db.query<{ id: string }>(
       `UPDATE categories
        SET name = $2, slug = $3, description = $4, sort_order = $5,
-           is_active = $6, updated_at = now()
+           is_active = $6, cover_media_id = $7, updated_at = now()
        WHERE id = $1
        RETURNING id`,
       [
@@ -124,6 +134,7 @@ export async function updateCategory(id: string, body: unknown) {
         input.description,
         input.sortOrder,
         input.isActive,
+        input.coverImageId,
       ],
     );
     if (result.rowCount !== 1) {
@@ -217,6 +228,10 @@ function normalizeDatabaseError(error: unknown) {
       );
     }
     return new CategoryCatalogError(409, "This category already exists.");
+  }
+  // The chosen cover photo was deleted from Images in the meantime.
+  if (databaseError.code === "23503" && databaseError.constraint === "categories_cover_media_id_fkey") {
+    return new CategoryCatalogError(409, "That cover photo is no longer in Images. Choose another one.");
   }
   // A product was added to the category at the same moment.
   if (databaseError.code === "23503" || databaseError.code === "23001") {

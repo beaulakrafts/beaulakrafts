@@ -4,6 +4,8 @@ export type CategoryInput = {
   description: string | null;
   sortOrder: number;
   isActive: boolean;
+  // The cover photo for the home page card, from Images. Null means automatic.
+  coverImageId: string | null;
 };
 
 export class CategoryValidationError extends Error {
@@ -14,6 +16,8 @@ export class CategoryValidationError extends Error {
 }
 
 const SLUG_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/;
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const MAX_SORT_ORDER = 1_000_000;
 
 export function slugify(value: string) {
@@ -93,5 +97,13 @@ export function parseCategoryInput(body: unknown): CategoryInput {
     isActive = raw.isActive;
   }
 
-  return { name, slug, description, sortOrder, isActive };
+  let coverImageId: string | null = null;
+  if (raw.coverImageId !== undefined && raw.coverImageId !== null && raw.coverImageId !== "") {
+    if (typeof raw.coverImageId !== "string" || !UUID_PATTERN.test(raw.coverImageId)) {
+      throw new CategoryValidationError("Choose a valid cover photo.");
+    }
+    coverImageId = raw.coverImageId.toLowerCase();
+  }
+
+  return { name, slug, description, sortOrder, isActive, coverImageId };
 }

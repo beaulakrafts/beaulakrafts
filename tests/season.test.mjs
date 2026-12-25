@@ -104,6 +104,7 @@ test("the database change adds tags, and a hero photo in use cannot be deleted",
     "20261205230000_website_content",
     "20261217200000_seasonal_theme",
     "20261225120000_photo_protection",
+    "20261226120000_category_cover",
   ]) await run(name);
 
   const column = await db.query("SELECT is_nullable, column_default FROM information_schema.columns WHERE table_name = 'products' AND column_name = 'tags'");

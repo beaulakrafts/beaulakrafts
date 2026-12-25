@@ -26,6 +26,7 @@ before(async () => {
     "20261205225100_admin_catalog_foundation",
     "20261205225200_products_images_main_image",
     "20261225120000_photo_protection",
+    "20261226120000_category_cover",
   ]) {
     const statements = [];
     require(`../migrations/${name}.js`).up({ sql: (statement) => statements.push(statement) });
@@ -42,6 +43,8 @@ before(async () => {
   ids.website = await addAsset("website.jpg");
   ids.phone = await addAsset("phone.jpg");
   ids.draft = await addAsset("draft.jpg");
+  ids.cover = await addAsset("cover.jpg");
+  await db.query("UPDATE categories SET cover_media_id = $1 WHERE id = $2", [ids.cover, category.rows[0].id]);
   const link = (key, asset, slot) => db.query(
     `INSERT INTO website_content_media (website_content_id, media_asset_id, slot_key)
      SELECT id, $2, $3 FROM website_content WHERE content_key = $1`, [key, asset, slot]);
@@ -72,7 +75,7 @@ after(() => db.close());
 
 test("lists every photo once with the current products that use it", async () => {
   const images = new Map((await listImages(db)).map((image) => [image.id, image]));
-  assert.equal(images.size, 5);
+  assert.equal(images.size, 6);
   assert.deepEqual(images.get(ids.used).products, ["Lily", "Peony"]);
   assert.deepEqual(images.get(ids.free).products, []);
   assert.deepEqual(images.get(ids.free).places, []);
@@ -80,6 +83,7 @@ test("lists every photo once with the current products that use it", async () =>
   assert.deepEqual(images.get(ids.website).places, ["Christmas photo", "Home page top photo (computers)"]);
   assert.deepEqual(images.get(ids.phone).places, ["Home page top photo (phones)"]);
   assert.deepEqual(images.get(ids.draft).places, ["Home page draft (not published)"]);
+  assert.deepEqual(images.get(ids.cover).places, ["Category cover: Jar"]);
   assert.equal(images.get(ids.free).objectKey, "products/free.jpg");
 });
 
@@ -117,6 +121,7 @@ test("deletes only photos that nothing uses", async () => {
   await assert.rejects(remove(ids.website), { status: 409 });
   await assert.rejects(remove(ids.phone), { status: 409 });
   await assert.rejects(remove(ids.draft), { status: 409 });
+  await assert.rejects(remove(ids.cover), { status: 409 });
   assert.deepEqual(await remove(ids.free), {
     bucketName: "photos",
     objectKey: "products/free.jpg",
@@ -124,7 +129,7 @@ test("deletes only photos that nothing uses", async () => {
   });
   await assert.rejects(remove(ids.free), { status: 404 });
   await assert.rejects(remove("nope"), { status: 404 });
-  assert.equal((await listImages(db)).length, 4);
+  assert.equal((await listImages(db)).length, 5);
 });
 
 test("a photo only removed products use can be deleted, and a refusal changes nothing", async () => {

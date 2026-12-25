@@ -17,6 +17,7 @@ import { UspStrip } from "../components/usp-strip";
 import { withCategoryPhotos } from "@/lib/category-photos";
 import type { HomepageSectionId } from "@/lib/content-validation";
 import {
+  getCategoryCovers,
   getPublicCategories,
   getPublicProducts,
 } from "@/lib/public-catalog";
@@ -37,11 +38,12 @@ export const dynamic = "force-dynamic";
 export default async function Home() {
   const closed = await shopClosedPage();
   if (closed) return closed;
-  const [products, categories, content, season] = await Promise.all([
+  const [products, categories, content, season, covers] = await Promise.all([
     getPublicProducts(),
     getPublicCategories(),
     getHomepageContent(),
     getSeason(),
+    getCategoryCovers(),
   ]);
 
   // Featured selections that are no longer public are skipped.
@@ -52,7 +54,7 @@ export default async function Home() {
     const image = product.images.find((item) => item.url !== null)?.url;
     return image ? [{ id: product.id, product, image }] : [];
   });
-  const categoryCards = withCategoryPhotos(categories, photographed);
+  const categoryCards = withCategoryPhotos(categories, photographed, covers);
   const featuredCategories = content.collections.categoryIds.length
     ? pick(categoryCards, content.collections.categoryIds)
     : categoryCards.slice(0, 4);

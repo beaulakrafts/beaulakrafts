@@ -228,6 +228,16 @@ export const getPublicCategories = cache(async (): Promise<PublicCategory[]> => 
   return result.rows;
 });
 
+// The cover photo chosen in the admin for each category, by category id.
+export async function getCategoryCovers(): Promise<Map<string, string>> {
+  const result = await db.query<{ id: string; object_key: string }>(
+    `SELECT c.id, cover.object_key
+     FROM categories AS c
+     JOIN media_assets AS cover ON cover.id = c.cover_media_id`,
+  );
+  return new Map(result.rows.map((row) => [row.id, getProductImageUrl(row.object_key)]));
+}
+
 // When each product and category last changed, for the sitemap. A category also
 // changes when one of its products does.
 export async function getLastChanged(): Promise<Map<string, Date>> {
