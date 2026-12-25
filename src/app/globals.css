@@ -272,6 +272,29 @@ img {
   color: var(--label);
 }
 
+.desktop-nav a {
+  font-size: 14px;
+}
+
+@media (min-width: 1200px) {
+  .desktop-nav a {
+    font-size: 16px;
+  }
+}
+
+/* Keeps the bigger menu on one line on narrower computer screens. */
+@media (min-width: 1081px) and (max-width: 1300px) {
+  .desktop-nav {
+    column-gap: 18px;
+  }
+}
+
+/* The page you are on: its menu link turns deep amber (5.4:1 on the header). */
+.desktop-nav a[aria-current="page"],
+.mobile-nav a[aria-current="page"] {
+  color: #a0561a;
+}
+
 .header-actions {
   display: flex;
   grid-column: 3;
@@ -472,6 +495,7 @@ img {
 
 .mobile-nav a {
   padding: 12px 0;
+  font-size: 14px;
   border-bottom: 1px solid var(--line);
 }
 

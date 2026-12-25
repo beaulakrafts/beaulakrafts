@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { BrandMark } from "./brand-mark";
 import { HeaderSearch } from "./header-search";
 import { AccountIcon, BagIcon, MenuIcon } from "./icons";
@@ -25,10 +26,16 @@ function NavigationLinks({ categories, slim = false }: { categories: PublicCateg
         { label: "Our Story", href: "/our-story" },
         { label: "Track Order", href: "/track-order" },
       ];
+  const pathname = usePathname();
   return (
     <>
       {links.map((link) => (
-        <Link href={link.href} key={link.href} prefetch>
+        <Link
+          aria-current={pathname === link.href ? "page" : undefined}
+          href={link.href}
+          key={link.href}
+          prefetch
+        >
           {link.label}
         </Link>
       ))}
