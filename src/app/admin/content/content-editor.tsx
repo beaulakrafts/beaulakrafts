@@ -426,7 +426,7 @@ export function ContentEditor(props: Props) {
             {photoField("imageId", "Photo", "No photo chosen, so the hero shows your first bestseller's photo.",
               "Best size: 1600 × 650 pixels, a wide photo, as a JPG under 300 KB. Keep the candles in the right half: on computers the words sit on the left, and phones show only the right part of the photo unless you choose a phone photo below. A little of the top and bottom may be cut off on computers.")}
             {photoField("mobileImageId", "Phone photo (optional)", "No phone photo chosen, so phones show the right part of the photo above.",
-              "Best size: 1200 × 900 pixels (4 by 3), as a JPG under 300 KB. Phones show the whole photo above the words, so the candles can sit in the middle.")}
+              "Best size: 1200 × 1600 pixels, an upright photo (3 by 4), as a JPG under 300 KB. On phones the words sit on the bottom part of the photo, so keep the candles in the top half.")}
             {(content.hero.imageId || content.hero.mobileImageId) &&
               field("hero-image-alt", "Describe the photo (for people who cannot see it)", content.hero.imageAlt, (v) => setText("hero", "imageAlt", v), { max: 160, wide: true })}
           </div>

@@ -548,29 +548,24 @@ img {
 }
 
 @media (max-width: 760px) {
+  /* On phones the words sit on the photo too, at the bottom, over a brown
+     layer that is deepest at the bottom so they stay readable. */
   .hero-with-photo {
-    display: block;
-    min-height: 0;
-  }
-
-  /* Wider than a square, and lined up on the right, where the candles sit
-     because the words take the left on computers. */
-  .hero-photo {
-    position: relative;
-    aspect-ratio: 4 / 3;
+    min-height: 500px;
+    align-items: flex-end;
   }
 
   .hero-photo img {
     object-position: right center;
   }
 
-  /* A photo made for phones is shown whole, centred. */
+  /* A photo made for phones is shown centred. */
   .hero-photo-has-mobile img {
     object-position: center;
   }
 
   .hero-photo::after {
-    background: rgb(74 46 43 / 12%);
+    background: linear-gradient(0deg, rgb(74 46 43 / 82%) 0%, rgb(74 46 43 / 55%) 40%, rgb(74 46 43 / 10%) 75%, rgb(74 46 43 / 0%) 100%);
   }
 
   .hero-with-photo .hero-copy {
