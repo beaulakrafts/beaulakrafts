@@ -661,42 +661,28 @@ img {
   color: var(--white);
 }
 
-/* Buttons: the colour glides in from the left, with a small lift and a press. */
+/* Buttons: on hover the border gets thicker and the button grows very
+   slightly. The colours stay the same. The thicker border is drawn inside
+   the button, so nothing around it moves. */
 .button,
 .card-button,
 .product-cart-button {
-  background-image: linear-gradient(var(--button-fill, var(--brand-hover)), var(--button-fill, var(--brand-hover)));
-  background-position: left;
-  background-repeat: no-repeat;
-  background-size: 0 100%;
-  transition: background-size 350ms ease, color 250ms ease, transform 200ms ease, box-shadow 200ms ease;
+  --button-ring: var(--charcoal);
+  transition: transform 150ms ease;
 }
 
-.button-outline,
-.card-button {
-  --button-fill: var(--brand);
+.card-button,
+.button-outline {
+  --button-ring: var(--brand);
 }
 
 @media (hover: hover) {
   .button:hover:not(:disabled),
   .card-button:hover:not(:disabled),
   .product-cart-button:hover:not(:disabled) {
-    background-size: 100% 100%;
-    box-shadow: 0 6px 16px rgb(0 0 0 / 14%);
-    transform: translateY(-2px);
+    box-shadow: inset 0 0 0 2px var(--button-ring);
+    transform: scale(1.015);
   }
-
-  .button:hover:not(:disabled),
-  .card-button:hover:not(:disabled) {
-    color: var(--white);
-  }
-}
-
-.button:active:not(:disabled),
-.card-button:active:not(:disabled),
-.product-cart-button:active:not(:disabled) {
-  box-shadow: none;
-  transform: scale(0.97);
 }
 
 .text-link {
@@ -1540,16 +1526,6 @@ img {
   font-weight: 500;
   letter-spacing: 0.04em;
   text-transform: none;
-  transition: box-shadow 200ms ease;
-}
-
-/* On hover the outline gets thicker. The shadow draws it inside the button,
-   so nothing around it moves. */
-@media (hover: hover) {
-  .product-cart-controls .product-cart-button:hover:not(:disabled) {
-    box-shadow: inset 0 0 0 2px var(--charcoal);
-    transform: none;
-  }
 }
 
 .product-cart-controls .product-cart-button:focus-visible {
