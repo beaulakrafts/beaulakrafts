@@ -16,6 +16,11 @@ async function readResult<T>(response: Response, fallback: string): Promise<T> {
   return result;
 }
 
+// Everywhere on the website that shows the photo: products first, then other places.
+function usesOf(image: LibraryImage) {
+  return [...image.products, ...(image.places ?? [])];
+}
+
 export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] }) {
   const [images, setImages] = useState(initialImages);
   const [search, setSearch] = useState("");
@@ -165,8 +170,8 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
           file={editing.file}
           initialEdit={editing.start}
           key={editing.image.id}
-          note={editing.image.products.length
-            ? `Saving also changes this photo in: ${editing.image.products.join(", ")}.`
+          note={usesOf(editing.image).length
+            ? `Saving also changes this photo in: ${usesOf(editing.image).join(", ")}.`
             : undefined}
           onApply={(file) => saveEdit(editing.image, file)}
           onClose={() => setEditing(null)}
@@ -273,7 +278,7 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
                   <span className="image-tile-name" title={image.name}>{image.name}</span>
                 )}
                 <span className="image-tile-use">
-                  {image.products.length ? `Used in ${image.products.join(", ")}` : "Not used yet"}
+                  {usesOf(image).length ? `Used in ${usesOf(image).join(", ")}` : "Not used yet"}
                 </span>
                 <span className="image-tile-actions">
                   <button
@@ -295,7 +300,7 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
                   >
                     Rename
                   </button>
-                  {image.products.length === 0 && (
+                  {usesOf(image).length === 0 && (
                     <button
                       aria-label={`Delete ${image.name}`}
                       className="product-remove-image"

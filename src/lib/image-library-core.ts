@@ -10,16 +10,38 @@ export type LibraryImageRow = {
   name: string;
   objectKey: string;
   products: string[];
+  // Other places on the website that show it, such as the home page top photo.
+  places: string[];
 };
 
-// Every saved photo, newest first, with the products that show it.
+// Every saved photo, newest first, with the products and website places that show it.
 export async function listImages(client: Queryable): Promise<LibraryImageRow[]> {
   const result = await client.query(
     `SELECT asset.id, asset.object_key, asset.original_filename,
             COALESCE(
               array_agg(DISTINCT p.name) FILTER (WHERE p.removed_at IS NULL AND p.id IS NOT NULL),
               '{}'
-            ) AS products
+            ) AS products,
+            ARRAY(
+              SELECT DISTINCT CASE
+                WHEN w.content_key = 'homepage' AND m.slot_key = 'hero-mobile' THEN 'Home page top photo (phones)'
+                WHEN w.content_key = 'homepage' THEN 'Home page top photo (computers)'
+                WHEN w.content_key = 'homepage.draft' THEN 'Home page draft (not published)'
+                WHEN w.content_key = 'season' THEN 'Christmas photo'
+                ELSE 'Website content'
+              END
+              FROM website_content_media AS m
+              JOIN website_content AS w ON w.id = m.website_content_id
+              WHERE m.media_asset_id = asset.id
+                AND NOT (
+                  w.content_key = 'homepage.draft' AND EXISTS (
+                    SELECT 1 FROM website_content_media AS live
+                    JOIN website_content AS lw ON lw.id = live.website_content_id
+                    WHERE lw.content_key = 'homepage' AND live.media_asset_id = asset.id
+                  )
+                )
+              ORDER BY 1
+            ) AS places
      FROM media_assets AS asset
      LEFT JOIN product_images AS image ON image.media_asset_id = asset.id
      LEFT JOIN products AS p ON p.id = image.product_id
@@ -32,6 +54,7 @@ export async function listImages(client: Queryable): Promise<LibraryImageRow[]> 
     name: (row.original_filename as string | null) ?? "Photo",
     objectKey: row.object_key as string,
     products: row.products as string[],
+    places: row.places as string[],
   }));
 }
 

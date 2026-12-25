@@ -64,6 +64,7 @@ export async function addLibraryImage(request: Request): Promise<LibraryImage> {
       name: uploaded.originalFilename,
       url: getProductImageUrl(uploaded.objectKey),
       products: [],
+      places: [],
     };
   } catch (error) {
     await discardUpload(uploaded);

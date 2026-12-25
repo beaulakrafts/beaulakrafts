@@ -3,4 +3,5 @@ export type LibraryImage = {
   name: string;
   url: string;
   products: string[];
+  places: string[];
 };

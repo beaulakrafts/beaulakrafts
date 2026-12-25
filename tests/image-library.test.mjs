@@ -31,12 +31,24 @@ before(async () => {
     for (const statement of statements) await db.exec(statement);
   }
   await db.exec(`ALTER TABLE products ADD COLUMN removed_at timestamptz;
-    CREATE TABLE website_content_media (media_asset_id uuid NOT NULL REFERENCES media_assets(id));`);
+    CREATE TABLE website_content (id serial PRIMARY KEY, content_key text NOT NULL);
+    CREATE TABLE website_content_media (website_content_id int NOT NULL REFERENCES website_content(id),
+      media_asset_id uuid NOT NULL REFERENCES media_assets(id), slot_key text NOT NULL);
+    INSERT INTO website_content (content_key) VALUES ('homepage'), ('homepage.draft'), ('season');`);
   const category = await db.query("INSERT INTO categories (name, slug) VALUES ('Jar', 'jar') RETURNING id");
   ids.free = await addAsset("free.jpg");
   ids.used = await addAsset("used.jpg");
   ids.website = await addAsset("website.jpg");
-  await db.query("INSERT INTO website_content_media VALUES ($1)", [ids.website]);
+  ids.phone = await addAsset("phone.jpg");
+  ids.draft = await addAsset("draft.jpg");
+  const link = (key, asset, slot) => db.query(
+    `INSERT INTO website_content_media (website_content_id, media_asset_id, slot_key)
+     SELECT id, $2, $3 FROM website_content WHERE content_key = $1`, [key, asset, slot]);
+  await link("homepage", ids.website, "hero");
+  await link("homepage.draft", ids.website, "hero");
+  await link("season", ids.website, "hero");
+  await link("homepage", ids.phone, "hero-mobile");
+  await link("homepage.draft", ids.draft, "hero");
   for (const [name, removed] of [["Peony", false], ["Lily", false], ["Old", true]]) {
     const product = randomUUID();
     const image = randomUUID();
@@ -59,9 +71,14 @@ after(() => db.close());
 
 test("lists every photo once with the current products that use it", async () => {
   const images = new Map((await listImages(db)).map((image) => [image.id, image]));
-  assert.equal(images.size, 3);
+  assert.equal(images.size, 5);
   assert.deepEqual(images.get(ids.used).products, ["Lily", "Peony"]);
   assert.deepEqual(images.get(ids.free).products, []);
+  assert.deepEqual(images.get(ids.free).places, []);
+  assert.deepEqual(images.get(ids.used).places, []);
+  assert.deepEqual(images.get(ids.website).places, ["Christmas photo", "Home page top photo (computers)"]);
+  assert.deepEqual(images.get(ids.phone).places, ["Home page top photo (phones)"]);
+  assert.deepEqual(images.get(ids.draft).places, ["Home page draft (not published)"]);
   assert.equal(images.get(ids.free).objectKey, "products/free.jpg");
 });
 
@@ -97,13 +114,15 @@ const remove = (id) => db.transaction((tx) => deleteImageRecord(tx, id));
 test("deletes only photos that nothing uses", async () => {
   await assert.rejects(remove(ids.used), { status: 409 });
   await assert.rejects(remove(ids.website), { status: 409 });
+  await assert.rejects(remove(ids.phone), { status: 409 });
+  await assert.rejects(remove(ids.draft), { status: 409 });
   assert.deepEqual(await remove(ids.free), {
     bucketName: "photos",
     objectKey: "products/free.jpg",
   });
   await assert.rejects(remove(ids.free), { status: 404 });
   await assert.rejects(remove("nope"), { status: 404 });
-  assert.equal((await listImages(db)).length, 2);
+  assert.equal((await listImages(db)).length, 4);
 });
 
 test("a photo only removed products use can be deleted, and a refusal changes nothing", async () => {
