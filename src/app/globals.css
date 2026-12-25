@@ -494,10 +494,11 @@ img {
 
 /* With a photo: the photo fills the width and the line sits on its left.
    On phones the line moves under the photo. */
+/* The space grows with the screen width so a 1600 × 650 photo is shown whole. */
 .hero-with-photo {
   position: relative;
   display: flex;
-  min-height: 520px;
+  min-height: max(520px, calc(100vw * 650 / 1600));
   align-items: center;
   background: var(--brand);
 }
@@ -3434,4 +3435,11 @@ summary:active {
   font-family: var(--font-outfit), Arial, sans-serif;
   font-weight: 500;
   letter-spacing: -0.01em;
+}
+
+/* Product photos: no long-press save menu or dragging (see protected-image.tsx). */
+.protected-photo {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  user-select: none;
 }

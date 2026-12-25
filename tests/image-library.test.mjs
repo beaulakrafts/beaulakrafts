@@ -25,6 +25,7 @@ before(async () => {
     "20261205225000_enable_btree_gist",
     "20261205225100_admin_catalog_foundation",
     "20261205225200_products_images_main_image",
+    "20261225120000_photo_protection",
   ]) {
     const statements = [];
     require(`../migrations/${name}.js`).up({ sql: (statement) => statements.push(statement) });
@@ -87,7 +88,7 @@ test("an edited photo replaces the file but stays on its products", async () => 
     bucketName: "photos", objectKey: "products/edited.jpg", contentType: "image/webp",
     byteSize: 20, checksumSha256: "a".repeat(64),
   });
-  assert.deepEqual(await findImage(db, ids.used), { objectKey: "products/edited.jpg", contentType: "image/webp" });
+  assert.deepEqual(await findImage(db, ids.used), { objectKey: "products/edited.jpg", contentType: "image/webp", originalObjectKey: null });
   const image = (await listImages(db)).find(({ id }) => id === ids.used);
   assert.deepEqual([image.name, image.products], ["used.jpg", ["Lily", "Peony"]]);
   await assert.rejects(findImage(db, randomUUID()), { status: 404 });
@@ -119,6 +120,7 @@ test("deletes only photos that nothing uses", async () => {
   assert.deepEqual(await remove(ids.free), {
     bucketName: "photos",
     objectKey: "products/free.jpg",
+    originalObjectKey: null,
   });
   await assert.rejects(remove(ids.free), { status: 404 });
   await assert.rejects(remove("nope"), { status: 404 });

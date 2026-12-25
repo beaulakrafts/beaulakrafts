@@ -31,12 +31,26 @@ const securityHeaders = [
 
 // Shop photos are resized for each screen, but only those from our own storage:
 // an open list would let other sites use up our Netlify allowance.
-const photoHosts = new Set(["pub-fa7e2bd63b1643c7a1f6709268951389.r2.dev"]);
+// Photos now come from beaulakrafts.com/media; the old R2 address stays listed
+// until every saved page and basket has moved over.
+const photoHosts = new Set(["beaulakrafts.com", "pub-fa7e2bd63b1643c7a1f6709268951389.r2.dev"]);
+// A local copy of the site can serve its own photos, for testing.
+const localPhotoSite = process.env.PHOTO_SITE_URL ? new URL(process.env.PHOTO_SITE_URL) : null;
 if (process.env.R2_PUBLIC_BASE_URL) photoHosts.add(new URL(process.env.R2_PUBLIC_BASE_URL).hostname);
 
 const nextConfig: NextConfig = {
   images: {
-    remotePatterns: [...photoHosts].map((hostname) => ({ protocol: "https", hostname, pathname: "/**" })),
+    remotePatterns: [
+      ...[...photoHosts].map((hostname) => ({ protocol: "https" as const, hostname, pathname: "/**" })),
+      ...(localPhotoSite
+        ? [{
+            protocol: localPhotoSite.protocol.replace(":", "") as "http" | "https",
+            hostname: localPhotoSite.hostname,
+            port: localPhotoSite.port,
+            pathname: "/media/**",
+          }]
+        : []),
+    ],
   },
   poweredByHeader: false,
   headers: async () => [{ source: "/:path*", headers: securityHeaders }],

@@ -1,7 +1,9 @@
 import "server-only";
 
+import { SITE_URL } from "@/lib/site-url";
 import { createHash, createHmac, randomUUID } from "node:crypto";
 import sharp from "sharp";
+import { makePublicCopy } from "@/lib/photo-processing";
 
 const IMAGE_TYPES = {
   "image/avif": "avif",
@@ -28,7 +30,10 @@ export class ProductMediaError extends Error {
 
 export type UploadedProductImage = {
   bucketName: string;
+  // The public copy: at most 1600px, WebP, no hidden details.
   objectKey: string;
+  // The untouched upload, never shown on the website.
+  originalObjectKey: string;
   originalFilename: string;
   contentType: keyof typeof IMAGE_TYPES;
   byteSize: number;
@@ -94,6 +99,8 @@ function getR2Configuration() {
   };
 }
 
+const EMPTY_SHA256 = createHash("sha256").update(Buffer.alloc(0)).digest("hex");
+
 function encodeObjectPathSegment(value: string) {
   return encodeURIComponent(value).replace(/[!'()*]/g, (character) =>
     `%${character.charCodeAt(0).toString(16).toUpperCase()}`,
@@ -101,7 +108,7 @@ function encodeObjectPathSegment(value: string) {
 }
 
 function requestSignature(
-  method: "PUT" | "DELETE",
+  method: "GET" | "PUT" | "DELETE",
   objectKey: string,
   bodyHash: string,
   contentType?: string,
@@ -320,26 +327,82 @@ export async function uploadProductImage(file: File): Promise<UploadedProductIma
     file.type as keyof typeof IMAGE_TYPES,
     bytes,
   );
-  const objectKey = `products/${randomUUID()}.${extension}`;
-  const checksumSha256 = createHash("sha256")
-    .update(normalizedBytes)
-    .digest("hex");
-  const config = await sendR2Request(
-    "PUT",
-    objectKey,
-    normalizedBytes,
-    file.type,
-  );
+  let publicCopy: Buffer;
+  try {
+    publicCopy = await makePublicCopy(normalizedBytes);
+  } catch {
+    // Never fall back to the original: if processing fails, nothing is saved.
+    throw new ProductMediaError(
+      500,
+      "The photo could not be processed, so it was not saved. Please try again or use another photo.",
+    );
+  }
+
+  const id = randomUUID();
+  const keys = {
+    objectKey: `products/${id}.webp`,
+    originalObjectKey: `originals/${id}.${extension}`,
+  };
+  const saved: string[] = [];
+  let bucketName = "";
+  try {
+    for (const [key, body, type] of [
+      [keys.originalObjectKey, bytes, file.type],
+      [keys.objectKey, publicCopy, "image/webp"],
+    ] as const) {
+      bucketName = (await sendR2Request("PUT", key, body, type)).bucketName;
+      saved.push(key);
+    }
+  } catch (error) {
+    await Promise.all(saved.map((key) => deleteProductImageObject(key).catch(() => undefined)));
+    throw error;
+  }
 
   return {
-    bucketName: config.bucketName,
-    objectKey,
+    bucketName,
+    ...keys,
     originalFilename: file.name.slice(0, 255),
-    contentType: file.type as keyof typeof IMAGE_TYPES,
-    byteSize: normalizedBytes.byteLength,
-    checksumSha256,
+    contentType: "image/webp",
+    byteSize: publicCopy.byteLength,
+    checksumSha256: createHash("sha256").update(publicCopy).digest("hex"),
   };
 }
+
+// Deletes every stored file of a photo; a missing key is skipped.
+export async function deletePhotoFiles(
+  bucketName: string | undefined,
+  keys: (string | null | undefined)[],
+) {
+  await Promise.all(
+    keys.filter((key): key is string => Boolean(key)).map((key) => deleteProductImageObject(key, bucketName)),
+  );
+}
+
+// Reads a stored file straight from storage, for the photo address on
+// beaulakrafts.com and for opening the original in the photo editor.
+export async function readStoredPhoto(objectKey: string, bucketName?: string) {
+  const signed = requestSignature("GET", objectKey, EMPTY_SHA256, undefined, bucketName);
+  const response = await fetch(signed.url, {
+    headers: signed.headers,
+    cache: "no-store",
+    signal: AbortSignal.timeout(10_000),
+  }).catch(() => null);
+  if (!response) throw new ProductMediaError(502, "The photo could not be opened. Please try again.");
+  if (response.status === 404) {
+    await response.body?.cancel();
+    return null;
+  }
+  if (!response.ok) {
+    await response.body?.cancel();
+    throw new ProductMediaError(502, `Cloudflare R2 rejected an image request (${response.status}).`);
+  }
+  return {
+    bytes: Buffer.from(await response.arrayBuffer()),
+    contentType: response.headers.get("content-type") ?? "application/octet-stream",
+  };
+}
+
+
 
 export async function deleteProductImageObject(
   objectKey: string,
@@ -354,8 +417,9 @@ export async function deleteProductImageObject(
   );
 }
 
+// Photos are served from beaulakrafts.com/media, which can refuse other websites.
 export function getProductImageUrl(objectKey: string) {
-  const publicBaseUrl = getPublicBaseUrl();
+  const publicBaseUrl = `${process.env.PHOTO_SITE_URL ?? SITE_URL}/media`;
   return `${publicBaseUrl}/${objectKey
     .split("/")
     .map(encodeObjectPathSegment)

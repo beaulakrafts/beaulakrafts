@@ -28,12 +28,13 @@ import {
   syncBulkPricingTiers,
 } from "@/lib/bulk-pricing";
 import {
-  deleteProductImageObject,
+  deletePhotoFiles,
   getProductImageUrl,
   uploadProductImage,
   ProductMediaError,
   type UploadedProductImage,
 } from "@/lib/product-media";
+import { PROTECTION_VERSION } from "@/lib/photo-config";
 import {
   type ProductImageFile,
   type ProductRecord,
@@ -499,9 +500,10 @@ async function persistProduct(
         const media = await client.query<{ id: string }>(
           `INSERT INTO media_assets (
              bucket_name, object_key, original_filename, content_type,
-             byte_size, checksum_sha256, uploaded_by
+             byte_size, checksum_sha256, uploaded_by,
+             original_object_key, protection_version
            )
-           VALUES ($1, $2, $3, $4, $5, $6, $7)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
            RETURNING id`,
           [
             uploaded.bucketName,
@@ -511,6 +513,8 @@ async function persistProduct(
             uploaded.byteSize,
             uploaded.checksumSha256,
             adminUserId,
+            uploaded.originalObjectKey,
+            PROTECTION_VERSION,
           ],
         );
         mediaAssetId = media.rows[0].id;
@@ -625,7 +629,10 @@ async function persistProduct(
     }
     for (const uploaded of uploadedImages.values()) {
       try {
-        await deleteProductImageObject(uploaded.objectKey, uploaded.bucketName);
+        await deletePhotoFiles(uploaded.bucketName, [
+          uploaded.objectKey,
+          uploaded.originalObjectKey,
+        ]);
       } catch (cleanupError) {
         console.error(
           "Failed to remove an orphaned product image after a database rollback.",

@@ -1,5 +1,5 @@
-import Image from "next/image";
 import Link from "next/link";
+import { ProtectedImage as Image } from "@/components/protected-image";
 import { CardCartButton } from "@/components/card-cart-button";
 import { ProductArt } from "@/components/product-art";
 import { formatPrice } from "@/lib/format-price";

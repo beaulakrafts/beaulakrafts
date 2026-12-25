@@ -78,7 +78,7 @@ export async function Footer({
         </div>
       </div>
       <div className="footer-bottom">
-        <span>© {new Date().getFullYear()} BeaulaKrafts</span>
+        <span>© {new Date().getFullYear()} BeaulaKrafts. All rights reserved.</span>
       </div>
       {!noticeSeen(cookieStore.get(NOTICE_COOKIE)?.value, policy.version) && (
         <CookieNotice text={policy.notice} />

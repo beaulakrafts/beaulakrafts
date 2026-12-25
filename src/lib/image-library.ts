@@ -7,12 +7,14 @@ import { deleteImageRecord, findImage, listImages, renameImage, replaceImageFile
 import { ProductCatalogError } from "@/lib/product-input";
 import {
   ProductMediaError,
-  deleteProductImageObject,
+  deletePhotoFiles,
   getProductImageUrl,
+  readStoredPhoto,
   uploadProductImage,
   type UploadedProductImage,
 } from "@/lib/product-media";
 import type { LibraryImage } from "@/app/admin/images/library-image";
+import { PROTECTION_VERSION } from "@/lib/photo-config";
 
 export async function getImageLibrary(): Promise<LibraryImage[]> {
   await requireAdmin();
@@ -31,8 +33,8 @@ async function uploadFromForm(request: Request) {
   return uploadProductImage(file);
 }
 
-async function discardUpload({ objectKey, bucketName }: UploadedProductImage) {
-  await deleteProductImageObject(objectKey, bucketName).catch((error) =>
+async function discardUpload({ objectKey, originalObjectKey, bucketName }: UploadedProductImage) {
+  await deletePhotoFiles(bucketName, [objectKey, originalObjectKey]).catch((error) =>
     console.error("An unsaved photo was left in storage.", error),
   );
 }
@@ -45,9 +47,10 @@ export async function addLibraryImage(request: Request): Promise<LibraryImage> {
     const result = await db.query<{ id: string }>(
       `INSERT INTO media_assets (
          bucket_name, object_key, original_filename, content_type,
-         byte_size, checksum_sha256, uploaded_by
+         byte_size, checksum_sha256, uploaded_by,
+         original_object_key, protection_version
        )
-       VALUES ($1, $2, $3, $4, $5, $6, $7)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
        RETURNING id`,
       [
         uploaded.bucketName,
@@ -57,6 +60,8 @@ export async function addLibraryImage(request: Request): Promise<LibraryImage> {
         uploaded.byteSize,
         uploaded.checksumSha256,
         adminUserId,
+        uploaded.originalObjectKey,
+        PROTECTION_VERSION,
       ],
     );
     return {
@@ -72,20 +77,17 @@ export async function addLibraryImage(request: Request): Promise<LibraryImage> {
   }
 }
 
-// The browser may only edit a photo that comes from this site, so it is passed through here.
+// The photo editor opens the untouched original, so edits start from the full-quality file.
 export async function openLibraryImage(imageId: string): Promise<Response> {
   await requireAdmin();
   await requirePermission("products.update");
-  const { objectKey, contentType } = await findImage(db, imageId);
-  const photo = await fetch(getProductImageUrl(objectKey), {
-    cache: "no-store",
-    signal: AbortSignal.timeout(8_000),
-  }).catch(() => null);
-  if (!photo?.ok) {
+  const { objectKey, originalObjectKey } = await findImage(db, imageId);
+  const photo = await readStoredPhoto(originalObjectKey ?? objectKey);
+  if (!photo) {
     throw new ProductMediaError(502, "The photo could not be opened. Please try again.");
   }
-  return new Response(photo.body, {
-    headers: { "Content-Type": contentType, "Cache-Control": "private, no-store" },
+  return new Response(new Uint8Array(photo.bytes), {
+    headers: { "Content-Type": photo.contentType, "Cache-Control": "private, no-store" },
   });
 }
 
@@ -96,7 +98,7 @@ export async function replaceLibraryImage(imageId: string, request: Request) {
   await findImage(db, imageId);
   const uploaded = await uploadFromForm(request);
   try {
-    await replaceImageFile(db, imageId, uploaded);
+    await replaceImageFile(db, imageId, { ...uploaded, protectionVersion: PROTECTION_VERSION });
   } catch (error) {
     await discardUpload(uploaded);
     throw error;
@@ -126,9 +128,9 @@ export async function removeLibraryImage(imageId: string) {
   } finally {
     client.release();
   }
-  const { bucketName, objectKey } = deleted;
+  const { bucketName, objectKey, originalObjectKey } = deleted;
   // The photo is already gone from the library; a leftover file is harmless.
-  await deleteProductImageObject(objectKey, bucketName).catch((error) =>
+  await deletePhotoFiles(bucketName, [objectKey, originalObjectKey]).catch((error) =>
     console.error("A deleted photo was left in storage.", { objectKey, error }),
   );
   return { id: imageId };

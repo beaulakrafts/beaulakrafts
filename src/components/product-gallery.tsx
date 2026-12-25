@@ -1,6 +1,6 @@
 "use client";
 
-import Image from "next/image";
+import { ProtectedImage as Image } from "@/components/protected-image";
 import { useEffect, useRef, useState } from "react";
 
 const SIZES = "(max-width: 760px) 100vw, 52vw";

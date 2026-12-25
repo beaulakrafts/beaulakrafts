@@ -60,12 +60,17 @@ export async function listImages(client: Queryable): Promise<LibraryImageRow[]> 
 
 export async function findImage(client: Queryable, imageId: string) {
   const result = isUuid(imageId)
-    ? await client.query("SELECT object_key, content_type FROM media_assets WHERE id = $1", [imageId])
+    ? await client.query(
+        "SELECT object_key, content_type, original_object_key FROM media_assets WHERE id = $1",
+        [imageId],
+      )
     : { rows: [] };
   if (!result.rows.length) throw new ProductCatalogError(404, "The photo was not found.");
   return {
     objectKey: result.rows[0].object_key as string,
     contentType: result.rows[0].content_type as string,
+    // The untouched upload, which the photo editor opens so edits start clean.
+    originalObjectKey: (result.rows[0].original_object_key as string | null) ?? null,
   };
 }
 
@@ -88,15 +93,22 @@ export async function renameImage(client: Queryable, imageId: string, value: unk
 export async function replaceImageFile(
   client: Queryable,
   imageId: string,
-  file: { bucketName: string; objectKey: string; contentType: string; byteSize: number; checksumSha256: string },
+  file: {
+    bucketName: string; objectKey: string; contentType: string; byteSize: number; checksumSha256: string;
+    originalObjectKey?: string | null; protectionVersion?: number;
+  },
 ) {
   const result = await client.query(
     `UPDATE media_assets
      SET bucket_name = $2, object_key = $3, content_type = $4,
-         byte_size = $5, checksum_sha256 = $6
+         byte_size = $5, checksum_sha256 = $6,
+         original_object_key = $7, protection_version = $8
      WHERE id = $1
      RETURNING id`,
-    [imageId, file.bucketName, file.objectKey, file.contentType, file.byteSize, file.checksumSha256],
+    [
+      imageId, file.bucketName, file.objectKey, file.contentType, file.byteSize, file.checksumSha256,
+      file.originalObjectKey ?? null, file.protectionVersion ?? 0,
+    ],
   );
   if (!result.rows.length) throw new ProductCatalogError(404, "The photo was not found.");
 }
@@ -132,13 +144,14 @@ export async function deleteImageRecord(client: Queryable, imageId: string) {
        AND NOT EXISTS (
          SELECT 1 FROM website_content_media AS media WHERE media.media_asset_id = asset.id
        )
-     RETURNING asset.bucket_name, asset.object_key`,
+     RETURNING asset.bucket_name, asset.object_key, asset.original_object_key`,
     [imageId],
   );
   if (result.rows.length === 1) {
     return {
       bucketName: result.rows[0].bucket_name as string,
       objectKey: result.rows[0].object_key as string,
+      originalObjectKey: (result.rows[0].original_object_key as string | null) ?? null,
     };
   }
   const existing = await client.query(`SELECT id FROM media_assets WHERE id = $1`, [imageId]);
