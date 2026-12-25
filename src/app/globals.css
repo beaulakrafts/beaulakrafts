@@ -1529,13 +1529,31 @@ img {
   cursor: not-allowed;
 }
 
-/* The main button on the product page is flame amber. Near-black text keeps it
-   readable (5.2:1); white text on this amber would be too faint. */
+/* The product page Add to cart: white with a thin dark outline and rounded
+   corners. Dark text on white is easy to read (15:1). */
 .product-cart-controls .product-cart-button:not(:disabled) {
-  --button-fill: var(--flame);
-  border-color: var(--flame);
-  background-color: var(--flame);
+  border-color: var(--charcoal);
+  border-radius: 10px;
+  background: var(--white);
   color: var(--charcoal);
+  font-size: 16px;
+  font-weight: 500;
+  letter-spacing: 0.04em;
+  text-transform: none;
+  transition: box-shadow 200ms ease;
+}
+
+/* On hover the outline gets thicker. The shadow draws it inside the button,
+   so nothing around it moves. */
+@media (hover: hover) {
+  .product-cart-controls .product-cart-button:hover:not(:disabled) {
+    box-shadow: inset 0 0 0 2px var(--charcoal);
+    transform: none;
+  }
+}
+
+.product-cart-controls .product-cart-button:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--charcoal);
 }
 
 /* Phones only: a bar at the bottom of the screen while the main button is
