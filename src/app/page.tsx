@@ -64,13 +64,19 @@ export default async function Home() {
     : photographed.slice(0, 8);
   const studioProducts = photographed.slice(0, 3);
   // The hero shows the photo chosen in Website Content, or else the first
-  // bestseller's photo.
-  const chosenHeroUrl = await getHomepageHeroImageUrl(content.hero.imageId);
-  const heroPhoto = chosenHeroUrl
+  // bestseller's photo. Phones get their own photo when one is chosen.
+  const [chosenHeroUrl, chosenMobileUrl] = await Promise.all([
+    getHomepageHeroImageUrl(content.hero.imageId),
+    getHomepageHeroImageUrl(content.hero.mobileImageId),
+  ]);
+  const mainPhoto = chosenHeroUrl
     ? { url: chosenHeroUrl, alt: content.hero.imageAlt }
     : featuredProducts[0]
       ? { url: featuredProducts[0].image, alt: featuredProducts[0].product.name }
       : null;
+  const heroPhoto = mainPhoto && chosenMobileUrl
+    ? { ...mainPhoto, alt: content.hero.imageAlt, mobileUrl: chosenMobileUrl }
+    : mainPhoto;
 
   const christmas = season?.christmas;
   const giftsHref = season?.hasGifts ? CHRISTMAS_GIFTS_PATH : "/shop";

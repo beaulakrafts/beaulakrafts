@@ -30,7 +30,10 @@ type Props = {
   canUpdate: boolean;
   canPublish: boolean;
   heroImageUrl: string | null;
+  heroMobileImageUrl: string | null;
 };
+
+type HeroPhotoKey = "imageId" | "mobileImageId";
 
 type TextKey<T> = {
   [K in keyof T]: T[K] extends string ? K : never;
@@ -73,10 +76,14 @@ export function ContentEditor(props: Props) {
   const [error, setError] = useState("");
   const [needsPublish, setNeedsPublish] = useState(props.hasUnpublishedChanges);
   // Photo addresses by Images id, so Discard shows the right photo again.
-  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>(
-    initial.hero.imageId && props.heroImageUrl ? { [initial.hero.imageId]: props.heroImageUrl } : {},
-  );
-  const [picking, setPicking] = useState(false);
+  const [photoUrls, setPhotoUrls] = useState<Record<string, string>>({
+    ...(initial.hero.imageId && props.heroImageUrl ? { [initial.hero.imageId]: props.heroImageUrl } : {}),
+    ...(initial.hero.mobileImageId && props.heroMobileImageUrl
+      ? { [initial.hero.mobileImageId]: props.heroMobileImageUrl }
+      : {}),
+  });
+  // Which hero photo the Images window is choosing, if it is open.
+  const [picking, setPicking] = useState<HeroPhotoKey | null>(null);
 
   const dirty = JSON.stringify(content) !== saved;
   const editable = props.canUpdate;
@@ -200,6 +207,38 @@ export function ContentEditor(props: Props) {
       )}
     </div>
   );
+
+  const photoField = (key: HeroPhotoKey, label: string, emptyNote: string, sizeNote: string) => {
+    const id = content.hero[key];
+    const phone = key === "mobileImageId";
+    return (
+      <div className={`settings-field settings-field-wide season-photo hero-photo-field${phone ? " hero-photo-field-phone" : ""}`}>
+        <span className="season-photo-label">{label}</span>
+        {id && photoUrls[id] ? (
+          <Image alt="" height={120} src={photoUrls[id]} unoptimized width={phone ? 160 : 288} />
+        ) : (
+          <p className="settings-note">{emptyNote}</p>
+        )}
+        <p className="settings-note">{sizeNote}</p>
+        {editable && (
+          <div className="season-photo-actions">
+            <button className="settings-button-secondary" onClick={() => setPicking(key)} type="button">
+              Choose from Images
+            </button>
+            {id && (
+              <button
+                className="settings-button-secondary"
+                onClick={() => setContent((current) => ({ ...current, hero: { ...current.hero, [key]: "" } }))}
+                type="button"
+              >
+                Remove photo
+              </button>
+            )}
+          </div>
+        )}
+      </div>
+    );
+  };
 
   const toggle = (
     label: string,
@@ -384,44 +423,11 @@ export function ContentEditor(props: Props) {
             {field("hero-heading", "Heading", content.hero.heading, (v) => setText("hero", "heading", v), { max: 120 })}
             {field("hero-description", "Description", content.hero.description, (v) => setText("hero", "description", v), { max: 400, multiline: true, wide: true })}
             {field("hero-cta", "Button text", content.hero.ctaText, (v) => setText("hero", "ctaText", v), { max: 40 })}
-            <div className="settings-field settings-field-wide season-photo hero-photo-field">
-              <span className="season-photo-label">Photo</span>
-              {content.hero.imageId && photoUrls[content.hero.imageId] ? (
-                <Image alt="" height={120} src={photoUrls[content.hero.imageId]} unoptimized width={288} />
-              ) : (
-                <p className="settings-note">
-                  No photo chosen, so the hero shows your first bestseller&apos;s photo.
-                </p>
-              )}
-              <p className="settings-note">
-                Best size: 1600 × 650 pixels, a wide photo, as a JPG under 300 KB.
-                Keep the candles in the right half: on computers the words sit on
-                the left, and phones show only the right part of the photo. A little
-                of the top and bottom may be cut off on computers.
-              </p>
-              {editable && (
-                <div className="season-photo-actions">
-                  <button className="settings-button-secondary" onClick={() => setPicking(true)} type="button">
-                    Choose from Images
-                  </button>
-                  {content.hero.imageId && (
-                    <button
-                      className="settings-button-secondary"
-                      onClick={() =>
-                        setContent((current) => ({
-                          ...current,
-                          hero: { ...current.hero, imageId: "", imageAlt: "" },
-                        }))
-                      }
-                      type="button"
-                    >
-                      Remove photo
-                    </button>
-                  )}
-                </div>
-              )}
-            </div>
-            {content.hero.imageId &&
+            {photoField("imageId", "Photo", "No photo chosen, so the hero shows your first bestseller's photo.",
+              "Best size: 1600 × 650 pixels, a wide photo, as a JPG under 300 KB. Keep the candles in the right half: on computers the words sit on the left, and phones show only the right part of the photo unless you choose a phone photo below. A little of the top and bottom may be cut off on computers.")}
+            {photoField("mobileImageId", "Phone photo (optional)", "No phone photo chosen, so phones show the right part of the photo above.",
+              "Best size: 1200 × 900 pixels (4 by 3), as a JPG under 300 KB. Phones show the whole photo above the words, so the candles can sit in the middle.")}
+            {(content.hero.imageId || content.hero.mobileImageId) &&
               field("hero-image-alt", "Describe the photo (for people who cannot see it)", content.hero.imageAlt, (v) => setText("hero", "imageAlt", v), { max: 160, wide: true })}
           </div>
         </Card>
@@ -604,10 +610,10 @@ export function ContentEditor(props: Props) {
           limit={1}
           onChoose={([image]) => {
             setPhotoUrls((current) => ({ ...current, [image.id]: image.url }));
-            setContent((current) => ({ ...current, hero: { ...current.hero, imageId: image.id } }));
-            setPicking(false);
+            setContent((current) => ({ ...current, hero: { ...current.hero, [picking]: image.id } }));
+            setPicking(null);
           }}
-          onClose={() => setPicking(false)}
+          onClose={() => setPicking(null)}
           usedIds={[]}
         />
       )}

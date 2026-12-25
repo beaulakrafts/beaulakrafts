@@ -47,6 +47,8 @@ export type HomepageContent = {
     ctaText: string;
     // A photo from Images; "" shows the first bestseller's photo instead.
     imageId: string;
+    // An optional photo for phones; "" uses the main photo there too.
+    mobileImageId: string;
     imageAlt: string;
   };
   usp: { visible: boolean; items: UspItem[] };
@@ -89,6 +91,7 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
       "Handmade soy candles and scented creations, made to bring a little calm to your home and a little joy to someone's day.",
     ctaText: "Shop Collection",
     imageId: "",
+    mobileImageId: "",
     imageAlt: "",
   },
   usp: {
@@ -331,13 +334,18 @@ function heroPhoto(hero: Record<string, unknown>) {
   if (imageId && !UUID.test(imageId)) {
     throw new ContentValidationError("The hero photo is invalid. Choose it again.");
   }
+  const mobileImageId = text(hero, "mobileImageId", "Phone photo", 36, false);
+  if (mobileImageId && !UUID.test(mobileImageId)) {
+    throw new ContentValidationError("The phone photo is invalid. Choose it again.");
+  }
   const imageAlt = text(hero, "imageAlt", "Hero photo description", 160, false);
-  if (imageId && !imageAlt) {
+  const hasPhoto = Boolean(imageId || mobileImageId);
+  if (hasPhoto && !imageAlt) {
     throw new ContentValidationError(
       "Describe the hero photo in a few words, for people who can't see it.",
     );
   }
-  return { imageId, imageAlt: imageId ? imageAlt : "" };
+  return { imageId, mobileImageId, imageAlt: hasPhoto ? imageAlt : "" };
 }
 
 // Stored rows may predate newer fields, so missing fields use the defaults.

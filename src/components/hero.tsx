@@ -1,4 +1,4 @@
-import Image from "next/image";
+import Image, { getImageProps } from "next/image";
 import Link from "next/link";
 import { DEFAULT_HOMEPAGE_CONTENT, type HomepageContent } from "@/lib/content-validation";
 
@@ -10,21 +10,29 @@ export function Hero({
 }: {
   content?: HomepageContent["hero"];
   ctaHref: string;
-  image?: { url: string; alt: string } | null;
+  image?: { url: string; alt: string; mobileUrl?: string } | null;
 }) {
   if (image) {
+    const photo = {
+      alt: image.alt,
+      fetchPriority: "high",
+      fill: true,
+      loading: "eager",
+      sizes: "100vw",
+      unoptimized: true,
+    } as const;
     return (
       <section className="hero hero-with-photo">
-        <div className="hero-photo">
-          <Image
-            alt={image.alt}
-            fetchPriority="high"
-            fill
-            loading="eager"
-            sizes="100vw"
-            src={image.url}
-            unoptimized
-          />
+        <div className={`hero-photo${image.mobileUrl ? " hero-photo-has-mobile" : ""}`}>
+          {image.mobileUrl ? (
+            // Phones load only their own photo, and computers only theirs.
+            <picture>
+              <source media="(max-width: 760px)" srcSet={image.mobileUrl} />
+              <img {...getImageProps({ ...photo, src: image.url }).props} alt={image.alt} />
+            </picture>
+          ) : (
+            <Image {...photo} alt={image.alt} src={image.url} />
+          )}
         </div>
         <div className="hero-copy">
           <h1 className="serif">{content.heading}</h1>

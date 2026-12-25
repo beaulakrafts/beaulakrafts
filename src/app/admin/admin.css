@@ -3869,6 +3869,11 @@ a.settings-button {
   height: 117px;
 }
 
+.hero-photo-field-phone img {
+  width: 160px;
+  height: 120px;
+}
+
 .season-photo-actions {
   display: flex;
   flex-wrap: wrap;

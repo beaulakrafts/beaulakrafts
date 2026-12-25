@@ -564,6 +564,11 @@ img {
     object-position: right center;
   }
 
+  /* A photo made for phones is shown whole, centred. */
+  .hero-photo-has-mobile img {
+    object-position: center;
+  }
+
   .hero-photo::after {
     background: rgb(74 46 43 / 12%);
   }
@@ -946,13 +951,17 @@ img {
   width: min(100% - 72px, 1160px);
   min-height: 60vh;
   margin: 0 auto;
-  padding: 44px 0 64px;
+  padding: 28px 0 64px;
 }
 
 .catalogue-heading {
   max-width: 760px;
-  margin: 0 auto 22px;
+  margin: 0 auto 10px;
   text-align: center;
+}
+
+.catalogue-heading .eyebrow {
+  margin-bottom: 0;
 }
 
 .catalogue-heading h1 {
@@ -2210,7 +2219,7 @@ img {
   }
 
   .catalogue-page {
-    padding: 32px 0 48px;
+    padding: 20px 0 48px;
   }
 
   .catalogue-tools {

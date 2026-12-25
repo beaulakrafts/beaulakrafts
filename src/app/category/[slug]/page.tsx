@@ -5,7 +5,6 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
-import { CategoryNav } from "@/components/category-nav";
 import { ProductBrowser } from "@/components/product-browser";
 import {
   getPublicCategories,
@@ -62,7 +61,6 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
           )}
         </header>
 
-        <CategoryNav activeSlug={data.category.slug} categories={categories} />
 
         {data.products.length > 0 ? (
           <ProductBrowser products={data.products} />

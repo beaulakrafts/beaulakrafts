@@ -32,8 +32,9 @@ export type ContentEditorData = {
   products: { id: string; name: string }[];
   canUpdate: boolean;
   canPublish: boolean;
-  // The hero photo chosen in the draft, or else in the live content.
+  // The hero photos chosen in the draft, or else in the live content.
   heroImageUrl: string | null;
+  heroMobileImageUrl: string | null;
 };
 
 type Queryable = Pick<typeof db, "query">;
@@ -47,17 +48,18 @@ async function findPhotoUrl(client: Queryable, imageId: string) {
   return photo.rows[0] ? getProductImageUrl(photo.rows[0].object_key) : null;
 }
 
-// This link stops the hero photo being deleted from Images while it is in use.
-async function linkHeroPhoto(client: Queryable, contentId: string, imageId: string) {
+// These links stop the hero photos being deleted from Images while in use.
+async function linkHeroPhotos(client: Queryable, contentId: string, hero: HomepageContent["hero"]) {
   await client.query(
-    "DELETE FROM website_content_media WHERE website_content_id = $1 AND slot_key = 'hero'",
+    "DELETE FROM website_content_media WHERE website_content_id = $1 AND slot_key IN ('hero', 'hero-mobile')",
     [contentId],
   );
-  if (imageId) {
+  for (const [slot, imageId] of [["hero", hero.imageId], ["hero-mobile", hero.mobileImageId]]) {
+    if (!imageId) continue;
     await client.query(
       `INSERT INTO website_content_media (website_content_id, media_asset_id, slot_key)
-       VALUES ($1, $2, 'hero')`,
-      [contentId, imageId],
+       VALUES ($1, $2, $3)`,
+      [contentId, imageId, slot],
     );
   }
 }
@@ -105,7 +107,11 @@ export async function getContentEditorData(): Promise<ContentEditorData> {
   const draftRow = rows.rows.find((row) => row.content_key === HOMEPAGE_DRAFT_KEY);
   const live = mergeStoredContent(liveRow?.content);
   const draft = draftRow ? mergeStoredContent(draftRow.content) : null;
-  const heroImageUrl = await findPhotoUrl(db, (draft ?? live).hero.imageId);
+  const shownHero = (draft ?? live).hero;
+  const [heroImageUrl, heroMobileImageUrl] = await Promise.all([
+    findPhotoUrl(db, shownHero.imageId),
+    findPhotoUrl(db, shownHero.mobileImageId),
+  ]);
 
   return {
     live,
@@ -120,6 +126,7 @@ export async function getContentEditorData(): Promise<ContentEditorData> {
     canUpdate,
     canPublish,
     heroImageUrl,
+    heroMobileImageUrl,
   };
 }
 
@@ -142,11 +149,13 @@ async function assertSelectionsExist(content: HomepageContent, client: Queryable
       409,
     );
   }
-  if (content.hero.imageId && !(await findPhotoUrl(client, content.hero.imageId))) {
-    throw new ContentValidationError(
-      "The hero photo was deleted from Images. Choose another photo.",
-      409,
-    );
+  for (const imageId of [content.hero.imageId, content.hero.mobileImageId]) {
+    if (imageId && !(await findPhotoUrl(client, imageId))) {
+      throw new ContentValidationError(
+        "A hero photo was deleted from Images. Choose another photo.",
+        409,
+      );
+    }
   }
 }
 
@@ -169,7 +178,7 @@ export async function saveHomepageDraft(body: unknown) {
        RETURNING id`,
       [HOMEPAGE_DRAFT_KEY, JSON.stringify(content), adminUserId],
     );
-    await linkHeroPhoto(client, saved.rows[0].id, content.hero.imageId);
+    await linkHeroPhotos(client, saved.rows[0].id, content.hero);
     await client.query("COMMIT");
   } catch (error) {
     await client.query("ROLLBACK").catch(() => undefined);
@@ -211,7 +220,7 @@ export async function publishHomepageDraft() {
        RETURNING id`,
       [HOMEPAGE_CONTENT_KEY, JSON.stringify(content), adminUserId],
     );
-    await linkHeroPhoto(client, published.rows[0].id, content.hero.imageId);
+    await linkHeroPhotos(client, published.rows[0].id, content.hero);
     await client.query("COMMIT");
     revalidatePath("/", "layout");
     return { published: true };

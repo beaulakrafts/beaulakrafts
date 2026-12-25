@@ -3,7 +3,6 @@ import Link from "next/link";
 import { Header } from "@/components/header";
 import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
-import { CategoryNav } from "@/components/category-nav";
 import { Footer } from "@/components/footer";
 import { ProductBrowser } from "@/components/product-browser";
 import {
@@ -51,7 +50,6 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
           ) : null}
         </header>
 
-        <CategoryNav categories={categories} />
 
         {products.length > 0 ? (
           <ProductBrowser products={products} />

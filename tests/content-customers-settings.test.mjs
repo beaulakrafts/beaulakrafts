@@ -119,6 +119,23 @@ test("the hero photo needs a valid Images id and a description", () => {
   // Content saved before the photo existed still loads, with no photo.
   const merged = mergeStoredContent({ hero: { heading: "Hello" } });
   assert.deepEqual([merged.hero.imageId, merged.hero.imageAlt], ["", ""]);
+  assert.equal(merged.hero.mobileImageId, "");
+});
+
+test("the phone hero photo is optional, checked, and needs a description", () => {
+  const bad = clone();
+  bad.hero.mobileImageId = "not-a-uuid";
+  bad.hero.imageAlt = "Candles";
+  assert.throws(() => parseHomepageContent(bad), ContentValidationError);
+  const noWords = clone();
+  noWords.hero.mobileImageId = uuid;
+  noWords.hero.imageAlt = " ";
+  assert.throws(() => parseHomepageContent(noWords), ContentValidationError);
+  const ok = clone();
+  ok.hero.mobileImageId = uuid;
+  ok.hero.imageAlt = "Candles on a shelf";
+  const parsed = parseHomepageContent(ok).hero;
+  assert.deepEqual([parsed.mobileImageId, parsed.imageAlt], [uuid, "Candles on a shelf"]);
 });
 
 test("top bar messages and selling points are validated", () => {
