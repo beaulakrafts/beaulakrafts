@@ -6,7 +6,7 @@ import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import sharp from "sharp";
 import { makePublicCopy } from "../src/lib/photo-processing.ts";
 import { isAllowedPhotoReferrer, isServablePhotoKey } from "../src/lib/photo-referrer.ts";
-import { findOrphans, loadPhotos, needsProtection, protectPhoto } from "../src/lib/photo-protection-run.ts";
+import { findOrphans, loadPhotos, needsProtection, protectBatch, protectPhoto } from "../src/lib/photo-protection-run.ts";
 import { PROTECTION_VERSION } from "../src/lib/photo-config.ts";
 
 const require = createRequire(import.meta.url);
@@ -125,4 +125,27 @@ test("existing photos are protected once, keep their original, and lose their ol
   assert.deepEqual((await loadPhotos(db)).map((p) => p.object_key), done.map((p) => p.object_key));
 
   assert.deepEqual(await findOrphans(db, storage), ["products/earlier-edit.jpg"]);
+});
+
+test("the admin button works in small batches, then moves old copies out of reach", async () => {
+  for (const name of ["a", "b", "c", "d"]) {
+    files.set(`products/batch-${name}.jpg`, { body: await photo(400, 300), type: "image/jpeg" });
+    await db.query(
+      `INSERT INTO media_assets (bucket_name, object_key, original_filename, content_type, byte_size)
+       VALUES ('photos', $1, 'x', 'image/jpeg', 10)`,
+      [`products/batch-${name}.jpg`],
+    );
+  }
+  const edit = files.get("products/earlier-edit.jpg").body;
+  assert.deepEqual(await protectBatch(db, storage, 3), { protectedNow: 3, remaining: 1, archived: 0 });
+  // The leftover edit stays until every photo is done.
+  assert.ok(files.has("products/earlier-edit.jpg"));
+  assert.deepEqual(await protectBatch(db, storage, 3), { protectedNow: 1, remaining: 0, archived: 1 });
+  assert.equal(files.has("products/earlier-edit.jpg"), false);
+  assert.ok(files.get("archive/products/earlier-edit.jpg").body.equals(edit));
+  assert.equal(isServablePhotoKey("archive/products/earlier-edit.jpg"), false);
+  // Pressing it again changes nothing.
+  const count = files.size;
+  assert.deepEqual(await protectBatch(db, storage, 3), { protectedNow: 0, remaining: 0, archived: 0 });
+  assert.equal(files.size, count);
 });

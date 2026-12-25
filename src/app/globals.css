@@ -3063,7 +3063,7 @@ summary:active {
   }
 }
 
-/* ---- Cookie notice: a bar on computers, a sheet on phones ---- */
+/* ---- Cookie notice: a slim bar, with OK beside the words ---- */
 .cookie-notice {
   position: fixed;
   z-index: 30;
@@ -3100,13 +3100,18 @@ summary:active {
 
 @media (max-width: 760px) {
   .cookie-notice {
-    display: block;
-    padding: 18px 18px 20px;
+    padding: 10px 14px calc(10px + env(safe-area-inset-bottom));
+    gap: 12px;
+  }
+
+  .cookie-notice p {
+    font-size: 12.5px;
+    line-height: 1.45;
   }
 
   .cookie-notice .button {
-    width: 100%;
-    margin-top: 14px;
+    min-height: 40px;
+    padding: 8px 18px;
   }
 }
 

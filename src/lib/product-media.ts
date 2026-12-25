@@ -113,13 +113,15 @@ function requestSignature(
   bodyHash: string,
   contentType?: string,
   bucketName?: string,
+  // An already sorted and encoded query, used only to list the stored files.
+  query = "",
 ) {
   const config = getR2Configuration();
   const host = `${config.accountId}.r2.cloudflarestorage.com`;
-  const path = `/${encodeObjectPathSegment(bucketName ?? config.bucketName)}/${objectKey
-    .split("/")
-    .map(encodeObjectPathSegment)
-    .join("/")}`;
+  const bucketPath = `/${encodeObjectPathSegment(bucketName ?? config.bucketName)}`;
+  const path = objectKey
+    ? `${bucketPath}/${objectKey.split("/").map(encodeObjectPathSegment).join("/")}`
+    : bucketPath;
   const now = new Date();
   const amzDate = now.toISOString().replace(/[:-]|\.\d{3}/g, "");
   const dateStamp = amzDate.slice(0, 8);
@@ -133,7 +135,7 @@ function requestSignature(
   const canonicalRequest = [
     method,
     path,
-    "",
+    query,
     `${headers.join("\n")}\n`,
     signedHeaders,
     bodyHash,
@@ -157,7 +159,7 @@ function requestSignature(
 
   return {
     config,
-    url: `https://${host}${path}`,
+    url: `https://${host}${path}${query ? `?${query}` : ""}`,
     headers: {
       ...(contentType ? { "content-type": contentType } : {}),
       "x-amz-content-sha256": bodyHash,
@@ -376,6 +378,35 @@ export async function deletePhotoFiles(
   await Promise.all(
     keys.filter((key): key is string => Boolean(key)).map((key) => deleteProductImageObject(key, bucketName)),
   );
+}
+
+// Saves a file to storage, for the one-time processing of existing photos.
+export async function putStoredPhoto(objectKey: string, body: Buffer, contentType: string) {
+  await sendR2Request("PUT", objectKey, body, contentType);
+}
+
+// Every stored file name that starts with the prefix.
+export async function listStoredKeys(prefix: string): Promise<string[]> {
+  const keys: string[] = [];
+  let token = "";
+  do {
+    const query = [
+      ...(token ? [`continuation-token=${encodeObjectPathSegment(token)}`] : []),
+      "list-type=2",
+      `prefix=${encodeObjectPathSegment(prefix)}`,
+    ].join("&");
+    const signed = requestSignature("GET", "", EMPTY_SHA256, undefined, undefined, query);
+    const response = await fetch(signed.url, {
+      headers: signed.headers,
+      cache: "no-store",
+      signal: AbortSignal.timeout(10_000),
+    });
+    const xml = await response.text();
+    if (!response.ok) throw new ProductMediaError(502, `Cloudflare R2 rejected a list request (${response.status}).`);
+    keys.push(...[...xml.matchAll(/<Key>([^<]+)<\/Key>/g)].map((match) => match[1]));
+    token = xml.match(/<NextContinuationToken>([^<]+)<\/NextContinuationToken>/)?.[1] ?? "";
+  } while (token);
+  return keys;
 }
 
 // Reads a stored file straight from storage, for the photo address on

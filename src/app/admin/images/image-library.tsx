@@ -21,8 +21,35 @@ function usesOf(image: LibraryImage) {
   return [...image.products, ...(image.places ?? [])];
 }
 
-export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] }) {
+export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages: LibraryImage[]; unprotected?: number }) {
   const [images, setImages] = useState(initialImages);
+  const [older, setOlder] = useState<{ left: number; running: boolean; error: string }>({
+    left: unprotected,
+    running: false,
+    error: "",
+  });
+
+  // A one-time job for photos saved before 25 December, a few at a time.
+  async function processOlderPhotos() {
+    setOlder((current) => ({ ...current, running: true, error: "" }));
+    try {
+      for (let round = 0; round < 60; round += 1) {
+        const result = await readResult<{ remaining: number; archived: number }>(
+          await fetch("/api/admin/images/protect", { method: "POST" }),
+          "The photos could not be processed. Please try again.",
+        );
+        setOlder((current) => ({ ...current, left: result.remaining }));
+        if (result.remaining === 0 && result.archived === 0) break;
+      }
+      window.location.reload();
+    } catch (error) {
+      setOlder((current) => ({
+        ...current,
+        running: false,
+        error: error instanceof Error ? error.message : "The photos could not be processed. Please try again.",
+      }));
+    }
+  }
   const [search, setSearch] = useState("");
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
   const [problems, setProblems] = useState<string[]>([]);
@@ -186,6 +213,26 @@ export function ImageLibrary({ initialImages }: { initialImages: LibraryImage[] 
           <p>Upload your photos once, then choose them whenever you add a product.</p>
         </div>
       </header>
+
+      {older.left > 0 && (
+        <section aria-label="Older photos" className="settings-banner">
+          <p>
+            {older.left === 1 ? "1 photo was" : `${older.left} photos were`} saved before photo protection.
+            Processing makes their website copy at most 1600 pixels, as WebP, without GPS or camera
+            details, and keeps the untouched file privately. Products keep their photos.
+          </p>
+          <button
+            className="product-button product-button-primary"
+            disabled={older.running}
+            onClick={() => void processOlderPhotos()}
+            type="button"
+          >
+            {older.running ? `Processing… ${older.left} left` : "Process older photos"}
+          </button>
+          {older.running && <p>Keep this page open until it finishes.</p>}
+          {older.error && <p role="alert">{older.error}</p>}
+        </section>
+      )}
 
       <section
         aria-label="Upload photos"

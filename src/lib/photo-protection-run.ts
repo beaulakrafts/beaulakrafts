@@ -63,3 +63,27 @@ export async function findOrphans(db: Queryable, storage: PhotoStorage): Promise
   const kept = new Set(rows.flatMap((r) => [r.object_key, r.original_object_key]).filter(Boolean));
   return (await storage.list()).filter((key) => !kept.has(key) && key.startsWith("products/"));
 }
+
+// Moves old public files out of reach: each is copied to archive/, which is
+// never served, and then removed from products/. Nothing is lost.
+export async function archiveOrphans(db: Queryable, storage: PhotoStorage, limit: number): Promise<number> {
+  const orphans = (await findOrphans(db, storage)).slice(0, limit);
+  for (const key of orphans) {
+    const body = await storage.get(key);
+    if (body) await storage.put(`archive/${key}`, body, "application/octet-stream");
+    await storage.remove(key);
+  }
+  return orphans.length;
+}
+
+// One small batch, so each request stays well inside the server's time limit.
+// Run it again until remaining is 0: done photos are skipped every time.
+export async function protectBatch(db: Queryable, storage: PhotoStorage, size: number) {
+  const todo = (await loadPhotos(db)).filter(needsProtection);
+  let protectedNow = 0;
+  for (const photo of todo.slice(0, size)) if (await protectPhoto(db, storage, photo)) protectedNow += 1;
+  const remaining = todo.length - Math.min(todo.length, size);
+  // Old copies are only tidied once every photo has its new copy.
+  const archived = remaining === 0 ? await archiveOrphans(db, storage, size * 5) : 0;
+  return { protectedNow, remaining, archived };
+}

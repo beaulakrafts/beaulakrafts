@@ -8,13 +8,41 @@ import { ProductCatalogError } from "@/lib/product-input";
 import {
   ProductMediaError,
   deletePhotoFiles,
+  deleteProductImageObject,
   getProductImageUrl,
+  listStoredKeys,
+  putStoredPhoto,
   readStoredPhoto,
   uploadProductImage,
   type UploadedProductImage,
 } from "@/lib/product-media";
 import type { LibraryImage } from "@/app/admin/images/library-image";
 import { PROTECTION_VERSION } from "@/lib/photo-config";
+import { loadPhotos, needsProtection, protectBatch, type PhotoStorage } from "@/lib/photo-protection-run";
+
+const storedPhotos: PhotoStorage = {
+  get: async (key) => (await readStoredPhoto(key))?.bytes ?? null,
+  put: putStoredPhoto,
+  remove: (key) => deleteProductImageObject(key),
+  list: () => listStoredKeys("products/"),
+};
+
+// How many saved photos still need their new copy (photos from before 25 December).
+export async function countUnprotectedPhotos(): Promise<number> {
+  await requireAdmin();
+  await requirePermission("products.view");
+  return (await loadPhotos(db)).filter(needsProtection).length;
+}
+
+// Gives older photos the new copy: at most 1600px, WebP, no hidden details,
+// with the untouched file kept as the private original. Three at a time.
+export async function protectExistingPhotos() {
+  await requireAdmin();
+  await requirePermission("products.update");
+  const result = await protectBatch(db, storedPhotos, 3);
+  if (result.protectedNow) revalidatePath("/", "layout");
+  return result;
+}
 
 export async function getImageLibrary(): Promise<LibraryImage[]> {
   await requireAdmin();
