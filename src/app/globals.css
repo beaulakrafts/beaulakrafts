@@ -10,7 +10,7 @@
   /* Mauve is too pale for small text on cream, so it is only used for icons. */
   --mauve: #8e6c64;
   --flame: #d9822b;
-  --mark-main: var(--mauve);
+  --mark-main: var(--brand);
   --mark-flame: var(--flame);
   --label: var(--gold);
   --price: var(--muted);
@@ -208,17 +208,35 @@ img {
   grid-column: 2;
   color: var(--brand);
   font-family: var(--font-outfit), Arial, sans-serif;
-  font-size: 27px;
+  font-size: 31px;
   font-weight: 500;
   letter-spacing: -0.02em;
   line-height: 1;
 }
 
-/* The drawing is 1.3 times the height of the capital letters beside it. */
+/* The drawing is 1.5 times the height of the capital letters beside it. */
 .brand-mark {
-  width: 0.92em;
-  height: 0.91em;
+  width: 1.062em;
+  height: 1.05em;
   flex: none;
+}
+
+/* A hover effect on the header logo: the BK mark flips round once, like a
+   coin on its edge. It never moves on its own, and not for people who turn
+   off motion. */
+@keyframes brand-mark-flip {
+  from {
+    transform: perspective(400px) rotateY(0deg);
+  }
+  to {
+    transform: perspective(400px) rotateY(360deg);
+  }
+}
+
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  header .wordmark:hover .brand-mark {
+    animation: brand-mark-flip 900ms ease-in-out 1;
+  }
 }
 
 /* Wide screens: one slim row with the logo, the shop links and the icons. */
@@ -2272,7 +2290,7 @@ img {
   }
 
   .wordmark {
-    font-size: 20px;
+    font-size: 23px;
   }
 
   .header-actions {
@@ -2346,7 +2364,7 @@ img {
   }
 
   .wordmark {
-    font-size: 20px;
+    font-size: 23px;
   }
 
   .button {
@@ -2563,6 +2581,13 @@ summary:active {
 
   to {
     transform: scaleX(0.95);
+  }
+}
+
+/* The smallest phones: the logo shrinks a little so the cart stays on screen. */
+@media (max-width: 350px) {
+  .wordmark {
+    font-size: 20px;
   }
 }
 

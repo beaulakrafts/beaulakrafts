@@ -11,7 +11,7 @@ Website colours are set at the top of `src/app/globals.css`. If they change ther
 | Colour | Code | RGB | Where it is used |
 |---|---|---|---|
 | Dark brown | `#4A2E2B` | 74, 46, 43 | Brand name, headings, labels, buttons, top bar, footer |
-| Mauve | `#8E6C64` | 142, 108, 100 | The B and lower leaf of the logo, and the selling-point icons. Too pale for small text |
+| Mauve | `#8E6C64` | 142, 108, 100 | The B and lower leaf in the logo files, and the selling-point icons. Too pale for small text. In the website header the B and lower leaf are dark brown, to match the name |
 | Flame amber | `#D9822B` | 217, 130, 43 | The top leaf of the logo, and the progress bar. Not for text |
 | Light amber | `#EDA04E` | 237, 160, 78 | The top leaf and footer headings on dark brown |
 | Cream | `#FBF6EF` | 251, 246, 239 | Selling points strip, email background |
@@ -59,7 +59,7 @@ Files are in `svg/`, `png/` (2000px wide, transparent) and `icon/`.
 
 Each comes in `colour` (for light backgrounds), `on-dark` (white and light amber, for dark brown), `black` and `white`.
 
-- On the website the BK mark is 1.3 times the height of the capital letters beside it.
+- On the website the BK mark is 1.5 times the height of the capital letters beside it.
 - Don't stretch it, tilt it, or add shadows or extra colours.
 
 ## Printing
@@ -76,7 +76,7 @@ All three are free from Google Fonts, for print as well as the website.
 
 | Text | Font | Style | Size on computers | Size on phones |
 |---|---|---|---|---|
-| Brand name, beside the BK mark | Outfit | Medium 500 | 27px | 20px |
+| Brand name, beside the BK mark | Outfit | Medium 500 | 31px | 23px (20px on phones narrower than 350px) |
 | Main heading | Playfair Display | Regular 400 | 42 to 68px | 38 to 60px |
 | Section headings | Playfair Display | Regular 400 | up to 40px | from 28px |
 | Text | DM Sans | Regular 400 | 15px | 15px |
