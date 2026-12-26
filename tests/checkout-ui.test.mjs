@@ -140,6 +140,7 @@ test("checkout routes offer WhatsApp ordering unless online checkout is enabled"
     "@/components/shop-closed": { shopClosedPage: async () => closedPage },
     "@/lib/customer-session": { currentCustomer: async () => customer() },
     "@/lib/public-catalog": { getPublicCategories: async () => [] },
+    "@/lib/menu-content-catalog": { getStorefrontMenu: async () => [] },
     "@/lib/public-content": { getStoreSettings: async () => ({ storefront: { deliveryFee: "79.00" } }),
       getPrivacyPolicy: async () => ({ version: 3 }) },
   };

@@ -20,6 +20,7 @@ import {
 } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
 import { pageMetadata, pageTitle, productJsonLd, shorten } from "@/lib/seo";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 // The page and its metadata use the same product, so read it once per request.
 const getProduct = cache(getPublicProductBySlug);
@@ -85,7 +86,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     <>
       <JsonLd data={productJsonLd(product)} />
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="product-detail-page">
         <nav aria-label="Breadcrumb" className="product-breadcrumb">
           <Link href="/shop">Shop</Link>

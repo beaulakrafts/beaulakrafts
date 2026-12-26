@@ -85,6 +85,8 @@ function NavigationIcon({ name }: { name: AdminNavigationIcon }) {
           <path d="M7 8h10M7 12h10M7 16h6" />
         </>
       );
+    case "menu":
+      return <path d="M4 7h16M4 12h16M4 17h10" />;
     case "themes":
       return <path d="m12 4 2.3 5 5.4.6-4 3.7 1.1 5.4L12 16l-4.8 2.7 1.1-5.4-4-3.7 5.4-.6L12 4Z" />;
     case "settings":

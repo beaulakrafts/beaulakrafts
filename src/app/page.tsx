@@ -24,6 +24,7 @@ import {
 import { getHomepageContent, getHomepageHeroImageUrl, getSeason } from "@/lib/public-content";
 import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 import { pageMetadata, siteJsonLd } from "@/lib/seo";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = pageMetadata({
   title: "BeaulaKrafts | Handmade Candles & Thoughtful Gifts",
@@ -168,7 +169,7 @@ export default async function Home() {
           </p>
         </div>
       )}
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="home-page">
         {season && !season.christmas.hero.visible ? (
           // The page still needs a main heading for screen readers and search.

@@ -3,6 +3,7 @@ import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { TrackOrderForm } from "@/components/track-order-form";
 import { getPublicCategories } from "@/lib/public-catalog";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata = {
   title: "Track your order | BeaulaKrafts",
@@ -17,7 +18,7 @@ export default async function TrackOrderPage({ searchParams }: {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <TrackOrderForm initialOrderNumber={typeof order === "string" ? order.slice(0, 45) : ""} />
       <Footer categories={categories} />
     </>

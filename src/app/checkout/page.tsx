@@ -10,6 +10,7 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { ORDER_PHONE_DISPLAY, ORDER_PHONE_HREF, whatsAppOrderUrl } from "@/lib/order-contact";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = {
   title: "Checkout | BeaulaKrafts",
@@ -35,7 +36,7 @@ export default async function CheckoutRoutePage() {
     return (
       <>
         <Announcement />
-        <Header categories={categories} />
+        <Header menu={await getStorefrontMenu(categories)} />
         <CheckoutPage
           checkoutEnabled
           deliveryFee={storefront.deliveryFee}
@@ -49,7 +50,7 @@ export default async function CheckoutRoutePage() {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="cart-page">
         <header className="cart-heading">
           <p className="eyebrow">Place your order</p>

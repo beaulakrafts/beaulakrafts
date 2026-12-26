@@ -9,6 +9,7 @@ import { UspStrip } from "@/components/usp-strip";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getHomepageContent } from "@/lib/public-content";
 import { pageMetadata } from "@/lib/seo";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = pageMetadata({
   title: "Our Story | BeaulaKrafts",
@@ -30,7 +31,7 @@ export default async function OurStoryPage() {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main>
         <section className="story-copy">
           <p className="eyebrow">{story.eyebrow}</p>

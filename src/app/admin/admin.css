@@ -4058,3 +4058,59 @@
 .admin-route #enquiry-status .category-form {
   gap: 12px;
 }
+
+/* Menu: the shop's top menu, with sub-items indented under their item. */
+.menu-editor-list {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.menu-editor-list > li {
+  border-top: 1px solid var(--ui-border);
+}
+
+.menu-editor-list > li:first-child {
+  border-top: 0;
+}
+
+.menu-editor-sub {
+  margin-left: 24px;
+  border-left: 2px solid var(--ui-border);
+}
+
+.menu-editor-sub > li,
+.menu-editor-sub > li:first-child {
+  border-top: 1px solid var(--ui-border);
+}
+
+.menu-editor-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 12px 0;
+}
+
+.menu-editor-sub .menu-editor-row {
+  padding-left: 12px;
+}
+
+.menu-editor-name {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.menu-editor-name .ui-muted {
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+@media (max-width: 600px) {
+  .menu-editor-sub {
+    margin-left: 8px;
+  }
+}

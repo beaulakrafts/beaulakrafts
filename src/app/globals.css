@@ -289,6 +289,87 @@ img {
   color: #a0561a;
 }
 
+/* A menu item with sub-items: they open below it on hover or with the arrow. */
+.nav-dropdown {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.nav-dropdown-toggle {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 4px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  place-items: center;
+}
+
+.nav-dropdown-toggle:hover {
+  color: var(--label);
+}
+
+.nav-dropdown[data-open] .nav-dropdown-toggle svg {
+  transform: rotate(180deg);
+}
+
+.nav-dropdown-list {
+  position: absolute;
+  z-index: 30;
+  top: 100%;
+  left: -16px;
+  display: none;
+  min-width: 210px;
+  padding: 8px 0;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: var(--white);
+  box-shadow: 0 14px 22px rgb(41 39 37 / 8%);
+}
+
+/* The gap above the list keeps the hover from dropping on the way down. */
+.nav-dropdown-list::before {
+  position: absolute;
+  top: -12px;
+  right: 0;
+  left: 0;
+  height: 12px;
+  content: "";
+}
+
+.nav-dropdown:hover .nav-dropdown-list,
+.nav-dropdown[data-open] .nav-dropdown-list {
+  display: grid;
+}
+
+.desktop-nav .nav-dropdown-list a {
+  padding: 9px 16px;
+  font-size: 13px;
+  white-space: nowrap;
+}
+
+.desktop-nav .nav-dropdown-list a:hover {
+  background: var(--stone);
+}
+
+.mobile-nav-group {
+  display: grid;
+}
+
+.mobile-nav-sub {
+  display: grid;
+  padding-left: 16px;
+}
+
+.mobile-nav .mobile-nav-sub a {
+  font-size: 13px;
+}
+
 .header-actions {
   display: flex;
   grid-column: 3;

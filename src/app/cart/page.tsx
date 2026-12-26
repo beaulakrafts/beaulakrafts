@@ -7,6 +7,7 @@ import { shopClosedPage } from "@/components/shop-closed";
 import { Announcement } from "@/components/announcement";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = {
   title: "Shopping Cart | BeaulaKrafts",
@@ -24,7 +25,7 @@ export default async function CartRoutePage() {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <CartPage deliveryFee={storefront.deliveryFee} onlineCheckout={isOnlineCheckoutEnabled()} />
       <Footer categories={categories} />
     </>

@@ -16,6 +16,7 @@ import { PRIVACY_SECTIONS, formatPolicyDate } from "@/lib/privacy-policy";
 import { getPublicCategories } from "@/lib/public-catalog";
 import { getPrivacyPolicy } from "@/lib/public-content";
 import { pageMetadata, pageTitle } from "@/lib/seo";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 // The header and footer read live categories and settings.
 export const dynamic = "force-dynamic";
@@ -48,7 +49,7 @@ export default async function PolicyPage({ params }: PageProps<"/policies/[polic
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="policy-page">
         <h1>{policy.title}</h1>
         <p className="policy-summary">{policy.summary}</p>

@@ -13,6 +13,7 @@ import {
 import { ORDER_PHONE_DISPLAY, whatsAppOrderUrl } from "@/lib/order-contact";
 import { pageMetadata } from "@/lib/seo";
 import { normalizeSearchQuery, searchProducts } from "@/lib/product-search";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = pageMetadata({
   title: "Shop Handmade Soy Candles & Wax Sachets | BeaulaKrafts",
@@ -37,7 +38,7 @@ export default async function ShopPage({ searchParams }: PageProps<"/shop">) {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="catalogue-page">
         <header className="catalogue-heading">
           <p className="eyebrow">{query ? "Search results" : "The collection"}</p>

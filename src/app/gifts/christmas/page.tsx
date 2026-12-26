@@ -9,6 +9,7 @@ import { getPublicCategories, getPublicProducts } from "@/lib/public-catalog";
 import { getSeason } from "@/lib/public-content";
 import { CHRISTMAS_GIFTS_PATH, CHRISTMAS_TAG } from "@/lib/season";
 import { pageMetadata } from "@/lib/seo";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = pageMetadata({
   title: "Christmas gifts | BeaulaKrafts",
@@ -35,7 +36,7 @@ export default async function ChristmasGiftsPage() {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="catalogue-page">
         <header className="catalogue-heading">
           <p className="eyebrow">{hero.label}</p>

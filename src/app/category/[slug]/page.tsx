@@ -11,6 +11,7 @@ import {
   getPublicCategoryProducts,
 } from "@/lib/public-catalog";
 import { pageMetadata, pageTitle, shorten } from "@/lib/seo";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 // The page and its metadata use the same category, so read it once per request.
 const getCategory = cache(getPublicCategoryProducts);
@@ -51,7 +52,7 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="catalogue-page">
         <header className="catalogue-heading">
           <p className="eyebrow">The collection</p>

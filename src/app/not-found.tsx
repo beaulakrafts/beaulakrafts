@@ -5,6 +5,7 @@ import { Announcement } from "@/components/announcement";
 import { Footer } from "@/components/footer";
 import { Header } from "@/components/header";
 import { getPublicCategories } from "@/lib/public-catalog";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = {
   title: "Page not found | BeaulaKrafts",
@@ -18,7 +19,7 @@ export default async function NotFound() {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="story-copy">
         <h1>We can&apos;t find that page</h1>
         <div className="story-text">

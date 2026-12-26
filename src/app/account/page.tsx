@@ -8,6 +8,7 @@ import { accountOrders, lastOrderDetails } from "@/lib/customer-account";
 import { currentCustomer } from "@/lib/customer-session";
 import { db } from "@/lib/db";
 import { getPublicCategories } from "@/lib/public-catalog";
+import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 export const metadata: Metadata = {
   title: "Your account | BeaulaKrafts",
@@ -29,7 +30,7 @@ export default async function AccountPage() {
   return (
     <>
       <Announcement />
-      <Header categories={categories} />
+      <Header menu={await getStorefrontMenu(categories)} />
       <main className="checkout-page order-page">
         {customer
           ? <AccountHome details={customer.details} email={customer.email} orders={orders} suggested={suggested} />
