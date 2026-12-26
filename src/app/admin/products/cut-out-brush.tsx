@@ -129,11 +129,11 @@ export function CutOutBrush({
       <div className="photo-editor-controls">
         <div aria-label="Brush" className="photo-editor-backgrounds" role="group">
           {MODES.map(({ mode: value, label }) => (
-            <button aria-pressed={mode === value} className="product-button product-button-secondary" key={value} onClick={() => setMode(value)} type="button">
+            <button aria-pressed={mode === value} className="ui-button" key={value} onClick={() => setMode(value)} type="button">
               {label}
             </button>
           ))}
-          <button className="product-button product-button-secondary" disabled={!strokes.length} onClick={() => setStrokes(strokes.slice(0, -1))} type="button">
+          <button className="ui-button" disabled={!strokes.length} onClick={() => setStrokes(strokes.slice(0, -1))} type="button">
             Undo
           </button>
         </div>
@@ -143,8 +143,8 @@ export function CutOutBrush({
         </label>
       </div>
       <div className="photo-editor-actions">
-        <button className="product-button product-button-secondary" onClick={onCancel} type="button">Cancel</button>
-        <button className="product-button product-button-primary" onClick={() => mask.current && onDone(mask.current)} type="button">Done</button>
+        <button className="ui-button" onClick={onCancel} type="button">Cancel</button>
+        <button className="ui-button ui-button-primary" onClick={() => mask.current && onDone(mask.current)} type="button">Done</button>
       </div>
     </>
   );

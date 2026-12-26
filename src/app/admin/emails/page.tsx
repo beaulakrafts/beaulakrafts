@@ -5,6 +5,7 @@ import { canEditContent } from "@/lib/content-catalog";
 import { db } from "@/lib/db";
 import { readEmailContent } from "@/lib/email-content";
 import { AdminShell } from "../_components/admin-shell";
+import { PageHeader } from "../_components/ui/page-header";
 import { EmailEditor } from "./email-editor";
 
 export const metadata: Metadata = {
@@ -29,14 +30,8 @@ export default async function EmailsPage() {
 
   return (
     <AdminShell>
-      <div className="settings-page">
-        <header className="settings-header">
-          <p className="admin-eyebrow">Customers</p>
-          <h1>Emails</h1>
-          <p>The emails your customers get from the shop.</p>
-        </header>
-        <EmailEditor canEdit={canEdit} initial={await readEmailContent(db)} />
-      </div>
+      <PageHeader description="The emails your customers get from the shop." title="Emails" />
+      <EmailEditor canEdit={canEdit} initial={await readEmailContent(db)} />
     </AdminShell>
   );
 }

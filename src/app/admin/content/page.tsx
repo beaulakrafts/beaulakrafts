@@ -28,11 +28,6 @@ export default async function ContentPage() {
   return (
     <AdminShell>
       <div className="settings-page">
-        <header className="settings-header">
-          <p className="admin-eyebrow">Storefront</p>
-          <h1>Website Content</h1>
-          <p>What shoppers see: the top bar, homepage sections and Our Story.</p>
-        </header>
         <ContentEditor
           canPublish={data.canPublish}
           canUpdate={data.canUpdate}

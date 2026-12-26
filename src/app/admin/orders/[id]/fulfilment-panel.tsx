@@ -4,6 +4,10 @@ import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { formatAdminMoney } from "@/lib/admin-money";
 import type { OrderDetail } from "@/lib/order-catalog";
+import { Card } from "../../_components/ui/card";
+import { ConfirmModal } from "../../_components/ui/confirm-modal";
+import { Toast } from "../../_components/ui/toast";
+import { canSendTracking } from "./next-step";
 import { PaymentReconciliation } from "./payment-reconciliation";
 
 const SHIPMENT_LABELS: Record<string, string> = {
@@ -53,7 +57,7 @@ function useAction(orderId: string) {
     }
   }
 
-  return { busy, message, error, run };
+  return { busy, message, error, run, clearMessage: () => setMessage("") };
 }
 
 function formValues(event: FormEvent<HTMLFormElement>) {
@@ -64,23 +68,25 @@ function formValues(event: FormEvent<HTMLFormElement>) {
   >;
 }
 
-export function FulfilmentPanel({ order }: { order: OrderDetail }) {
-  const { busy, message, error, run } = useAction(order.id);
+// mainStep: the section the page's main button points to; its submit button is amber.
+export function FulfilmentPanel({ order, mainStep = null }: { order: OrderDetail; mainStep?: string | null }) {
+  const { busy, message, error, run, clearMessage } = useAction(order.id);
+  // Tracking details waiting for "Mark as shipped and email" to be confirmed.
+  const [shipping, setShipping] = useState<Record<string, string> | null>(null);
   const { capabilities } = order;
   const canShip = ["processing", "partially_shipped", "shipped"].includes(
     order.status,
   );
-  const canSend = capabilities.canShipOrder &&
-    ["paid", "processing"].includes(order.status) &&
-    order.shipments.every((shipment) => shipment.status === "cancelled");
+  const canSend = canSendTracking(order);
   const { razorpayRefund } = order;
   const reviewable = razorpayRefund ? [] : order.reviews.filter((review) => review.status === "pending");
+  const buttonClass = (target: string) =>
+    `ui-button${mainStep === target ? " ui-button-primary" : ""}`;
 
   return (
     <>
       {razorpayRefund && (
-        <section className="fragrance-list-panel" aria-label="Refund from Razorpay">
-          <h2>Refund from Razorpay</h2>
+        <Card id="refund-from-razorpay" title="Refund from Razorpay">
           {razorpayRefund.state === "conflict" && (
             <p>Razorpay&apos;s refund details don&apos;t match this order. Check the payment in your Razorpay dashboard.</p>
           )}
@@ -99,7 +105,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
           {capabilities.canRequestRefunds && ["ready", "failed"].includes(razorpayRefund.state) && (
             <div className="category-form-actions">
               <button
-                className="product-button product-button-primary"
+                className={buttonClass("#refund-from-razorpay")}
                 disabled={busy}
                 onClick={() => void run({ action: "refund.confirm" }, "Done. The order is up to date.")}
                 type="button"
@@ -108,33 +114,26 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
               </button>
             </div>
           )}
-        </section>
+        </Card>
       )}
       {order.status === "paid" && (
-        <section className="fragrance-list-panel" aria-label="What to do next">
-          <h2>Paid: what to do next</h2>
-          <ol>
+        <Card id="next-steps" title="Paid: what to do next">
+          <ol className="ui-steps">
             <li>Pack the order and book the delivery with your courier.</li>
             <li>Add the courier and tracking link under Send tracking to the customer.</li>
             <li>When the parcel arrives, change the order status below to Delivered.</li>
           </ol>
-        </section>
+        </Card>
       )}
       {canSend && (
-        <section className="fragrance-list-panel" aria-label="Send tracking to the customer">
-          <h2>Send tracking to the customer</h2>
-          <p>This marks the order Shipped and emails the tracking details to {order.customerEmail}.</p>
+        <Card
+          description={`This marks the order Shipped and emails the tracking details to ${order.customerEmail}.`}
+          id="send-tracking"
+          title="Send tracking to the customer"
+        >
           <form
             className="category-form"
-            onSubmit={(event) => {
-              const values = formValues(event);
-              const tracking = [values.trackingUrl, values.trackingNumber].filter(Boolean).join("\n");
-              if (!window.confirm(`Mark as shipped and email this to ${order.customerEmail}?\n\n${values.carrierName}\n${tracking}`)) return;
-              void run(
-                { action: "order.ship", ...values },
-                "Order marked Shipped. The customer will get an email with the tracking details.",
-              );
-            }}
+            onSubmit={(event) => setShipping(formValues(event))}
           >
             <div className="category-form-field">
               <label htmlFor="send-carrier">Courier name</label>
@@ -149,12 +148,31 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
               <input id="send-url" name="trackingUrl" placeholder="https://" type="url" />
             </div>
             <div className="category-form-actions category-form-wide">
-              <button className="product-button product-button-primary" disabled={busy} type="submit">
+              <button className={buttonClass("#send-tracking")} disabled={busy} type="submit">
                 {busy ? "Sending…" : "Mark as shipped and email customer"}
               </button>
             </div>
           </form>
-        </section>
+          <ConfirmModal
+            busy={busy}
+            confirmLabel="Mark as shipped and email"
+            onCancel={() => setShipping(null)}
+            onConfirm={() => {
+              if (!shipping) return;
+              void run(
+                { action: "order.ship", ...shipping },
+                "Order marked Shipped. The customer will get an email with the tracking details.",
+              ).then(() => setShipping(null));
+            }}
+            open={shipping !== null}
+            title={`Email tracking to ${order.customerEmail}?`}
+          >
+            <p>{shipping?.carrierName}</p>
+            {shipping?.trackingNumber && <p>{shipping.trackingNumber}</p>}
+            {shipping?.trackingUrl && <p>{shipping.trackingUrl}</p>}
+            <p>The order will be marked Shipped.</p>
+          </ConfirmModal>
+        </Card>
       )}
       {capabilities.canReviewPayments && order.payments.some((payment) =>
         payment.hasRazorpayInitiation || (payment.status === "manual_review" && payment.capturedAt)) &&
@@ -163,8 +181,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
           order.payments.some((payment) => payment.status === "manual_review" && payment.capturedAt !== null)}
           canCheckProvider={order.payments.some((payment) => payment.hasRazorpayInitiation)}
           escalated={order.payments.some((payment) => payment.reconciliationEscalated)} />}
-      <section className="fragrance-list-panel" aria-label="Inventory">
-        <h2>Inventory</h2>
+      <Card id="inventory" title="Inventory">
         <p>
           Reservation: {order.stock.reservationStatus}
           {" · "}
@@ -172,22 +189,18 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
             ? "Stock has been deducted for this order."
             : "Stock has not been deducted for this order."}
         </p>
-      </section>
+      </Card>
 
-      {(message || error) && (
-        <p
-          className={`${error ? "fragrance-error" : "fragrance-success"}`}
-          role={error ? "alert" : "status"}
-        >
-          {error || message}
+      {error && (
+        <p className="fragrance-error" role="alert">
+          {error}
         </p>
       )}
 
-      <section className="fragrance-list-panel" aria-label="Shipment management">
-        <h2>Shipment tracking</h2>
+      <Card id="shipment-tracking" title="Shipment tracking">
         {order.shipments.length === 0 && <p>No shipments recorded.</p>}
         {order.shipments.map((shipment) => (
-          <div key={shipment.id} className="fragrance-list-panel">
+          <div key={shipment.id} className="ui-subsection">
             <p>
               <strong>{shipment.carrier}</strong>
               {shipment.trackingNumber ? ` · ${shipment.trackingNumber}` : ""} ·{" "}
@@ -202,7 +215,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
               )}
             </p>
             {shipment.events.length > 0 && (
-              <ul>
+              <ul className="ui-list">
                 {shipment.events.map((entry) => (
                   <li key={entry.id}>
                     {formatDate(entry.occurredAt)} · {entry.description}
@@ -239,7 +252,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
                   </select>
                 </div>
                 <div className="category-form-actions">
-                  <button className="product-button" disabled={busy} type="submit">
+                  <button className="ui-button" disabled={busy} type="submit">
                     Update shipment
                   </button>
                 </div>
@@ -273,7 +286,7 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
                   <input id={`event-loc-${shipment.id}`} maxLength={200} name="location" />
                 </div>
                 <div className="category-form-actions category-form-wide">
-                  <button className="product-button" disabled={busy} type="submit">
+                  <button className="ui-button" disabled={busy} type="submit">
                     Add event
                   </button>
                 </div>
@@ -306,16 +319,15 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
               <input id="ship-url" name="trackingUrl" type="url" />
             </div>
             <div className="category-form-actions category-form-wide">
-              <button className="product-button product-button-primary" disabled={busy} type="submit">
+              <button className="ui-button" disabled={busy} type="submit">
                 Create shipment
               </button>
             </div>
           </form>
         )}
-      </section>
+      </Card>
 
-      <section className="fragrance-list-panel" aria-label="Payment review and refunds">
-        <h2>Payment review</h2>
+      <Card id="payment-review" title="Payment review">
         {order.reviews.length === 0 && <p>No payment reviews.</p>}
         {order.reviews.map((review) => (
           <p key={review.id}>
@@ -346,25 +358,25 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
                 <input id={`review-note-${review.id}`} maxLength={500} minLength={3} name="note" required />
               </div>
               <div className="category-form-actions category-form-wide">
-                <button className="product-button product-button-primary" disabled={busy} name="decision" type="submit" value="fulfil">
+                <button className={buttonClass("#payment-review")} disabled={busy} name="decision" type="submit" value="fulfil">
                   Accept payment and fulfil
                 </button>
-                <button className="product-button" disabled={busy} name="decision" type="submit" value="refund">
+                <button className="ui-button" disabled={busy} name="decision" type="submit" value="refund">
                   Mark for refund
                 </button>
               </div>
             </form>
           ))}
+      </Card>
 
-        <h2>Refunds</h2>
-        <p>
-          Refund the customer in your Razorpay dashboard. It then shows higher up
-          on this page, where you confirm it. The boxes below only keep a record;
-          they don&apos;t send any money.
-        </p>
+      <Card
+        description="Refund the customer in your Razorpay dashboard. It then shows higher up on this page, where you confirm it. The boxes below only keep a record; they don't send any money."
+        id="refunds"
+        title="Refunds"
+      >
         {order.refunds.length === 0 && <p>No refunds recorded.</p>}
         {order.refunds.map((refund) => (
-          <div key={refund.id}>
+          <div key={refund.id} className="ui-subsection">
             <p>
               {formatAdminMoney(refund.amount)} · {refund.status}
               {refund.providerRefundId ? ` · ${refund.providerRefundId}` : ""} ·{" "}
@@ -398,10 +410,10 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
                   <input id={`rf-note-${refund.id}`} maxLength={500} minLength={3} name="note" required />
                 </div>
                 <div className="category-form-actions category-form-wide">
-                  <button className="product-button product-button-primary" disabled={busy} name="outcome" type="submit" value="processed">
+                  <button className="ui-button" disabled={busy} name="outcome" type="submit" value="processed">
                     Record as refunded in Razorpay
                   </button>
-                  <button className="product-button" disabled={busy} name="outcome" type="submit" value="failed">
+                  <button className="ui-button" disabled={busy} name="outcome" type="submit" value="failed">
                     Record as failed
                   </button>
                 </div>
@@ -444,13 +456,15 @@ export function FulfilmentPanel({ order }: { order: OrderDetail }) {
                   <input id={`rq-why-${payment.id}`} maxLength={500} minLength={3} name="reason" required />
                 </div>
                 <div className="category-form-actions category-form-wide">
-                  <button className="product-button" disabled={busy} type="submit">
+                  <button className="ui-button" disabled={busy} type="submit">
                     Record refund request
                   </button>
                 </div>
               </form>
             ))}
-      </section>
+      </Card>
+
+      <Toast message={message} onClose={clearMessage} />
     </>
   );
 }

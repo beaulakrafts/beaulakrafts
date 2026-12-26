@@ -5,6 +5,9 @@ import { customerEmail, signInEmail, type CustomerOrder } from "@/lib/customer-e
 import {
   EMAIL_FIELDS, EMAIL_KINDS, ORDER_PLACEHOLDER, type CustomerEmailKind, type EmailContent,
 } from "@/lib/email-content";
+import { Card } from "../_components/ui/card";
+import { SaveBar } from "../_components/ui/save-bar";
+import { Toast } from "../_components/ui/toast";
 
 // Made-up order, used only for the preview.
 const SAMPLE: CustomerOrder = {
@@ -22,6 +25,7 @@ export function EmailEditor({ canEdit, initial }: { canEdit: boolean; initial: E
   const [error, setError] = useState("");
   const [height, setHeight] = useState(640);
   const frame = useRef<HTMLIFrameElement>(null);
+  const form = useRef<HTMLFormElement>(null);
 
   // Makes the preview as tall as the email, so nothing is cut off.
   function fit() {
@@ -63,16 +67,18 @@ export function EmailEditor({ canEdit, initial }: { canEdit: boolean; initial: E
   }
 
   return (
-    <section className="settings-card" id="content-emails">
-      <header className="settings-card-header">
-        <h2>Customer emails</h2>
-        <p>
+    <Card
+      description={
+        <>
           Change the wording of the emails customers get. The name, items, prices, tracking and contact details are
           filled in for you. Write {ORDER_PLACEHOLDER} where you want the order number. Saving changes the next emails at once.
-        </p>
-      </header>
+        </>
+      }
+      id="content-emails"
+      title="Customer emails"
+    >
       <div className="email-editor">
-        <form className="settings-form" onSubmit={save}>
+        <form className="settings-form" onSubmit={save} ref={form}>
           <div className="settings-field settings-field-wide">
             <label htmlFor="email-kind">Email</label>
             <select id="email-kind" onChange={(event) => setKind(event.target.value as CustomerEmailKind)} value={kind}>
@@ -99,13 +105,18 @@ export function EmailEditor({ canEdit, initial }: { canEdit: boolean; initial: E
             );
           })}
           {error && <p className="settings-feedback settings-feedback-error settings-field-wide" role="alert">{error}</p>}
-          {message && <p className="settings-feedback settings-feedback-success settings-field-wide" role="status">{message}</p>}
           {canEdit && (
-            <div className="settings-actions settings-field-wide">
-              <button className="settings-button" disabled={busy || !dirty} type="submit">
-                {busy ? "Saving…" : "Save emails"}
-              </button>
-            </div>
+            <SaveBar
+              message={busy ? "Saving…" : "Unsaved changes"}
+              onDiscard={() => {
+                setContent(saved);
+                setError("");
+              }}
+              onSave={() => form.current?.requestSubmit()}
+              saveLabel="Save emails"
+              saving={busy}
+              visible={dirty || busy}
+            />
           )}
         </form>
         <div className="email-preview">
@@ -122,6 +133,7 @@ export function EmailEditor({ canEdit, initial }: { canEdit: boolean; initial: E
           />
         </div>
       </div>
-    </section>
+      <Toast message={message} onClose={() => setMessage("")} />
+    </Card>
   );
 }

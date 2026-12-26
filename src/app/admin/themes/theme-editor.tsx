@@ -1,8 +1,11 @@
 "use client";
 
 import Image from "next/image";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { THEMES, formatDay, seasonStatus, type ChristmasContent, type SeasonSettings, type ThemeId } from "@/lib/season";
+import { Card } from "../_components/ui/card";
+import { SaveBar } from "../_components/ui/save-bar";
+import { Toast } from "../_components/ui/toast";
 import { MessageList } from "../content/message-list";
 import { ImagePicker } from "../images/image-picker";
 
@@ -27,18 +30,6 @@ const THEME_NOTES: Record<ThemeId, string> = {
 
 type Group = "hero" | "products" | "gifting";
 
-function Card({ title, description, children }: { title: string; description: string; children: ReactNode }) {
-  return (
-    <section className="settings-card">
-      <header className="settings-card-header">
-        <h2>{title}</h2>
-        <p>{description}</p>
-      </header>
-      {children}
-    </section>
-  );
-}
-
 function statusText(settings: SeasonSettings, today: string) {
   switch (seasonStatus(settings, today)) {
     case "off": return "Customers see your normal shop.";
@@ -54,11 +45,15 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
   const [settings, setSettings] = useState(initial);
   const [saved, setSaved] = useState(initial);
   const [photo, setPhoto] = useState(heroImageUrl);
+  const [savedPhoto, setSavedPhoto] = useState(heroImageUrl);
   const [picking, setPicking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const form = useRef<HTMLFormElement>(null);
   const { christmas } = settings;
+  // The photo is part of the settings, by its Images id.
+  const dirty = JSON.stringify(settings) !== JSON.stringify(saved);
 
   const setChristmas = (change: Partial<ChristmasContent>) =>
     setSettings((current) => ({ ...current, christmas: { ...current.christmas, ...change } }));
@@ -81,6 +76,7 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
         ? { ...settings, theme: result.theme, startsOn: result.startsOn, endsOn: result.endsOn }
         : result);
       setSaved(result);
+      if (!keepEdits) setSavedPhoto(photo);
       setMessage(`${keepEdits ? "Done." : "Saved."} ${statusText(result, today)}`);
     } catch (failure) {
       setError(failure instanceof Error ? failure.message : "The seasonal theme could not be saved.");
@@ -144,11 +140,7 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
 
   return (
     <>
-      <section aria-labelledby="themes-title" className="settings-card">
-        <header className="settings-card-header">
-          <h2 id="themes-title">Choose a theme</h2>
-          <p>{statusText(saved, today)}</p>
-        </header>
+      <Card description={statusText(saved, today)} id="themes" title="Choose a theme">
         <div className="theme-cards">
           {(Object.keys(THEMES) as ThemeId[]).map((id) => (
             <div className={id === live ? "theme-card theme-card-live" : "theme-card"} key={id}>
@@ -160,7 +152,7 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
               {id === live ? (
                 <strong className="theme-live">Live now</strong>
               ) : canEdit && (
-                <button className="settings-button" disabled={busy} onClick={() => switchTo(id)} type="button">
+                <button className="ui-button" disabled={busy} onClick={() => switchTo(id)} type="button">
                   {busy ? "Working…" : `Switch to ${THEMES[id]}`}
                 </button>
               )}
@@ -168,10 +160,10 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
           ))}
         </div>
         {error && <p className="settings-feedback settings-feedback-error" role="alert">{error}</p>}
-        {message && <p className="settings-feedback settings-feedback-success" role="status">{message}</p>}
-      </section>
+      </Card>
+      <Toast message={message} onClose={() => setMessage("")} />
 
-      <form className="content-form" onSubmit={save}>
+      <form className="content-form" onSubmit={save} ref={form}>
         <Card title="Christmas dates" description="Let Christmas switch on and off by itself, in India time.">
           <div className="settings-form">
             {date("season-start", "First day (optional)", "Christmas switches on by itself that morning.", settings.startsOn, (startsOn) => setSettings({ ...settings, startsOn }))}
@@ -221,10 +213,10 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
               )}
               {canEdit && (
                 <div className="season-photo-actions">
-                  <button className="settings-button-secondary" onClick={() => setPicking(true)} type="button">Choose from Images</button>
+                  <button className="ui-button" onClick={() => setPicking(true)} type="button">Choose from Images</button>
                   {photo && (
                     <button
-                      className="settings-button-secondary"
+                      className="ui-button"
                       onClick={() => {
                         setPhoto(null);
                         setChristmas({ hero: { ...christmas.hero, imageId: "", imageAlt: "" } });
@@ -270,13 +262,19 @@ export function ThemeEditor({ settings: initial, canEdit, tagged, heroImageUrl, 
         </Card>
 
         {error && <p className="settings-feedback settings-feedback-error" role="alert">{error}</p>}
-        {message && <p className="settings-feedback settings-feedback-success" role="status">{message}</p>}
         {canEdit && (
-          <div className="settings-actions">
-            <button className="settings-button" disabled={busy} type="submit">
-              {busy ? "Saving…" : "Save Christmas details"}
-            </button>
-          </div>
+          <SaveBar
+            message={busy ? "Saving…" : "Unsaved changes"}
+            onDiscard={() => {
+              setSettings(saved);
+              setPhoto(savedPhoto);
+              setError("");
+            }}
+            onSave={() => form.current?.requestSubmit()}
+            saveLabel="Save Christmas details"
+            saving={busy}
+            visible={dirty}
+          />
         )}
       </form>
       {picking && (

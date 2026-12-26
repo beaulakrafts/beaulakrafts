@@ -7,6 +7,10 @@ import {
   type DashboardStockItem,
 } from "@/lib/dashboard-catalog";
 import { AdminShell } from "./_components/admin-shell";
+import { Card } from "./_components/ui/card";
+import { DataTable } from "./_components/ui/data-table";
+import { EmptyState } from "./_components/ui/empty-state";
+import { PageHeader } from "./_components/ui/page-header";
 
 export const metadata: Metadata = {
   title: "Overview | BeaulaKrafts Admin",
@@ -24,33 +28,54 @@ const PRODUCT_STATUS_LABELS: Record<string, string> = {
   discontinued: "Archived",
 };
 
+// A number with its label; a link when it opens a filtered list.
+function Stat({ label, value, href }: { label: string; value: number; href?: string }) {
+  const body = (
+    <>
+      <span>{label}</span>
+      <strong>{value}</strong>
+    </>
+  );
+  return href ? (
+    <Link className="ui-stat ui-stat-link" href={href}>
+      {body}
+    </Link>
+  ) : (
+    <div className="ui-stat">{body}</div>
+  );
+}
+
 function StockList({
+  title,
   empty,
   items,
   total,
 }: {
+  title: string;
   empty: string;
   items: DashboardStockItem[];
   total: number;
 }) {
-  if (items.length === 0) return <p className="settings-note">{empty}</p>;
   return (
-    <>
-      <ul className="dashboard-list">
-        {items.map((item) => (
-          <li key={item.id}>
-            <span>{item.name}</span>
-            <strong>{item.available}</strong>
-          </li>
-        ))}
-      </ul>
+    <div className="ui-stock-list">
+      <h3>{title}</h3>
+      <DataTable
+        columns={[
+          { key: "name", header: "Product", cell: (item) => item.name },
+          { key: "available", header: "Available", align: "end", cell: (item) => item.available },
+        ]}
+        empty={<p className="ui-muted">{empty}</p>}
+        label={title}
+        rowKey={(item) => item.id}
+        rows={items}
+      />
       {total > items.length && (
-        <p className="settings-note">
+        <p className="ui-muted">
           Showing {items.length} of {total}.{" "}
           <Link href="/admin/products">View all in Products</Link>
         </p>
       )}
-    </>
+    </div>
   );
 }
 
@@ -67,123 +92,101 @@ export default async function AdminPage() {
 
   const { products, stock, orders, enquiries } = data;
   const hasSections = products || stock || orders || enquiries;
+  const toPack = orders?.byStatus.find((row) => row.status === "paid")?.count ?? 0;
 
   return (
     <AdminShell>
-      <div className="settings-page">
-        <header className="settings-header">
-          <p className="admin-eyebrow">Store administration</p>
-          <h1>Home</h1>
-          <p>A live summary of your catalogue, stock, orders and enquiries.</p>
-        </header>
+      <PageHeader
+        action={toPack > 0 ? { href: "/admin/orders?fulfilment=paid", label: `Orders to pack (${toPack})` } : null}
+        description="A live summary of your orders, stock, catalogue and enquiries."
+        title="Home"
+      />
 
-        {!hasSections && (
-          <p className="settings-banner" role="status">
+      {!hasSections && (
+        <Card>
+          <EmptyState title="Nothing to show">
             Your role does not include access to any dashboard summaries.
-          </p>
-        )}
+          </EmptyState>
+        </Card>
+      )}
 
-        {products && (
-          <section className="settings-card" aria-labelledby="dash-products-title">
-            <header className="settings-card-header">
-              <h2 id="dash-products-title">Products</h2>
-              <p>
-                <Link href="/admin/products">Manage products</Link>
-              </p>
-            </header>
-            <div className="settings-tiles">
-              <div className="settings-tile">
-                <span>Total products</span>
-                <strong>{products.total}</strong>
-              </div>
-              {products.byStatus.map((row) => (
-                <div className="settings-tile" key={row.status}>
-                  <span>{PRODUCT_STATUS_LABELS[row.status] ?? row.status}</span>
-                  <strong>{row.count}</strong>
-                </div>
+      {orders && (
+        <Card
+          actions={<Link className="ui-button" href="/admin/orders">View orders</Link>}
+          id="dash-orders"
+          title="Orders by status"
+        >
+          {orders.total === 0 ? (
+            <EmptyState title="No orders yet">Orders will appear here once customers place them.</EmptyState>
+          ) : (
+            <div className="ui-stats">
+              {orders.byStatus.map((row) => (
+                <Stat
+                  href={`/admin/orders?fulfilment=${row.status}`}
+                  key={row.status}
+                  label={row.label}
+                  value={row.count}
+                />
               ))}
             </div>
-          </section>
-        )}
+          )}
+        </Card>
+      )}
 
-        {stock && (
-          <section className="settings-card" aria-labelledby="dash-stock-title">
-            <header className="settings-card-header">
-              <h2 id="dash-stock-title">Stock</h2>
-              <p>
-                Live products only. Low stock means {stock.threshold} or fewer
-                units available.
-              </p>
-            </header>
-            <div className="settings-tiles">
-              <div className="settings-tile">
-                <span>Low stock</span>
-                <strong>{stock.lowCount}</strong>
-              </div>
-              <div className="settings-tile">
-                <span>Zero stock</span>
-                <strong>{stock.zeroCount}</strong>
-              </div>
-            </div>
-            <h3 className="dashboard-subheading">Low stock products</h3>
+      {stock && (
+        <Card
+          description={`Live products only. Low stock means ${stock.threshold} or fewer units available.`}
+          id="dash-stock"
+          title="Stock"
+        >
+          <div className="ui-stats">
+            <Stat label="Low stock" value={stock.lowCount} />
+            <Stat label="Zero stock" value={stock.zeroCount} />
+          </div>
+          <div className="ui-stock-lists">
             <StockList
               empty="No live products are running low."
               items={stock.low}
+              title="Low stock products"
               total={stock.lowCount}
             />
-            <h3 className="dashboard-subheading">Zero stock products</h3>
             <StockList
               empty="No live products are out of stock."
               items={stock.zero}
+              title="Zero stock products"
               total={stock.zeroCount}
             />
-          </section>
-        )}
+          </div>
+        </Card>
+      )}
 
-        {orders && (
-          <section className="settings-card" aria-labelledby="dash-orders-title">
-            <header className="settings-card-header">
-              <h2 id="dash-orders-title">Orders by status</h2>
-              <p>
-                <Link href="/admin/orders">View orders</Link>
-              </p>
-            </header>
-            {orders.total === 0 ? (
-              <p className="settings-note">No orders have been placed yet.</p>
-            ) : (
-              <div className="settings-tiles">
-                {orders.byStatus.map((row) => (
-                  <div className="settings-tile" key={row.status}>
-                    <span>{row.label}</span>
-                    <strong>{row.count}</strong>
-                  </div>
-                ))}
-              </div>
-            )}
-          </section>
-        )}
+      {products && (
+        <Card
+          actions={<Link className="ui-button" href="/admin/products">Manage products</Link>}
+          id="dash-products"
+          title="Products"
+        >
+          <div className="ui-stats">
+            <Stat label="Total products" value={products.total} />
+            {products.byStatus.map((row) => (
+              <Stat key={row.status} label={PRODUCT_STATUS_LABELS[row.status] ?? row.status} value={row.count} />
+            ))}
+          </div>
+        </Card>
+      )}
 
-        {enquiries && (
-          <section className="settings-card" aria-labelledby="dash-enquiries-title">
-            <header className="settings-card-header">
-              <h2 id="dash-enquiries-title">Bulk enquiries</h2>
-              <p>
-                <Link href="/admin/enquiries">View enquiries</Link>
-              </p>
-            </header>
-            <div className="settings-tiles">
-              <div className="settings-tile">
-                <span>New enquiries</span>
-                <strong>{enquiries.newCount}</strong>
-              </div>
-              <div className="settings-tile">
-                <span>All enquiries</span>
-                <strong>{enquiries.total}</strong>
-              </div>
-            </div>
-          </section>
-        )}
-      </div>
+      {enquiries && (
+        <Card
+          actions={<Link className="ui-button" href="/admin/enquiries">View enquiries</Link>}
+          id="dash-enquiries"
+          title="Bulk enquiries"
+        >
+          <div className="ui-stats">
+            <Stat label="New enquiries" value={enquiries.newCount} />
+            <Stat label="All enquiries" value={enquiries.total} />
+          </div>
+        </Card>
+      )}
     </AdminShell>
   );
 }

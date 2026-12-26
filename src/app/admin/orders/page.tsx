@@ -13,6 +13,13 @@ import {
   parseOrderFilters,
 } from "@/lib/order-validation";
 import { AdminShell } from "../_components/admin-shell";
+import { Card } from "../_components/ui/card";
+import { DataTable } from "../_components/ui/data-table";
+import { EmptyState } from "../_components/ui/empty-state";
+import { PageHeader } from "../_components/ui/page-header";
+import { StatusBadge } from "../_components/ui/status-badge";
+import { Tabs } from "../_components/ui/tabs";
+import { orderStatusTone, paymentStatusTone } from "./order-tones";
 
 export const metadata: Metadata = {
   title: "Orders | BeaulaKrafts Admin",
@@ -23,19 +30,14 @@ export const metadata: Metadata = {
   },
 };
 
-// Green is done, blue needs you, yellow is waiting, grey is closed.
-const STATUS_TONES: Record<string, string> = {
-  delivered: "status-done",
-  shipped: "status-done",
-  paid: "status-todo",
-  processing: "status-todo",
-  partially_shipped: "status-todo",
-  manual_payment_review: "status-problem",
-  payment_failed: "status-problem",
-  expired_payment: "status-closed",
-  cancelled: "status-closed",
-  refunded: "status-closed",
-};
+// Quick views; each is one of the filters below.
+const VIEWS = [
+  { label: "All", href: "/admin/orders", fulfilment: null, reconciliation: false },
+  { label: "To pack", href: "/admin/orders?fulfilment=paid", fulfilment: "paid", reconciliation: false },
+  { label: "Unpaid", href: "/admin/orders?fulfilment=pending_payment", fulfilment: "pending_payment", reconciliation: false },
+  { label: "Shipped", href: "/admin/orders?fulfilment=shipped", fulfilment: "shipped", reconciliation: false },
+  { label: "Needs review", href: "/admin/orders?reconciliation=1", fulfilment: null, reconciliation: true },
+] as const;
 
 export default async function OrdersPage({
   searchParams,
@@ -67,156 +69,168 @@ export default async function OrdersPage({
     params.set("page", String(page));
     return `/admin/orders?${params.toString()}`;
   };
+  const otherFilters = Boolean(filters.query || filters.from || filters.to || filters.payment);
+  const anyFilter = otherFilters || Boolean(filters.fulfilment) || reconciliationOnly;
 
   return (
     <AdminShell>
-      <div className="fragrance-management category-management">
-        <header className="product-page-header">
-          <div>
-            <p className="admin-eyebrow">Sales</p>
-            <h1>Orders</h1>
-            <p>Review orders, payments and fulfilment progress.</p>
-            <Link href="/admin/orders?reconciliation=1">Payment reconciliation queue</Link>
+      <PageHeader
+        description="Review orders, payments and fulfilment progress."
+        title="Orders"
+      />
+
+      <Tabs
+        items={VIEWS.map((view) => ({
+          label: view.label,
+          href: view.href,
+          current: !otherFilters &&
+            (filters.fulfilment ?? null) === view.fulfilment &&
+            reconciliationOnly === view.reconciliation,
+        }))}
+        label="Order views"
+      />
+
+      <Card title="Filters">
+        <div className="order-filters">
+        <form className="category-form" method="get">
+          <div className="category-form-field category-form-wide">
+            <label htmlFor="order-search">Search</label>
+            <input
+              defaultValue={filters.query}
+              id="order-search"
+              name="q"
+              placeholder="Order number, name, email or phone"
+            />
           </div>
-        </header>
+          <div className="category-form-field">
+            <label htmlFor="order-from">From date</label>
+            <input defaultValue={filters.from ?? ""} id="order-from" name="from" type="date" />
+          </div>
+          <div className="category-form-field">
+            <label htmlFor="order-to">To date</label>
+            <input defaultValue={filters.to ?? ""} id="order-to" name="to" type="date" />
+          </div>
+          <div className="category-form-field">
+            <label htmlFor="order-payment">Payment status</label>
+            <select defaultValue={filters.payment ?? ""} id="order-payment" name="payment">
+              <option value="">All payment statuses</option>
+              {PAYMENT_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {PAYMENT_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="category-form-field">
+            <label htmlFor="order-fulfilment">Fulfilment status</label>
+            <select defaultValue={filters.fulfilment ?? ""} id="order-fulfilment" name="fulfilment">
+              <option value="">All fulfilment statuses</option>
+              {ORDER_STATUSES.map((status) => (
+                <option key={status} value={status}>
+                  {ORDER_STATUS_LABELS[status]}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="category-form-actions category-form-wide">
+            <label>
+              <input type="checkbox" name="reconciliation" value="1" defaultChecked={reconciliationOnly} />
+              {" "}Payment reconciliation needed
+            </label>
+            <button className="ui-button" type="submit">
+              Apply filters
+            </button>
+            <Link className="ui-button" href="/admin/orders">
+              Clear
+            </Link>
+          </div>
+        </form>
+        </div>
+      </Card>
 
-        <section className="fragrance-add-panel order-filters" aria-label="Filter orders">
-          <form className="category-form" method="get">
-            <div className="category-form-field category-form-wide">
-              <label htmlFor="order-search">Search</label>
-              <input
-                defaultValue={filters.query}
-                id="order-search"
-                name="q"
-                placeholder="Order number, name, email or phone"
-              />
-            </div>
-            <div className="category-form-field">
-              <label htmlFor="order-from">From date</label>
-              <input defaultValue={filters.from ?? ""} id="order-from" name="from" type="date" />
-            </div>
-            <div className="category-form-field">
-              <label htmlFor="order-to">To date</label>
-              <input defaultValue={filters.to ?? ""} id="order-to" name="to" type="date" />
-            </div>
-            <div className="category-form-field">
-              <label htmlFor="order-payment">Payment status</label>
-              <select defaultValue={filters.payment ?? ""} id="order-payment" name="payment">
-                <option value="">All payment statuses</option>
-                {PAYMENT_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {PAYMENT_STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="category-form-field">
-              <label htmlFor="order-fulfilment">Fulfilment status</label>
-              <select defaultValue={filters.fulfilment ?? ""} id="order-fulfilment" name="fulfilment">
-                <option value="">All fulfilment statuses</option>
-                {ORDER_STATUSES.map((status) => (
-                  <option key={status} value={status}>
-                    {ORDER_STATUS_LABELS[status]}
-                  </option>
-                ))}
-              </select>
-            </div>
-            <div className="category-form-actions category-form-wide">
-              <label>
-                <input type="checkbox" name="reconciliation" value="1" defaultChecked={reconciliationOnly} />
-                {" "}Payment reconciliation needed
-              </label>
-              <button className="product-button product-button-primary" type="submit">
-                Apply filters
-              </button>
-              <Link className="fragrance-action-button" href="/admin/orders">
-                Clear
+      <Card title={reconciliationOnly ? "Payment reconciliation queue" : "Order list"}>
+        <DataTable
+          columns={[
+            {
+              key: "order",
+              header: "Order",
+              cell: (order) => <Link href={`/admin/orders/${order.id}`}>{order.orderNumber}</Link>,
+            },
+            {
+              key: "customer",
+              header: "Customer",
+              cell: (order) => (
+                <>
+                  {order.customerName}
+                  <small>{order.customerEmail}</small>
+                </>
+              ),
+            },
+            {
+              key: "date",
+              header: "Date",
+              nowrap: true,
+              cell: (order) =>
+                new Date(order.placedAt).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" }),
+            },
+            { key: "items", header: "Items", align: "end", cell: (order) => order.itemCount },
+            { key: "total", header: "Total", align: "end", cell: (order) => formatAdminMoney(order.totalAmount) },
+            {
+              key: "payment",
+              header: "Payment",
+              cell: (order) => (
+                <>
+                  <StatusBadge tone={paymentStatusTone(order.paymentStatus)}>
+                    {PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus}
+                  </StatusBadge>
+                  {order.paymentNeedsReconciliation && (
+                    <small>{order.reconciliationReason ?? "Reconciliation needed"}</small>
+                  )}
+                </>
+              ),
+            },
+            {
+              key: "fulfilment",
+              header: "Fulfilment",
+              cell: (order) => (
+                <StatusBadge tone={orderStatusTone(order.fulfilmentStatus)}>
+                  {ORDER_STATUS_LABELS[order.fulfilmentStatus] ?? order.fulfilmentStatus}
+                </StatusBadge>
+              ),
+            },
+          ]}
+          empty={
+            <EmptyState
+              action={anyFilter ? { href: "/admin/orders", label: "Clear filters" } : undefined}
+              title="No orders found"
+            >
+              {data.total === 0 && !anyFilter
+                ? "Orders will appear here once customers place them."
+                : "Try changing or clearing the filters."}
+            </EmptyState>
+          }
+          label="Orders"
+          rowKey={(order) => order.id}
+          rows={data.orders}
+        />
+        {pageCount > 1 && (
+          <nav aria-label="Pagination" className="ui-pagination">
+            {filters.page > 1 && (
+              <Link className="ui-button" href={pageHref(filters.page - 1)}>
+                Previous
               </Link>
-            </div>
-          </form>
-        </section>
-
-        <section className="fragrance-list-panel" aria-label="Order list">
-          {reconciliationOnly && <h2>Payment reconciliation queue</h2>}
-          {data.orders.length === 0 ? (
-            <div className="fragrance-empty">
-              <h2>No orders found</h2>
-              <p>
-                {data.total === 0 &&
-                !filters.query &&
-                !filters.from &&
-                !filters.to &&
-                !filters.payment &&
-                !filters.fulfilment
-                  ? "Orders will appear here once customers place them."
-                  : "Try changing or clearing the filters."}
-              </p>
-            </div>
-          ) : (
-            <div className="fragrance-table-wrap">
-              <table className="fragrance-table">
-                <thead>
-                  <tr>
-                    <th scope="col">Order</th>
-                    <th scope="col">Customer</th>
-                    <th scope="col">Date</th>
-                    <th scope="col">Items</th>
-                    <th scope="col">Total</th>
-                    <th scope="col">Payment</th>
-                    <th scope="col">Fulfilment</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.orders.map((order) => (
-                    <tr key={order.id}>
-                      <td>
-                        <Link href={`/admin/orders/${order.id}`}>{order.orderNumber}</Link>
-                      </td>
-                      <td>
-                        {order.customerName}
-                        <br />
-                        <small>{order.customerEmail}</small>
-                      </td>
-                      <td>
-                        {new Date(order.placedAt).toLocaleDateString("en-IN", {
-                          timeZone: "Asia/Kolkata",
-                        })}
-                      </td>
-                      <td>{order.itemCount}</td>
-                      <td>{formatAdminMoney(order.totalAmount)}</td>
-                      <td>{PAYMENT_STATUS_LABELS[order.paymentStatus] ?? order.paymentStatus}
-                        {order.paymentNeedsReconciliation && <><br /><small>{order.reconciliationReason ?? "Reconciliation needed"}</small></>}
-                      </td>
-                      <td>
-                        <span className={`fragrance-status ${STATUS_TONES[order.fulfilmentStatus] ?? "status-waiting"}`}>
-                          {ORDER_STATUS_LABELS[order.fulfilmentStatus] ?? order.fulfilmentStatus}
-                        </span>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {pageCount > 1 && (
-            <nav aria-label="Pagination" className="category-form-actions">
-              {filters.page > 1 && (
-                <Link className="fragrance-action-button" href={pageHref(filters.page - 1)}>
-                  Previous
-                </Link>
-              )}
-              <span>
-                Page {filters.page} of {pageCount} · {data.total} orders
-              </span>
-              {filters.page < pageCount && (
-                <Link className="fragrance-action-button" href={pageHref(filters.page + 1)}>
-                  Next
-                </Link>
-              )}
-            </nav>
-          )}
-        </section>
-      </div>
+            )}
+            <span>
+              Page {filters.page} of {pageCount} · {data.total} orders
+            </span>
+            {filters.page < pageCount && (
+              <Link className="ui-button" href={pageHref(filters.page + 1)}>
+                Next
+              </Link>
+            )}
+          </nav>
+        )}
+      </Card>
     </AdminShell>
   );
 }

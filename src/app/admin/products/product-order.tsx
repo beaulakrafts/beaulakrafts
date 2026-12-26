@@ -69,10 +69,10 @@ export function ProductOrder({
           </p>
         </div>
         <div className="product-order-actions">
-          <button className="product-button product-button-secondary" disabled={saving} onClick={onCancel} type="button">
+          <button className="ui-button" disabled={saving} onClick={onCancel} type="button">
             Cancel
           </button>
-          <button className="product-button product-button-primary" disabled={saving} onClick={save} type="button">
+          <button className="ui-button ui-button-primary" disabled={saving} onClick={save} type="button">
             {saving ? "Saving…" : "Save order"}
           </button>
         </div>

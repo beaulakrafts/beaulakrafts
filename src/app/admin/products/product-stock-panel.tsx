@@ -143,10 +143,10 @@ export function ProductStockPanel({
           </div>
         )}
         <div className="product-stock-actions">
-          <button className="product-button product-button-primary" disabled={saving} type="submit">
+          <button className="ui-button ui-button-primary" disabled={saving} type="submit">
             {saving ? "Saving…" : mode === "add" ? "Add stock" : "Reduce stock"}
           </button>
-          <button className="product-button product-button-secondary" disabled={saving} onClick={onClose} type="button">
+          <button className="ui-button" disabled={saving} onClick={onClose} type="button">
             Close
           </button>
         </div>

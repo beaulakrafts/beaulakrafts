@@ -17,6 +17,10 @@ import {
 import { ProductSearchSelect } from "./product-search-select";
 import { ProductStockPanel, addStock } from "./product-stock-panel";
 import { shrinkProductImage } from "./shrink-product-image";
+import { ConfirmModal } from "../_components/ui/confirm-modal";
+import { EmptyState } from "../_components/ui/empty-state";
+import { PageHeader } from "../_components/ui/page-header";
+import { Toast } from "../_components/ui/toast";
 
 type ActivePanel =
   | { type: "list" }
@@ -56,6 +60,12 @@ export function ProductManagement({
   const [notice, setNotice] = useState<{ text: string; failed: boolean } | null>(null);
   const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
   const [stockProductId, setStockProductId] = useState<string | null>(null);
+  // An action waiting for "Are you sure?" in the confirm box.
+  const [confirming, setConfirming] = useState<
+    | { kind: "remove"; product: ProductRecord }
+    | { kind: "status"; active: boolean; chosen: ProductRecord[] }
+    | null
+  >(null);
   const previewUrls = useRef(new Set<string>());
 
   useEffect(
@@ -170,12 +180,6 @@ export function ProductManagement({
   }
 
   async function removeProduct(product: ProductRecord) {
-    if (
-      !window.confirm(
-        `Remove "${product.name}"? It will disappear from your shop and from this list. Orders already placed for it are kept.`,
-      )
-    ) return;
-
     setBusyId(product.id);
     setNotice(null);
     try {
@@ -228,15 +232,6 @@ export function ProductManagement({
   }
 
   async function setStatusOfSelected(active: boolean, chosen: ProductRecord[]) {
-    const count = chosen.length === 1 ? `"${chosen[0].name}"` : `${chosen.length} products`;
-    if (
-      !window.confirm(
-        active
-          ? `Make ${count} active? Anything with stock will show in your shop straight away.`
-          : `Archive ${count}? They will leave your shop. You can make them active again at any time.`,
-      )
-    ) return;
-
     setBusyId("selected");
     setNotice(null);
     try {
@@ -297,39 +292,36 @@ export function ProductManagement({
   const toArchive = selected.filter(({ status }) => status !== "Archived");
   const emptyState =
     products.length === 0 ? (
-      <div className="product-empty-state">
-        <span aria-hidden="true" className="product-empty-icon">
-          +
-        </span>
-        <h2>No products yet</h2>
-        <p>
-          Add confirmed product information to start building the catalogue.
-          No sample products are preloaded.
-        </p>
-        <button
-          className="product-button product-button-primary"
-          onClick={() => openForm()}
-          type="button"
-        >
-          Add your first product
-        </button>
-      </div>
+      <EmptyState
+        action={
+          <button className="ui-button" onClick={() => openForm()} type="button">
+            Add your first product
+          </button>
+        }
+        title="No products yet"
+      >
+        Add confirmed product information to start building the catalogue.
+        No sample products are preloaded.
+      </EmptyState>
     ) : (
-      <div className="product-empty-state product-empty-state-compact">
-        <h2>No matching products</h2>
-        <p>Try a different search term or clear the selected filters.</p>
-        <button
-          className="product-button product-button-secondary"
-          onClick={() => {
-            setSearch("");
-            setCategoryFilter("");
-            setStatusFilter("");
-          }}
-          type="button"
-        >
-          Clear filters
-        </button>
-      </div>
+      <EmptyState
+        action={
+          <button
+            className="ui-button"
+            onClick={() => {
+              setSearch("");
+              setCategoryFilter("");
+              setStatusFilter("");
+            }}
+            type="button"
+          >
+            Clear filters
+          </button>
+        }
+        title="No matching products"
+      >
+        Try a different search term or clear the selected filters.
+      </EmptyState>
     );
 
   if (activePanel.type === "form") {
@@ -338,7 +330,7 @@ export function ProductManagement({
         <div className="product-panel-message" role="alert">
           <h1>Product not found</h1>
           <button
-            className="product-button product-button-secondary"
+            className="ui-button"
             onClick={() => setActivePanel({ type: "list" })}
             type="button"
           >
@@ -403,7 +395,7 @@ export function ProductManagement({
         <div className="product-panel-message" role="alert">
           <h1>Product not found</h1>
           <button
-            className="product-button product-button-secondary"
+            className="ui-button"
             onClick={() => setActivePanel({ type: "list" })}
             type="button"
           >
@@ -424,43 +416,38 @@ export function ProductManagement({
 
   return (
     <div className="product-management">
-      <header className="product-page-header">
-        <div>
-          <p className="admin-eyebrow">Catalogue</p>
-          <h1>Products</h1>
-          <p>Manage product details, pricing and stock. Products with no stock are hidden from your shop.</p>
-        </div>
-        <div className="product-order-actions">
-          {products.length > 1 && (
-            <button
-              className="product-button product-button-secondary"
-              onClick={() => {
-                setNotice(null);
-                setActivePanel({ type: "order" });
-              }}
-              type="button"
-            >
-              Change order
-            </button>
-          )}
+      <PageHeader
+        action={
+          <button className="ui-button ui-button-primary" onClick={() => openForm()} type="button">
+            Add product
+          </button>
+        }
+        description="Manage product details, pricing and stock. Products with no stock are hidden from your shop."
+        secondary={products.length > 1 && (
           <button
-            className="product-button product-button-primary"
-            onClick={() => openForm()}
+            className="ui-button"
+            onClick={() => {
+              setNotice(null);
+              setActivePanel({ type: "order" });
+            }}
             type="button"
           >
-            <span aria-hidden="true">+</span> Add Product
+            Change order
           </button>
-        </div>
-      </header>
+        )}
+        title="Products"
+      />
 
-      {notice && (
-        <p
-          className={`settings-banner${notice.failed ? " settings-banner-error" : ""}`}
-          role={notice.failed ? "alert" : "status"}
-        >
+      {/* Problems stay on the page; good news shows briefly at the bottom. */}
+      {notice?.failed && (
+        <p className="settings-banner settings-banner-error" role="alert">
           {notice.text}
         </p>
       )}
+      <Toast
+        message={notice && !notice.failed ? notice.text : ""}
+        onClose={() => setNotice(null)}
+      />
 
       {stockProduct && (
         <ProductStockPanel
@@ -570,17 +557,17 @@ export function ProductManagement({
             {selected.length > 0 && (
               <>
                 <button
-                  className="product-button product-button-secondary"
+                  className="ui-button"
                   disabled={busyId !== null || toActivate.length === 0}
-                  onClick={() => setStatusOfSelected(true, toActivate)}
+                  onClick={() => setConfirming({ kind: "status", active: true, chosen: toActivate })}
                   type="button"
                 >
                   Make active
                 </button>
                 <button
-                  className="product-button product-button-secondary"
+                  className="ui-button"
                   disabled={busyId !== null || toArchive.length === 0}
-                  onClick={() => setStatusOfSelected(false, toArchive)}
+                  onClick={() => setConfirming({ kind: "status", active: false, chosen: toArchive })}
                   type="button"
                 >
                   Archive
@@ -597,7 +584,7 @@ export function ProductManagement({
             setStockProductId(product.id);
           }}
           onEdit={(productId) => openForm(productId)}
-          onRemove={removeProduct}
+          onRemove={(product) => setConfirming({ kind: "remove", product })}
           onView={(productId) => setActivePanel({ type: "view", productId })}
           products={filteredProducts}
           busyId={busyId}
@@ -611,6 +598,40 @@ export function ProductManagement({
           view={view}
         />
       </section>
+
+      <ConfirmModal
+        busy={busyId !== null}
+        cancelLabel={confirming?.kind === "remove" ? "Keep product" : "Cancel"}
+        confirmLabel={
+          confirming?.kind === "remove" ? "Remove product" : confirming?.active ? "Make active" : "Archive"
+        }
+        danger={confirming?.kind === "remove"}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          const action = confirming;
+          setConfirming(null);
+          if (action?.kind === "remove") void removeProduct(action.product);
+          if (action?.kind === "status") void setStatusOfSelected(action.active, action.chosen);
+        }}
+        open={confirming !== null}
+        title={
+          confirming?.kind === "remove"
+            ? `Remove "${confirming.product.name}"?`
+            : confirming?.kind === "status"
+              ? `${confirming.active ? "Make" : "Archive"} ${
+                confirming.chosen.length === 1 ? `"${confirming.chosen[0].name}"` : `${confirming.chosen.length} products`
+              }${confirming.active ? " active" : ""}?`
+              : ""
+        }
+      >
+        <p>
+          {confirming?.kind === "remove"
+            ? "It will disappear from your shop and from this list. Orders already placed for it are kept."
+            : confirming?.active
+              ? "Anything with stock will show in your shop straight away."
+              : "They will leave your shop. You can make them active again at any time."}
+        </p>
+      </ConfirmModal>
     </div>
   );
 }

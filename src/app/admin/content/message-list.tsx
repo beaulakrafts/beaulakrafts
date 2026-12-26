@@ -74,7 +74,7 @@ export function MessageList({
           {!disabled && (
             <button
               aria-label={`Remove message ${index + 1}`}
-              className="settings-button-secondary"
+              className="ui-button ui-button-small"
               disabled={messages.length === 1}
               onClick={() => onChange(messages.filter((_, i) => i !== index))}
               type="button"
@@ -85,7 +85,7 @@ export function MessageList({
         </fieldset>
       ))}
       {!disabled && messages.length < MAX_ANNOUNCEMENTS && (
-        <button className="settings-button-secondary" onClick={() => onChange([...messages, { text: "", href: "" }])} type="button">
+        <button className="ui-button" onClick={() => onChange([...messages, { text: "", href: "" }])} type="button">
           Add a message
         </button>
       )}

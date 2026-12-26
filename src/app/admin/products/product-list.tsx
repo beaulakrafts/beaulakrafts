@@ -2,6 +2,8 @@ import Image from "next/image";
 import type { ReactNode } from "react";
 import { formatPrice } from "@/lib/format-price";
 import type { ProductRecord } from "./product-types";
+import { DataTable } from "../_components/ui/data-table";
+import { StatusBadge, type StatusTone } from "../_components/ui/status-badge";
 
 type ProductListProps = {
   emptyState: ReactNode;
@@ -46,10 +48,16 @@ export function ProductThumbnail({ product }: { product: ProductRecord }) {
   );
 }
 
-export function ProductStatus({ status }: { status: ProductRecord["status"] }) {
-  const statusClass = status.toLowerCase().replace(/ /g, "-");
+// Green: in the shop · yellow: no stock · blue: hidden draft · grey: archived.
+const STATUS_TONES: Record<ProductRecord["status"], StatusTone> = {
+  Active: "success",
+  "Out of Stock": "warning",
+  Draft: "info",
+  Archived: "neutral",
+};
 
-  return <span className={`product-status product-status-${statusClass}`}>{status}</span>;
+export function ProductStatus({ status }: { status: ProductRecord["status"] }) {
+  return <StatusBadge tone={STATUS_TONES[status] ?? "neutral"}>{status}</StatusBadge>;
 }
 
 function ProductCheckbox({
@@ -189,62 +197,56 @@ export function ProductList({
   }
 
   return (
-    <div className="product-table-wrap">
-      <table className="product-table">
-        <thead>
-          <tr>
-            <th scope="col"><span className="sr-only">Select</span></th>
-            <th scope="col"><span className="sr-only">Photo</span></th>
-            <th scope="col">Product</th>
-            <th scope="col">Status</th>
-            <th scope="col">Stock</th>
-            <th scope="col">Category</th>
-            <th scope="col">Price</th>
-            <th scope="col"><span className="sr-only">Actions</span></th>
-          </tr>
-        </thead>
-        <tbody>
-          {products.length === 0 ? (
-            <tr>
-              <td className="product-table-empty-cell" colSpan={8}>
-                {emptyState}
-              </td>
-            </tr>
-          ) : (
-            products.map((product) => (
-              <tr key={product.id}>
-                <td>
-                  <ProductCheckbox onSelect={onSelect} product={product} selectedIds={selectedIds} />
-                </td>
-                <td>
-                  <ProductThumbnail product={product} />
-                </td>
-                <td className="product-table-name">
-                  <button onClick={() => onEdit(product.id)} type="button">{product.name}</button>
-                  <small>{product.sku}</small>
-                </td>
-                <td>
-                  <ProductStatus status={product.status} />
-                </td>
-                <td>{product.stockQuantity} in stock</td>
-                <td>{[product.category, ...product.extraCategories].join(", ")}</td>
-                <td>{formatPrice(product.retailPrice)}</td>
-                <td>
-                  <ProductActions
-                    onArchive={onArchive}
-                    onStock={onStock}
-                    onEdit={onEdit}
-                    onRemove={onRemove}
-                    onView={onView}
-                    product={product}
-                    busyId={busyId}
-                  />
-                </td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
+    <div className="product-data-table">
+      <DataTable
+        columns={[
+          {
+            key: "select",
+            header: "Select",
+            hideHeader: true,
+            cell: (product) => <ProductCheckbox onSelect={onSelect} product={product} selectedIds={selectedIds} />,
+          },
+          { key: "photo", header: "Photo", hideHeader: true, cell: (product) => <ProductThumbnail product={product} /> },
+          {
+            key: "product",
+            header: "Product",
+            cell: (product) => (
+              <span className="product-table-name">
+                <button onClick={() => onEdit(product.id)} type="button">{product.name}</button>
+                <small>{product.sku}</small>
+              </span>
+            ),
+          },
+          { key: "status", header: "Status", cell: (product) => <ProductStatus status={product.status} /> },
+          { key: "stock", header: "Stock", nowrap: true, cell: (product) => `${product.stockQuantity} in stock` },
+          {
+            key: "category",
+            header: "Category",
+            cell: (product) => [product.category, ...product.extraCategories].join(", "),
+          },
+          { key: "price", header: "Price", align: "end", cell: (product) => formatPrice(product.retailPrice) },
+          {
+            key: "actions",
+            header: "Actions",
+            hideHeader: true,
+            cell: (product) => (
+              <ProductActions
+                onArchive={onArchive}
+                onStock={onStock}
+                onEdit={onEdit}
+                onRemove={onRemove}
+                onView={onView}
+                product={product}
+                busyId={busyId}
+              />
+            ),
+          },
+        ]}
+        empty={emptyState}
+        label="Products"
+        rowKey={(product) => product.id}
+        rows={products}
+      />
     </div>
   );
 }

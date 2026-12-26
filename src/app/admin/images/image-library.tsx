@@ -6,6 +6,10 @@ import { flushSync } from "react-dom";
 import { DEFAULT_PHOTO_EDIT, wholePhoto, type PhotoEdit } from "../products/photo-edit";
 import { ProductPhotoEditor } from "../products/product-photo-editor";
 import { shrinkProductImage } from "../products/shrink-product-image";
+import { ConfirmModal } from "../_components/ui/confirm-modal";
+import { EmptyState } from "../_components/ui/empty-state";
+import { PageHeader } from "../_components/ui/page-header";
+import { Toast } from "../_components/ui/toast";
 import type { LibraryImage } from "./library-image";
 
 const MAX_FILE_SIZE = 25 * 1024 * 1024;
@@ -55,6 +59,7 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
   const [problems, setProblems] = useState<string[]>([]);
   const [notice, setNotice] = useState("");
   const [deletingId, setDeletingId] = useState<string | null>(null);
+  const [confirmDelete, setConfirmDelete] = useState<LibraryImage | null>(null);
   const [openingId, setOpeningId] = useState<string | null>(null);
   const [editing, setEditing] = useState<{ image: LibraryImage; file: File; start: PhotoEdit } | null>(null);
   const [renaming, setRenaming] = useState<{ id: string; name: string; saving: boolean; error: string } | null>(null);
@@ -97,7 +102,6 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
   }
 
   async function remove(image: LibraryImage) {
-    if (!window.confirm(`Delete "${image.name}"? This cannot be undone.`)) return;
     setDeletingId(image.id);
     setNotice("");
     setProblems([]);
@@ -206,13 +210,10 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
           skipLabel="Cancel"
         />
       )}
-      <header className="product-page-header">
-        <div>
-          <p className="admin-eyebrow">Catalogue</p>
-          <h1>Images</h1>
-          <p>Upload your photos once, then choose them whenever you add a product.</p>
-        </div>
-      </header>
+      <PageHeader
+        description="Upload your photos once, then choose them whenever you add a product."
+        title="Images"
+      />
 
       {older.left > 0 && (
         <section aria-label="Older photos" className="settings-banner">
@@ -222,7 +223,7 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
             details, and keeps the untouched file privately. Products keep their photos.
           </p>
           <button
-            className="product-button product-button-primary"
+            className="ui-button"
             disabled={older.running}
             onClick={() => void processOlderPhotos()}
             type="button"
@@ -257,14 +258,14 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
           }}
           type="file"
         />
-        <label className="product-button product-button-primary product-file-button" htmlFor="library-upload">
+        <label className="ui-button ui-button-primary product-file-button" htmlFor="library-upload">
           {progress ? `Uploading ${progress.done + 1} of ${progress.total}…` : "Upload photos"}
         </label>
         <p>{progress ? "Keep this page open until it finishes." : "or drag photos here. You can add many at once."}</p>
       </section>
 
+      <Toast message={notice} onClose={() => setNotice("")} />
       <div aria-live="polite">
-        {notice && <p className="settings-banner">{notice}</p>}
         {problems.length > 0 && (
           <div className="settings-banner settings-banner-error">
             {problems.map((problem) => <p key={problem}>{problem}</p>)}
@@ -308,11 +309,11 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
                     />
                     {renaming.error && <p className="product-field-error" role="alert">{renaming.error}</p>}
                     <span className="image-tile-actions">
-                      <button className="image-tile-edit" disabled={renaming.saving} type="submit">
+                      <button className="ui-button ui-button-small" disabled={renaming.saving} type="submit">
                         {renaming.saving ? "Saving…" : "Save name"}
                       </button>
                       <button
-                        className="image-tile-edit"
+                        className="ui-button ui-button-small"
                         disabled={renaming.saving}
                         onClick={() => closeRename(image.id)}
                         type="button"
@@ -330,7 +331,7 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
                 <span className="image-tile-actions">
                   <button
                     aria-label={`Edit ${image.name}`}
-                    className="image-tile-edit"
+                    className="ui-button ui-button-small"
                     disabled={openingId !== null || deletingId !== null}
                     onClick={() => openEditor(image)}
                     type="button"
@@ -339,7 +340,7 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
                   </button>
                   <button
                     aria-label={`Rename ${image.name}`}
-                    className="image-tile-edit"
+                    className="ui-button ui-button-small"
                     disabled={openingId !== null || deletingId !== null || renaming !== null}
                     id={`rename-${image.id}`}
                     onClick={() => setRenaming({ id: image.id, name: image.name, saving: false, error: "" })}
@@ -350,9 +351,9 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
                   {usesOf(image).length === 0 && (
                     <button
                       aria-label={`Delete ${image.name}`}
-                      className="product-remove-image"
+                      className="ui-button ui-button-small ui-button-critical"
                       disabled={openingId !== null || deletingId !== null}
-                      onClick={() => remove(image)}
+                      onClick={() => setConfirmDelete(image)}
                       type="button"
                     >
                       {deletingId === image.id ? "Deleting…" : "Delete"}
@@ -363,12 +364,27 @@ export function ImageLibrary({ initialImages, unprotected = 0 }: { initialImages
             ))}
           </ul>
         ) : (
-          <div className="product-empty-state product-empty-state-compact">
-            <h2>{images.length ? "No matching photos" : "No photos yet"}</h2>
-            <p>{images.length ? "Try a different name." : "Upload your first photos above."}</p>
-          </div>
+          <EmptyState title={images.length ? "No matching photos" : "No photos yet"}>
+            {images.length ? "Try a different name." : "Upload your first photos above."}
+          </EmptyState>
         )}
       </section>
+
+      <ConfirmModal
+        cancelLabel="Keep photo"
+        confirmLabel="Delete photo"
+        danger
+        onCancel={() => setConfirmDelete(null)}
+        onConfirm={() => {
+          const image = confirmDelete;
+          setConfirmDelete(null);
+          if (image) void remove(image);
+        }}
+        open={confirmDelete !== null}
+        title={`Delete "${confirmDelete?.name ?? ""}"?`}
+      >
+        This cannot be undone.
+      </ConfirmModal>
     </div>
   );
 }

@@ -3,6 +3,13 @@
 import Image from "next/image";
 import { useState, type FormEvent } from "react";
 import type { CategoryRecord } from "@/lib/category-catalog";
+import { Card } from "../_components/ui/card";
+import { ConfirmModal } from "../_components/ui/confirm-modal";
+import { DataTable } from "../_components/ui/data-table";
+import { EmptyState } from "../_components/ui/empty-state";
+import { PageHeader } from "../_components/ui/page-header";
+import { StatusBadge } from "../_components/ui/status-badge";
+import { Toast } from "../_components/ui/toast";
 import { ImagePicker } from "../images/image-picker";
 
 type FormState = {
@@ -37,6 +44,9 @@ export function CategoryManagement({
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
   const [picking, setPicking] = useState(false);
+  const [confirming, setConfirming] = useState<
+    { kind: "deactivate" | "delete"; category: CategoryRecord } | null
+  >(null);
 
   async function refresh() {
     const response = await fetch("/api/admin/categories", {
@@ -123,14 +133,6 @@ export function CategoryManagement({
 
   async function setStatus(category: CategoryRecord, isActive: boolean) {
     if (busyId) return;
-    if (
-      !isActive &&
-      !window.confirm(
-        `Deactivate "${category.name}"? It will be hidden from the storefront.`,
-      )
-    ) {
-      return;
-    }
     setMessage("");
     setError("");
     setBusyId(category.id);
@@ -165,7 +167,6 @@ export function CategoryManagement({
 
   async function remove(category: CategoryRecord) {
     if (busyId) return;
-    if (!window.confirm(`Delete "${category.name}"? This cannot be undone.`)) return;
     setMessage("");
     setError("");
     setBusyId(category.id);
@@ -193,36 +194,27 @@ export function CategoryManagement({
 
   return (
     <div className="fragrance-management category-management">
-      <header className="product-page-header">
-        <div>
-          <p className="admin-eyebrow">Catalogue</p>
-          <h1>Categories</h1>
-          <p>Manage the shop categories shown on the storefront. You can delete a category once it has no products.</p>
-        </div>
-      </header>
+      <PageHeader
+        description="Manage the shop categories shown on the storefront. You can delete a category once it has no products."
+        title="Categories"
+      />
 
-      {message && (
-        <p className="fragrance-success" role="status">
-          {message}
-        </p>
-      )}
       {error && (
-        <p className="fragrance-error" role="alert">
+        <p className="settings-banner settings-banner-error" role="alert">
           {error}
         </p>
       )}
+      <Toast message={message} onClose={() => setMessage("")} />
 
-      <section className="fragrance-add-panel" aria-labelledby="category-form-title">
-        <div>
-          <h2 id="category-form-title">
-            {editingId ? "Edit category" : "Add category"}
-          </h2>
-          <p>
-            {editingId
-              ? "Changing the slug changes the category's storefront URL."
-              : "Leave the slug blank to generate it from the name."}
-          </p>
-        </div>
+      <Card
+        description={
+          editingId
+            ? "Changing the slug changes the category's storefront URL."
+            : "Leave the slug blank to generate it from the name."
+        }
+        id="category-form"
+        title={editingId ? "Edit category" : "Add category"}
+      >
         <form className="category-form" onSubmit={submit}>
           <div className="category-form-field">
             <label htmlFor="category-name">
@@ -297,12 +289,12 @@ export function CategoryManagement({
               Best size: 1200 × 1200 pixels (square), as a JPG under 300 KB. The card shows it as a square.
             </p>
             <div className="season-photo-actions">
-              <button className="settings-button-secondary" onClick={() => setPicking(true)} type="button">
+              <button className="ui-button" onClick={() => setPicking(true)} type="button">
                 Choose from Images
               </button>
               {form.coverImageId && (
                 <button
-                  className="settings-button-secondary"
+                  className="ui-button"
                   onClick={() => setForm({ ...form, coverImageId: "", coverUrl: "" })}
                   type="button"
                 >
@@ -313,7 +305,7 @@ export function CategoryManagement({
           </div>
           <div className="category-form-actions category-form-wide">
             <button
-              className="product-button product-button-primary"
+              className="ui-button ui-button-primary"
               disabled={busyId !== null}
               type="submit"
             >
@@ -324,112 +316,117 @@ export function CategoryManagement({
                   : "Add category"}
             </button>
             {editingId && (
-              <button
-                className="fragrance-inline-button fragrance-inline-button-muted"
-                onClick={resetForm}
-                type="button"
-              >
+              <button className="ui-button" onClick={resetForm} type="button">
                 Cancel
               </button>
             )}
           </div>
         </form>
-      </section>
+      </Card>
 
-      <section className="fragrance-list-panel" aria-label="Category list">
-        {categories.length === 0 ? (
-          <div className="fragrance-empty">
-            <h2>No categories yet</h2>
-            <p>Add the first category above.</p>
-          </div>
-        ) : (
-          <div className="fragrance-table-wrap">
-            <table className="fragrance-table">
-              <thead>
-                <tr>
-                  <th scope="col">Order</th>
-                  <th scope="col">Name</th>
-                  <th scope="col">Slug</th>
-                  <th scope="col">Description</th>
-                  <th scope="col">Cover</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Products</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {categories.map((category) => (
-                  <tr key={category.id}>
-                    <td>{category.sortOrder}</td>
-                    <td>{category.name}</td>
-                    <td>{category.slug}</td>
-                    <td>{category.description ?? "—"}</td>
-                    <td>
-                      {category.coverUrl ? (
-                        <Image
-                          alt={`Cover photo for ${category.name}`}
-                          className="category-cover-thumb"
-                          height={44}
-                          src={category.coverUrl}
-                          unoptimized
-                          width={44}
-                        />
-                      ) : (
-                        "Automatic"
-                      )}
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          category.isActive
-                            ? "fragrance-status fragrance-status-active"
-                            : "fragrance-status fragrance-status-inactive"
-                        }
-                      >
-                        {category.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td>{category.productCount}</td>
-                    <td>
-                      <div className="fragrance-actions">
-                        <button
-                          className="fragrance-action-button"
-                          disabled={busyId !== null}
-                          onClick={() => startEdit(category)}
-                          type="button"
-                        >
-                          Edit
-                        </button>
-                        <button
-                          className="fragrance-action-button"
-                          disabled={busyId !== null}
-                          onClick={() =>
-                            void setStatus(category, !category.isActive)
-                          }
-                          type="button"
-                        >
-                          {category.isActive ? "Deactivate" : "Activate"}
-                        </button>
-                        {category.productCount === 0 && (
-                          <button
-                            aria-label={`Delete ${category.name}`}
-                            className="fragrance-action-button"
-                            disabled={busyId !== null}
-                            onClick={() => void remove(category)}
-                            type="button"
-                          >
-                            Delete
-                          </button>
-                        )}
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+      <Card id="category-list" title="All categories">
+        <DataTable
+          columns={[
+            { key: "order", header: "Order", cell: (category) => category.sortOrder },
+            { key: "name", header: "Name", cell: (category) => <strong>{category.name}</strong> },
+            { key: "slug", header: "Slug", cell: (category) => category.slug },
+            { key: "description", header: "Description", cell: (category) => category.description ?? "—" },
+            {
+              key: "cover",
+              header: "Cover",
+              cell: (category) =>
+                category.coverUrl ? (
+                  <Image
+                    alt={`Cover photo for ${category.name}`}
+                    className="category-cover-thumb"
+                    height={44}
+                    src={category.coverUrl}
+                    unoptimized
+                    width={44}
+                  />
+                ) : (
+                  "Automatic"
+                ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              cell: (category) => (
+                <StatusBadge tone={category.isActive ? "success" : "neutral"}>
+                  {category.isActive ? "Active" : "Inactive"}
+                </StatusBadge>
+              ),
+            },
+            { key: "products", header: "Products", align: "end", cell: (category) => category.productCount },
+            {
+              key: "actions",
+              header: "Actions",
+              hideHeader: true,
+              cell: (category) => (
+                <div className="ui-row-actions">
+                  <button
+                    aria-label={`Edit ${category.name}`}
+                    className="ui-button ui-button-small"
+                    disabled={busyId !== null}
+                    onClick={() => startEdit(category)}
+                    type="button"
+                  >
+                    Edit
+                  </button>
+                  <button
+                    aria-label={`${category.isActive ? "Deactivate" : "Activate"} ${category.name}`}
+                    className="ui-button ui-button-small"
+                    disabled={busyId !== null}
+                    onClick={() =>
+                      category.isActive
+                        ? setConfirming({ kind: "deactivate", category })
+                        : void setStatus(category, true)
+                    }
+                    type="button"
+                  >
+                    {category.isActive ? "Deactivate" : "Activate"}
+                  </button>
+                  {category.productCount === 0 && (
+                    <button
+                      aria-label={`Delete ${category.name}`}
+                      className="ui-button ui-button-small ui-button-critical"
+                      disabled={busyId !== null}
+                      onClick={() => setConfirming({ kind: "delete", category })}
+                      type="button"
+                    >
+                      Delete
+                    </button>
+                  )}
+                </div>
+              ),
+            },
+          ]}
+          empty={<EmptyState title="No categories yet">Add the first category above.</EmptyState>}
+          label="Categories"
+          rowKey={(category) => category.id}
+          rows={categories}
+        />
+      </Card>
+
+      <ConfirmModal
+        cancelLabel={confirming?.kind === "delete" ? "Keep category" : "Keep active"}
+        confirmLabel={confirming?.kind === "delete" ? "Delete category" : "Deactivate"}
+        danger={confirming?.kind === "delete"}
+        onCancel={() => setConfirming(null)}
+        onConfirm={() => {
+          const action = confirming;
+          setConfirming(null);
+          if (action?.kind === "delete") void remove(action.category);
+          else if (action) void setStatus(action.category, false);
+        }}
+        open={confirming !== null}
+        title={`${confirming?.kind === "delete" ? "Delete" : "Deactivate"} "${confirming?.category.name ?? ""}"?`}
+      >
+        {confirming?.kind === "delete"
+          ? "This cannot be undone."
+          : "It will be hidden from the storefront."}
+      </ConfirmModal>
+
       {picking && (
         <ImagePicker
           limit={1}

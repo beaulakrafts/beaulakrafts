@@ -4,6 +4,7 @@ import { AdminAuthorizationError } from "@/lib/admin-auth";
 import { canEditContent } from "@/lib/content-catalog";
 import { getPrivacyPolicy } from "@/lib/public-content";
 import { AdminShell } from "../_components/admin-shell";
+import { PageHeader } from "../_components/ui/page-header";
 import { PrivacyEditor } from "./privacy-editor";
 
 export const metadata: Metadata = {
@@ -28,12 +29,11 @@ export default async function PrivacyPage() {
 
   return (
     <AdminShell>
+      <PageHeader
+        description="What customers read about their information, and the cookie notice."
+        title="Privacy Policy"
+      />
       <div className="settings-page">
-        <header className="settings-header">
-          <p className="admin-eyebrow">Settings</p>
-          <h1>Privacy Policy</h1>
-          <p>What customers read about their information, and the cookie notice.</p>
-        </header>
         <PrivacyEditor canEdit={canEdit} initial={await getPrivacyPolicy()} />
       </div>
     </AdminShell>

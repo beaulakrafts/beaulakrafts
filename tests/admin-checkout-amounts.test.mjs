@@ -12,6 +12,13 @@ async function renderPage(path, data, props) {
     compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
   }).outputText;
   const jsx = (type, props) => ({ type, props: props ?? {} });
+  const pageHeader = ({ title, description, children }) =>
+    jsx("header", { children: [title, description, children] });
+  const passThrough = ({ title, description, children }) =>
+    jsx("div", { children: [title, description, children] });
+  const dataTable = ({ rows, columns, empty }) => rows.length === 0
+    ? empty ?? null
+    : jsx("table", { children: rows.map((row) => columns.map((column) => column.cell(row))) });
   const mocks = {
     "react/jsx-runtime": { jsx, jsxs: jsx, Fragment: "fragment" },
     "next/link": { __esModule: true, default: "a" },
@@ -23,6 +30,18 @@ async function renderPage(path, data, props) {
     "@/lib/customer-catalog": { getCustomerDetail: async () => data },
     "../_components/admin-shell": { AdminShell: "div" },
     "../../_components/admin-shell": { AdminShell: "div" },
+    ...Object.fromEntries(["../", "../../"].flatMap((up) => [
+      [`${up}_components/ui/page-header`, { PageHeader: pageHeader }],
+      [`${up}_components/ui/card`, { Card: passThrough }],
+      [`${up}_components/ui/data-table`, { DataTable: dataTable }],
+      [`${up}_components/ui/empty-state`, { EmptyState: passThrough }],
+      [`${up}_components/ui/status-badge`, { StatusBadge: passThrough }],
+      [`${up}_components/ui/tabs`, { Tabs: () => null }],
+    ])),
+    "./order-tones": { orderStatusTone: () => "neutral", paymentStatusTone: () => "neutral" },
+    "../order-tones": { orderStatusTone: () => "neutral", paymentStatusTone: () => "neutral" },
+    "../../orders/order-tones": { orderStatusTone: () => "neutral", paymentStatusTone: () => "neutral" },
+    "./next-step": { nextStep: () => null },
     "./fulfilment-panel": { FulfilmentPanel: () => null },
     "./order-status-form": { OrderStatusForm: () => null },
   };

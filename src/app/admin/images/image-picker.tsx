@@ -113,11 +113,11 @@ export function ImagePicker({
         </ul>
       )}
       <div className="photo-editor-actions">
-        <button className="product-button product-button-secondary" onClick={onClose} type="button">
+        <button className="ui-button" onClick={onClose} type="button">
           Cancel
         </button>
         <button
-          className="product-button product-button-primary"
+          className="ui-button ui-button-primary"
           disabled={!chosen.length}
           onClick={() => onChoose(chosen)}
           type="button"

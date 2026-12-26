@@ -330,26 +330,26 @@ export function ProductPhotoEditor({
       <fieldset className="photo-editor-controls" disabled={!bitmap || working}>
         <legend className="sr-only">Photo edits</legend>
         <div className="photo-editor-row">
-          <button aria-pressed={edit.shape === "square"} className="product-button product-button-secondary" onClick={() => size && setEdit(squareCrop(size, edit))} type="button">
+          <button aria-pressed={edit.shape === "square"} className="ui-button" onClick={() => size && setEdit(squareCrop(size, edit))} type="button">
             Square
           </button>
-          <button aria-pressed={edit.shape === "free" && !isWhole} className="product-button product-button-secondary" onClick={() => change({ shape: "free" })} type="button">
+          <button aria-pressed={edit.shape === "free" && !isWhole} className="ui-button" onClick={() => change({ shape: "free" })} type="button">
             Any shape
           </button>
-          <button aria-pressed={isWhole} className="product-button product-button-secondary" onClick={() => size && setEdit(wholePhoto(size, edit))} type="button">
+          <button aria-pressed={isWhole} className="ui-button" onClick={() => size && setEdit(wholePhoto(size, edit))} type="button">
             Whole photo
           </button>
-          <button className="product-button product-button-secondary" onClick={() => size && setEdit(rotatePhoto(size, edit, -1))} type="button">
+          <button className="ui-button" onClick={() => size && setEdit(rotatePhoto(size, edit, -1))} type="button">
             <span aria-hidden="true">↺</span> Turn left
           </button>
-          <button className="product-button product-button-secondary" onClick={() => size && setEdit(rotatePhoto(size, edit, 1))} type="button">
+          <button className="ui-button" onClick={() => size && setEdit(rotatePhoto(size, edit, 1))} type="button">
             <span aria-hidden="true">↻</span> Turn right
           </button>
         </div>
         <div aria-labelledby="photo-background-title" className="photo-editor-backgrounds" role="group">
           <p id="photo-background-title">Background</p>
           {BACKGROUNDS.map(({ colour, label }) => (
-            <button aria-pressed={(cream?.colour ?? null) === colour} className="product-button product-button-secondary" key={label} onClick={() => changeBackground(colour)} type="button">
+            <button aria-pressed={(cream?.colour ?? null) === colour} className="ui-button" key={label} onClick={() => changeBackground(colour)} type="button">
               {label}
             </button>
           ))}
@@ -358,11 +358,11 @@ export function ProductPhotoEditor({
           <div aria-labelledby="photo-shadow-title" className="photo-editor-backgrounds" role="group">
             <p id="photo-shadow-title">The product is</p>
             {SHADOWS.map(({ shadow, label }) => (
-              <button aria-pressed={cream.shadow === shadow} className="product-button product-button-secondary" key={label} onClick={() => changeBackground(cream.colour, shadow)} type="button">
+              <button aria-pressed={cream.shadow === shadow} className="ui-button" key={label} onClick={() => changeBackground(cream.colour, shadow)} type="button">
                 {label}
               </button>
             ))}
-            <button className="product-button product-button-secondary" onClick={() => setFixing(cutOut.current)} type="button">
+            <button className="ui-button" onClick={() => setFixing(cutOut.current)} type="button">
               Fix cut-out
             </button>
           </div>
@@ -370,11 +370,11 @@ export function ProductPhotoEditor({
         <div aria-labelledby="photo-filter-title" className="photo-editor-backgrounds" role="group">
           <p id="photo-filter-title">Filters</p>
           {PHOTO_FILTERS.map(({ label, look }) => (
-            <button aria-pressed={sameLook(edit, look)} className="product-button product-button-secondary" key={label} onClick={() => change(look)} type="button">
+            <button aria-pressed={sameLook(edit, look)} className="ui-button" key={label} onClick={() => change(look)} type="button">
               {label}
             </button>
           ))}
-          <button className="product-button product-button-secondary" onClick={autoFix} type="button">Auto fix</button>
+          <button className="ui-button" onClick={autoFix} type="button">Auto fix</button>
         </div>
         <details className="photo-editor-tune">
           <summary>Fine tune</summary>
@@ -387,7 +387,7 @@ export function ProductPhotoEditor({
         </details>
         <button
           aria-pressed={comparing}
-          className="product-button product-button-secondary"
+          className="ui-button"
           disabled={sameLook(edit, PLAIN_LOOK)}
           onBlur={() => setComparing(false)}
           onContextMenu={(event) => event.preventDefault()}
@@ -410,13 +410,13 @@ export function ProductPhotoEditor({
         </p>
       )}
       <div className="photo-editor-actions">
-        <button className="product-button product-button-secondary" disabled={!bitmap || working} onClick={reset} type="button">
+        <button className="ui-button" disabled={!bitmap || working} onClick={reset} type="button">
           Reset
         </button>
-        <button className="product-button product-button-secondary" disabled={working} onClick={onSkip} type="button">
+        <button className="ui-button" disabled={working} onClick={onSkip} type="button">
           {skipLabel}
         </button>
-        <button className="product-button product-button-primary" disabled={!bitmap || working} onClick={apply} type="button">
+        <button className="ui-button ui-button-primary" disabled={!bitmap || working} onClick={apply} type="button">
           {working && !progressText ? "Preparing…" : applyLabel}
         </button>
       </div>

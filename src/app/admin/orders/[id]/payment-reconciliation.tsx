@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { formatCheckoutMoney } from "@/lib/checkout-validation";
+import { Card } from "../../_components/ui/card";
 
 type Result = {
   outcome: "captured" | "unresolved";
@@ -59,12 +60,11 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
   }
 
   return (
-    <section className="fragrance-list-panel workflow-panel" aria-label="Razorpay reconciliation">
-      <h2>Razorpay reconciliation</h2>
+    <Card id="razorpay-check" title="Razorpay reconciliation">
       {escalated && <p role="alert">Automatic checks stopped. Manual provider review is required; stock remains protected.</p>}
       {canCheckProvider && <>
         <p>Checks the saved order receipt with Razorpay. No payment is captured and unresolved stock remains reserved.</p>
-        <button type="button" disabled={busy} onClick={() => void check()}>Check Razorpay status</button>
+        <button className="ui-button" type="button" disabled={busy} onClick={() => void check()}>Check Razorpay status</button>
       </>}
       {error && <p role="alert">{error}</p>}
       {canReconcileStock && (
@@ -76,7 +76,7 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
             {" "}I have checked that we have the items for this order.
           </label>
           <br />
-          <button type="button" disabled={busy || !stockChecked} onClick={() => void reconcileStock()}>
+          <button className="ui-button" type="button" disabled={busy || !stockChecked} onClick={() => void reconcileStock()}>
             Recheck and reconcile stock
           </button>
           {stockMessage && <p role="status">{stockMessage}</p>}
@@ -92,6 +92,6 @@ export function PaymentReconciliation({ orderId, canReconcileStock, canCheckProv
           ))}
         </div>
       )}
-    </section>
+    </Card>
   );
 }

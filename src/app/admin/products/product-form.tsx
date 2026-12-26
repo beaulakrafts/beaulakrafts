@@ -23,6 +23,7 @@ import { ImagePicker } from "../images/image-picker";
 import type { LibraryImage } from "../images/library-image";
 import { readColours } from "@/lib/colours";
 import type { PhotoEdit } from "./photo-edit";
+import { SaveBar } from "../_components/ui/save-bar";
 
 type FieldErrors = Record<string, string>;
 
@@ -353,6 +354,9 @@ export function ProductForm({
   const [editQueue, setEditQueue] = useState<{ ids: string[]; total: number } | null>(null);
   const uploadInput = useRef<HTMLInputElement>(null);
   const submitLock = useRef(false);
+  const formRef = useRef<HTMLFormElement>(null);
+  // What the form held when it opened, to tell when something has changed.
+  const [startingValues] = useState(() => JSON.stringify(prepareValues(initialValues)));
 
   function updateField<Key extends keyof ProductFormValues>(
     key: Key,
@@ -551,6 +555,22 @@ export function ProductForm({
     onCancel();
   }
 
+  // Puts every box back as it was when the form opened.
+  function discardChanges() {
+    setValues(prepareValues(initialValues));
+    setAddStock("");
+    setErrors({});
+    setSubmitError("");
+    setImageError("");
+  }
+
+  const changed = JSON.stringify(values) !== startingValues || addStock.trim() !== "";
+  const saveLabel = saving
+    ? values.images.some((image) => image.file)
+      ? "Uploading images & saving…"
+      : "Saving…"
+    : "Save product";
+
   const editingImage = editQueue
     ? values.images.find((image) => image.id === editQueue.ids[0])
     : undefined;
@@ -579,17 +599,19 @@ export function ProductForm({
       />
     )}
     {/* Our own checks run instead, as the browser cannot point at a box inside closed More options. */}
-    <form className="product-form" noValidate onSubmit={submitForm}>
-      <div className="product-form-toolbar">
-        <div>
-          <p className="admin-eyebrow">Product catalogue</p>
+    <form className="product-form" noValidate onSubmit={submitForm} ref={formRef}>
+      <header className="ui-page-header">
+        <div className="ui-page-header-text">
+          <button className="ui-back-link" onClick={cancelForm} type="button">
+            <span aria-hidden="true">←</span> Products
+          </button>
           <h1>{isNew ? "Add product" : "Edit product"}</h1>
-          <p>Boxes marked * are needed.</p>
+          <p className="ui-page-header-description">Boxes marked * are needed.</p>
         </div>
-        <button className="product-button product-button-secondary" onClick={cancelForm} type="button">
-          Cancel
+        <button className="ui-button ui-button-primary" disabled={saving} type="submit">
+          {saveLabel}
         </button>
-      </div>
+      </header>
 
       {submitError && (
         <p className="product-submit-error" role="alert">
@@ -632,11 +654,11 @@ export function ProductForm({
             type="file"
           />
           <div className="product-photo-buttons">
-          <label className="product-button product-button-primary product-file-button" htmlFor="product-images">
+          <label className="ui-button product-file-button" htmlFor="product-images">
             <span aria-hidden="true">+</span> Upload photos
           </label>
           <button
-            className="product-button product-button-secondary product-library-button"
+            className="ui-button product-library-button"
             disabled={values.images.length >= 10}
             onClick={() => setChoosing(true)}
             type="button"
@@ -669,7 +691,7 @@ export function ProductForm({
                   ) : (
                     <button
                       aria-label={`Make ${image.name} the main photo`}
-                      className="product-button product-button-secondary"
+                      className="ui-button"
                       onClick={() => makeMain(image)}
                       type="button"
                     >
@@ -698,7 +720,7 @@ export function ProductForm({
                   {image.file && (
                     <button
                       aria-label={`Edit ${image.name}`}
-                      className="product-button product-button-secondary"
+                      className="ui-button"
                       onClick={() => setEditQueue({ ids: [image.id], total: 1 })}
                       type="button"
                     >
@@ -811,7 +833,7 @@ export function ProductForm({
               <p>A lower price when someone buys many.</p>
             </div>
             <button
-              className="product-button product-button-secondary"
+              className="ui-button"
               onClick={addTier}
               type="button"
             >
@@ -957,18 +979,14 @@ export function ProductForm({
       </div>
       </div>
 
-      <div className="product-form-actions">
-        <button className="product-button product-button-secondary" onClick={cancelForm} type="button">
-          Cancel
-        </button>
-        <button className="product-button product-button-primary" disabled={saving} type="submit">
-          {saving
-            ? values.images.some((image) => image.file)
-              ? "Uploading images & saving…"
-              : "Saving…"
-            : "Save product"}
-        </button>
-      </div>
+      <SaveBar
+        message={saving ? saveLabel : "Unsaved changes"}
+        onDiscard={discardChanges}
+        onSave={() => formRef.current?.requestSubmit()}
+        saveLabel="Save product"
+        saving={saving}
+        visible={changed || saving}
+      />
     </form>
     </>
   );

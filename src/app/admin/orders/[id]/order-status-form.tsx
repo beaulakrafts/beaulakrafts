@@ -3,15 +3,21 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ORDER_STATUS_LABELS } from "@/lib/order-validation";
+import { Card } from "../../_components/ui/card";
+import { ConfirmModal } from "../../_components/ui/confirm-modal";
+import { Toast } from "../../_components/ui/toast";
 
 export function OrderStatusForm({
   orderId,
   currentStatus,
   allowedStatuses,
+  main = false,
 }: {
   orderId: string;
   currentStatus: string;
   allowedStatuses: string[];
+  // True when the page's main button points here; the submit button is then amber too.
+  main?: boolean;
 }) {
   const router = useRouter();
   const [status, setStatus] = useState(allowedStatuses[0] ?? "");
@@ -19,31 +25,24 @@ export function OrderStatusForm({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [confirmCancel, setConfirmCancel] = useState(false);
 
   if (allowedStatuses.length === 0) {
     return (
-      <section className="fragrance-list-panel" aria-label="Update status">
-        <h2>Update status</h2>
+      <Card id="order-status" title="Update status">
         <p>
           No manual status changes are available while the order is{" "}
           {ORDER_STATUS_LABELS[currentStatus] ?? currentStatus}. Payment and
           refund states are updated by the payment provider.
         </p>
-      </section>
+        {/* Still shown after a change that leaves no further status to choose. */}
+        <Toast message={message} onClose={() => setMessage("")} />
+      </Card>
     );
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
+  async function save() {
     if (busy) return;
-    if (
-      status === "cancelled" &&
-      !window.confirm(
-        "Cancel this order? Reserved stock is released and deducted stock is returned. This cannot be undone.",
-      )
-    ) {
-      return;
-    }
     setBusy(true);
     setMessage("");
     setError("");
@@ -68,21 +67,27 @@ export function OrderStatusForm({
       );
     } finally {
       setBusy(false);
+      setConfirmCancel(false);
     }
   }
 
+  function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (busy) return;
+    if (status === "cancelled") {
+      setConfirmCancel(true);
+      return;
+    }
+    void save();
+  }
+
   return (
-    <section className="fragrance-add-panel" aria-labelledby="order-status-title">
-      <div>
-        <h2 id="order-status-title">Update status</h2>
-        <p>Current: {ORDER_STATUS_LABELS[currentStatus] ?? currentStatus}</p>
-      </div>
+    <Card
+      description={`Current: ${ORDER_STATUS_LABELS[currentStatus] ?? currentStatus}`}
+      id="order-status"
+      title="Update status"
+    >
       <form className="category-form" onSubmit={submit}>
-        {message && (
-          <p className="fragrance-success category-form-wide" role="status">
-            {message}
-          </p>
-        )}
         {error && (
           <p className="fragrance-error category-form-wide" role="alert">
             {error}
@@ -115,7 +120,7 @@ export function OrderStatusForm({
         </div>
         <div className="category-form-actions category-form-wide">
           <button
-            className="product-button product-button-primary"
+            className={`ui-button${main ? " ui-button-primary" : ""}`}
             disabled={busy}
             type="submit"
           >
@@ -123,6 +128,19 @@ export function OrderStatusForm({
           </button>
         </div>
       </form>
-    </section>
+      <ConfirmModal
+        busy={busy}
+        cancelLabel="Keep order"
+        confirmLabel="Cancel order"
+        danger
+        onCancel={() => setConfirmCancel(false)}
+        onConfirm={() => void save()}
+        open={confirmCancel}
+        title="Cancel this order?"
+      >
+        <p>Reserved stock is released and deducted stock is returned. This cannot be undone.</p>
+      </ConfirmModal>
+      <Toast message={message} onClose={() => setMessage("")} />
+    </Card>
   );
 }

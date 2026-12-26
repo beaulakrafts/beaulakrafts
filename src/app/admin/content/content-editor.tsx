@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent, type ReactNode } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { UspIcon } from "@/components/usp-icon";
 import {
   HOMEPAGE_SECTION_LABELS,
@@ -13,6 +13,12 @@ import {
   type UspIconId,
   type UspItem,
 } from "@/lib/content-validation";
+import { Card } from "../_components/ui/card";
+import { ConfirmModal } from "../_components/ui/confirm-modal";
+import { PageHeader } from "../_components/ui/page-header";
+import { SaveBar } from "../_components/ui/save-bar";
+import { StatusBadge } from "../_components/ui/status-badge";
+import { Toast } from "../_components/ui/toast";
 import { ImagePicker } from "../images/image-picker";
 import { MessageList } from "./message-list";
 
@@ -44,28 +50,6 @@ const formatDate = (value: string | null) =>
     ? new Date(value).toLocaleString("en-IN", { timeZone: "Asia/Kolkata" })
     : "Never";
 
-function Card({
-  id,
-  title,
-  description,
-  children,
-}: {
-  id?: string;
-  title: string;
-  description?: string;
-  children: ReactNode;
-}) {
-  return (
-    <section className="settings-card" id={id}>
-      <header className="settings-card-header">
-        <h2>{title}</h2>
-        {description && <p>{description}</p>}
-      </header>
-      {children}
-    </section>
-  );
-}
-
 export function ContentEditor(props: Props) {
   const router = useRouter();
   const initial = props.draft ?? props.live;
@@ -84,6 +68,8 @@ export function ContentEditor(props: Props) {
   });
   // Which hero photo the Images window is choosing, if it is open.
   const [picking, setPicking] = useState<HeroPhotoKey | null>(null);
+  const [confirmPublish, setConfirmPublish] = useState(false);
+  const form = useRef<HTMLFormElement>(null);
 
   const dirty = JSON.stringify(content) !== saved;
   const editable = props.canUpdate;
@@ -175,7 +161,6 @@ export function ContentEditor(props: Props) {
 
   async function publish() {
     if (busy || dirty) return;
-    if (!window.confirm("Publish this draft to the live storefront homepage?")) return;
     setBusy(true);
     setMessage("");
     setError("");
@@ -222,12 +207,12 @@ export function ContentEditor(props: Props) {
         <p className="settings-note">{sizeNote}</p>
         {editable && (
           <div className="season-photo-actions">
-            <button className="settings-button-secondary" onClick={() => setPicking(key)} type="button">
+            <button className="ui-button" onClick={() => setPicking(key)} type="button">
               Choose from Images
             </button>
             {id && (
               <button
-                className="settings-button-secondary"
+                className="ui-button"
                 onClick={() => setContent((current) => ({ ...current, hero: { ...current.hero, [key]: "" } }))}
                 type="button"
               >
@@ -298,10 +283,10 @@ export function ContentEditor(props: Props) {
     options.find((option) => option.id === id)?.name ?? "Unavailable";
 
   const status = !props.hasPublished
-    ? { label: "Not published", tone: "idle" }
+    ? { label: "Not published", tone: "neutral" as const }
     : needsPublish
-      ? { label: "Unpublished changes", tone: "draft" }
-      : { label: "Published", tone: "live" };
+      ? { label: "Unpublished changes", tone: "warning" as const }
+      : { label: "Published", tone: "success" as const };
 
   const anchorFor = (id: HomepageSectionId) =>
     id === "instagram" ? "content-other" : `content-${id}`;
@@ -331,14 +316,39 @@ export function ContentEditor(props: Props) {
 
   return (
     <>
-      <section className="settings-card" aria-labelledby="content-overview-title">
-        <header className="settings-card-header content-overview-header">
-          <div>
-            <h2 id="content-overview-title">Homepage content</h2>
-            <p>Edit as a draft, preview, then publish. Nothing changes on the storefront until you publish.</p>
-          </div>
-          <span className={`content-status content-status-${status.tone}`}>{status.label}</span>
-        </header>
+      <PageHeader
+        action={props.canPublish ? (
+          <button
+            className="ui-button ui-button-primary"
+            disabled={busy || dirty || !needsPublish}
+            onClick={() => setConfirmPublish(true)}
+            type="button"
+          >
+            Publish to storefront
+          </button>
+        ) : undefined}
+        description="What shoppers see: the top bar, homepage sections and Our Story."
+        title="Website Content"
+      >
+        <p className="ui-badge-row">
+          <StatusBadge tone={status.tone}>{status.label}</StatusBadge>
+          <span className="ui-muted">
+            {dirty
+              ? "You have unsaved changes. Save the draft before publishing."
+              : needsPublish
+                ? "The draft differs from the live storefront."
+                : "The draft matches the live storefront."}
+          </span>
+        </p>
+      </PageHeader>
+      {error && <p className="settings-banner settings-banner-error" role="alert">{error}</p>}
+      <Toast message={message} onClose={() => setMessage("")} />
+
+      <Card
+        description="Edit as a draft, preview, then publish. Nothing changes on the storefront until you publish."
+        id="content-overview"
+        title="Homepage content"
+      >
 
         <div className="settings-tiles">
           <div className="settings-tile">
@@ -361,7 +371,7 @@ export function ContentEditor(props: Props) {
               to customise the banner, hero and sections.
             </p>
             {editable && (
-              <a className="settings-button" href="#content-promo">
+              <a className="ui-button" href="#content-promo">
                 Start your first draft
               </a>
             )}
@@ -383,17 +393,15 @@ export function ContentEditor(props: Props) {
               <span className="content-list-position">
                 {index >= 5 ? `Position ${index - 4}` : ""}
               </span>
-              <a className="settings-button-secondary" href={row.href}>
+              <a className="ui-button ui-button-small" href={row.href}>
                 {editable ? "Edit" : "View"}
               </a>
             </li>
           ))}
         </ul>
-      </section>
+      </Card>
 
-      <form className="content-form" onSubmit={saveDraft}>
-        {message && <p className="settings-feedback settings-feedback-success" role="status">{message}</p>}
-        {error && <p className="settings-feedback settings-feedback-error" role="alert">{error}</p>}
+      <form className="content-form" onSubmit={saveDraft} ref={form}>
 
         <Card id="content-announcement" title="Top bar messages" description="Shown one at a time at the top of every shop page, changing every 4 seconds.">
           <p className="settings-note content-repeat-note">
@@ -493,53 +501,26 @@ export function ContentEditor(props: Props) {
               <li key={id}>
                 <span className="content-order-index">{index + 1}</span>
                 <span className="content-order-label">{HOMEPAGE_SECTION_LABELS[id]}</span>
-                <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} up`} className="settings-button-secondary" disabled={!editable || index === 0} onClick={() => move(id, -1)} type="button">↑</button>
-                <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} down`} className="settings-button-secondary" disabled={!editable || index === content.sectionOrder.length - 1} onClick={() => move(id, 1)} type="button">↓</button>
+                <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} up`} className="ui-button ui-button-small" disabled={!editable || index === 0} onClick={() => move(id, -1)} type="button">↑</button>
+                <button aria-label={`Move ${HOMEPAGE_SECTION_LABELS[id]} down`} className="ui-button ui-button-small" disabled={!editable || index === content.sectionOrder.length - 1} onClick={() => move(id, 1)} type="button">↓</button>
               </li>
             ))}
           </ol>
         </Card>
 
-        <section className="settings-card content-actions-card">
-          <div className="content-actions">
-            <p className="settings-note">
-              {dirty
-                ? "You have unsaved changes. Save the draft before publishing."
-                : needsPublish
-                  ? "The draft differs from the live storefront."
-                  : "The draft matches the live storefront."}
-            </p>
-            <div className="content-actions-buttons">
-              {editable && dirty && (
-                <button className="settings-button-secondary" onClick={() => setContent(JSON.parse(saved) as HomepageContent)} type="button">
-                  Discard unsaved changes
-                </button>
-              )}
-              {editable && (
-                <button className="settings-button" disabled={busy || !dirty} type="submit">
-                  {busy ? "Working…" : "Save draft"}
-                </button>
-              )}
-              {props.canPublish && (
-                <button
-                  className="settings-button settings-button-publish"
-                  disabled={busy || dirty || !needsPublish}
-                  onClick={() => void publish()}
-                  type="button"
-                >
-                  Publish to storefront
-                </button>
-              )}
-            </div>
-          </div>
-        </section>
+        {editable && (
+          <SaveBar
+            message={busy ? "Saving…" : "Unsaved changes"}
+            onDiscard={() => setContent(JSON.parse(saved) as HomepageContent)}
+            onSave={() => form.current?.requestSubmit()}
+            saveLabel="Save draft"
+            saving={busy}
+            visible={dirty}
+          />
+        )}
       </form>
 
-      <section className="settings-card" aria-label="Preview">
-        <header className="settings-card-header">
-          <h2>Preview</h2>
-          <p>This draft only. It is not live.</p>
-        </header>
+      <Card description="This draft only. It is not live." id="content-preview" title="Preview">
         <div className="content-preview">
           <p className="content-preview-banner">
             {content.announcement.messages.map(({ text }) => text).join("  |  ")}
@@ -604,7 +585,19 @@ export function ContentEditor(props: Props) {
             <p className="content-preview-muted">Selling points — hidden</p>
           )}
         </div>
-      </section>
+      </Card>
+      <ConfirmModal
+        confirmLabel="Publish"
+        onCancel={() => setConfirmPublish(false)}
+        onConfirm={() => {
+          setConfirmPublish(false);
+          void publish();
+        }}
+        open={confirmPublish}
+        title="Publish this draft?"
+      >
+        The live storefront homepage will show this content straight away.
+      </ConfirmModal>
       {picking && (
         <ImagePicker
           limit={1}

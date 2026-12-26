@@ -3,6 +3,9 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import { ENQUIRY_STATUS_LABELS } from "@/lib/enquiry-validation";
+import { Card } from "../../_components/ui/card";
+import { ConfirmModal } from "../../_components/ui/confirm-modal";
+import { Toast } from "../../_components/ui/toast";
 
 export function EnquiryStatusForm({
   enquiryId,
@@ -18,25 +21,25 @@ export function EnquiryStatusForm({
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [confirmClose, setConfirmClose] = useState(false);
 
   if (allowedStatuses.length === 0) {
     return (
-      <section className="fragrance-list-panel" aria-label="Update status">
-        <h2>Update status</h2>
-        <p>This enquiry is closed.</p>
-      </section>
+      <Card id="enquiry-status" title="Update status">
+        <p className="ui-muted">This enquiry is closed.</p>
+        <Toast message={message} onClose={() => setMessage("")} />
+      </Card>
     );
   }
 
-  async function submit(event: FormEvent<HTMLFormElement>) {
+  function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (busy) return;
-    if (
-      status === "closed" &&
-      !window.confirm("Close this enquiry? This cannot be undone.")
-    ) {
-      return;
-    }
+    if (status === "closed") setConfirmClose(true);
+    else void save();
+  }
+
+  async function save() {
     setBusy(true);
     setMessage("");
     setError("");
@@ -64,19 +67,14 @@ export function EnquiryStatusForm({
   }
 
   return (
-    <section className="fragrance-add-panel" aria-labelledby="enquiry-status-title">
-      <div>
-        <h2 id="enquiry-status-title">Update status</h2>
-        <p>Current: {ENQUIRY_STATUS_LABELS[currentStatus] ?? currentStatus}</p>
-      </div>
+    <Card
+      description={`Current: ${ENQUIRY_STATUS_LABELS[currentStatus] ?? currentStatus}`}
+      id="enquiry-status"
+      title="Update status"
+    >
       <form className="category-form" onSubmit={submit}>
-        {message && (
-          <p className="fragrance-success category-form-wide" role="status">
-            {message}
-          </p>
-        )}
         {error && (
-          <p className="fragrance-error category-form-wide" role="alert">
+          <p className="settings-banner settings-banner-error category-form-wide" role="alert">
             {error}
           </p>
         )}
@@ -95,15 +93,26 @@ export function EnquiryStatusForm({
           </select>
         </div>
         <div className="category-form-actions category-form-wide">
-          <button
-            className="product-button product-button-primary"
-            disabled={busy}
-            type="submit"
-          >
+          <button className="ui-button ui-button-primary" disabled={busy} type="submit">
             {busy ? "Saving…" : "Update status"}
           </button>
         </div>
       </form>
-    </section>
+      <Toast message={message} onClose={() => setMessage("")} />
+      <ConfirmModal
+        cancelLabel="Keep open"
+        confirmLabel="Close enquiry"
+        danger
+        onCancel={() => setConfirmClose(false)}
+        onConfirm={() => {
+          setConfirmClose(false);
+          void save();
+        }}
+        open={confirmClose}
+        title="Close this enquiry?"
+      >
+        This cannot be undone.
+      </ConfirmModal>
+    </Card>
   );
 }

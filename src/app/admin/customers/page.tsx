@@ -10,6 +10,10 @@ import {
   parseCustomerFilters,
 } from "@/lib/customer-validation";
 import { AdminShell } from "../_components/admin-shell";
+import { Card } from "../_components/ui/card";
+import { DataTable } from "../_components/ui/data-table";
+import { EmptyState } from "../_components/ui/empty-state";
+import { PageHeader } from "../_components/ui/page-header";
 
 export const metadata: Metadata = {
   title: "Customers | BeaulaKrafts Admin",
@@ -62,124 +66,120 @@ export default async function CustomersPage({
   const arrow = (sort: string) =>
     filters.sort === sort ? (filters.direction === "asc" ? " ↑" : " ↓") : "";
 
+  const sortLink = (sort: (typeof CUSTOMER_SORTS)[number]) => (
+    <Link className="ui-sort-link" href={sortHref(sort)}>
+      {CUSTOMER_SORT_LABELS[sort]}
+      {arrow(sort)}
+    </Link>
+  );
+  const date = (value: string) =>
+    new Date(value).toLocaleDateString("en-IN", { timeZone: "Asia/Kolkata" });
+
   return (
     <AdminShell>
-      <div className="fragrance-management category-management">
-        <header className="product-page-header">
-          <div>
-            <p className="admin-eyebrow">Sales</p>
-            <h1>Customers</h1>
-            <p>
-              Customers are built from their orders. This list is read-only.
-            </p>
-          </div>
-        </header>
+      <PageHeader
+        description="Customers are built from their orders. This list is read-only."
+        title="Customers"
+      />
 
-        <section className="fragrance-add-panel" aria-label="Search customers">
-          <form className="category-form" method="get">
-            <input name="sort" type="hidden" value={filters.sort} />
-            <input name="dir" type="hidden" value={filters.direction} />
-            <div className="category-form-field category-form-wide">
-              <label htmlFor="customer-search">Search</label>
-              <input
-                defaultValue={filters.query}
-                id="customer-search"
-                name="q"
-                placeholder="Name, email or phone"
-              />
-            </div>
-            <div className="category-form-actions category-form-wide">
-              <button className="product-button product-button-primary" type="submit">
-                Search
-              </button>
-              <Link className="fragrance-action-button" href="/admin/customers">
+      <Card id="customer-search-card" title="Search">
+        <form className="category-form customer-search-form" method="get">
+          <input name="sort" type="hidden" value={filters.sort} />
+          <input name="dir" type="hidden" value={filters.direction} />
+          <div className="category-form-field category-form-wide">
+            <label htmlFor="customer-search">Name, email or phone</label>
+            <input
+              defaultValue={filters.query}
+              id="customer-search"
+              name="q"
+              placeholder="Name, email or phone"
+              type="search"
+            />
+          </div>
+          <div className="category-form-actions category-form-wide">
+            <button className="ui-button" type="submit">
+              Search
+            </button>
+            {filters.query && (
+              <Link className="ui-button" href="/admin/customers">
                 Clear
               </Link>
-            </div>
-          </form>
-        </section>
+            )}
+          </div>
+        </form>
+      </Card>
 
-        <section className="fragrance-list-panel" aria-label="Customer list">
-          {data.customers.length === 0 ? (
-            <div className="fragrance-empty">
-              <h2>No customers found</h2>
-              <p>
-                {filters.query
-                  ? "Try a different search."
-                  : "Customers will appear here once orders are placed."}
-              </p>
-            </div>
-          ) : (
-            <div className="fragrance-table-wrap">
-              <table className="fragrance-table">
-                <thead>
-                  <tr>
-                    <th scope="col">
-                      <Link href={sortHref("name")}>
-                        {CUSTOMER_SORT_LABELS.name}
-                        {arrow("name")}
-                      </Link>
-                    </th>
-                    <th scope="col">Email</th>
-                    <th scope="col">Phone</th>
-                    {CUSTOMER_SORTS.filter((sort) => sort !== "name").map((sort) => (
-                      <th key={sort} scope="col">
-                        <Link href={sortHref(sort)}>
-                          {CUSTOMER_SORT_LABELS[sort]}
-                          {arrow(sort)}
-                        </Link>
-                      </th>
-                    ))}
-                  </tr>
-                </thead>
-                <tbody>
-                  {data.customers.map((customer) => (
-                    <tr key={customer.email}>
-                      <td>
-                        <Link href={`/admin/customers/${encodeURIComponent(customer.email)}`}>
-                          {customer.name}
-                        </Link>
-                      </td>
-                      <td>{customer.email}</td>
-                      <td>{customer.phone}</td>
-                      <td>{customer.totalOrders}</td>
-                      <td>{formatMoney(customer.totalSpend)}</td>
-                      <td>
-                        {new Date(customer.lastOrderAt).toLocaleDateString("en-IN", {
-                          timeZone: "Asia/Kolkata",
-                        })}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-          {pageCount > 1 && (
-            <nav aria-label="Pagination" className="category-form-actions">
-              {filters.page > 1 && (
+      <Card id="customer-list" title="All customers">
+        {data.customers.length > 1 && (
+          <nav aria-label="Sort customers" className="ui-sort-bar">
+            <span>Sort by</span>
+            {CUSTOMER_SORTS.map((sort) => (
+              <span key={sort}>{sortLink(sort)}</span>
+            ))}
+          </nav>
+        )}
+        <DataTable
+          columns={[
+            {
+              key: "name",
+              header: CUSTOMER_SORT_LABELS.name,
+              headerContent: sortLink("name"),
+              cell: (customer) => (
                 <Link
-                  className="fragrance-action-button"
-                  href={href({ page: String(filters.page - 1) })}
+                  href={`/admin/customers/${encodeURIComponent(customer.email)}`}
                 >
-                  Previous
+                  {customer.name}
                 </Link>
-              )}
-              <span>
-                Page {filters.page} of {pageCount} · {data.total} customers
-              </span>
-              {filters.page < pageCount && (
-                <Link
-                  className="fragrance-action-button"
-                  href={href({ page: String(filters.page + 1) })}
-                >
-                  Next
-                </Link>
-              )}
-            </nav>
-          )}
-        </section>
-      </div>
+              ),
+            },
+            { key: "email", header: "Email", cell: (customer) => customer.email },
+            { key: "phone", header: "Phone", nowrap: true, cell: (customer) => customer.phone },
+            ...CUSTOMER_SORTS.filter((sort) => sort !== "name").map((sort) => ({
+              key: sort,
+              header: CUSTOMER_SORT_LABELS[sort],
+              headerContent: sortLink(sort),
+              align: sort === "last_order" ? ("start" as const) : ("end" as const),
+              nowrap: true,
+              cell: (customer: (typeof data.customers)[number]) =>
+                sort === "orders"
+                  ? customer.totalOrders
+                  : sort === "spend"
+                    ? formatMoney(customer.totalSpend)
+                    : date(customer.lastOrderAt),
+            })),
+          ]}
+          empty={
+            <EmptyState
+              action={filters.query ? { href: "/admin/customers", label: "Clear search" } : undefined}
+              title="No customers found"
+            >
+              {filters.query
+                ? "Try a different search."
+                : "Customers will appear here once orders are placed."}
+            </EmptyState>
+          }
+          label="Customers"
+          rowKey={(customer) => customer.email}
+          rows={data.customers}
+        />
+        {pageCount > 1 && (
+          <nav aria-label="Pagination" className="ui-pagination">
+            {filters.page > 1 && (
+              <Link className="ui-button" href={href({ page: String(filters.page - 1) })}>
+                Previous
+              </Link>
+            )}
+            <span>
+              Page {filters.page} of {pageCount} · {data.total} customers
+            </span>
+            {filters.page < pageCount && (
+              <Link className="ui-button" href={href({ page: String(filters.page + 1) })}>
+                Next
+              </Link>
+            )}
+          </nav>
+        )}
+      </Card>
     </AdminShell>
   );
 }

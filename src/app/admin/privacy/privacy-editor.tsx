@@ -1,10 +1,15 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import { PRIVACY_SECTIONS, formatPolicyDate, type PrivacyPolicy } from "@/lib/privacy-policy";
+import { Card } from "../_components/ui/card";
+import { SaveBar } from "../_components/ui/save-bar";
+import { Toast } from "../_components/ui/toast";
 
 export function PrivacyEditor({ canEdit, initial }: { canEdit: boolean; initial: PrivacyPolicy }) {
   const [policy, setPolicy] = useState(initial);
+  const [saved, setSaved] = useState(initial);
+  const form = useRef<HTMLFormElement>(null);
   const [important, setImportant] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState("");
@@ -24,7 +29,9 @@ export function PrivacyEditor({ canEdit, initial }: { canEdit: boolean; initial:
       });
       const result = (await response.json()) as { error?: string; version: number; updatedOn: string };
       if (!response.ok) throw new Error(result.error || "The privacy policy could not be saved.");
-      setPolicy((current) => ({ ...current, version: result.version, updatedOn: result.updatedOn }));
+      const next = { ...policy, version: result.version, updatedOn: result.updatedOn };
+      setPolicy(next);
+      setSaved(next);
       setImportant(false);
       setMessage(`Saved. Version ${result.version} is live.`);
     } catch (failure) {
@@ -34,16 +41,21 @@ export function PrivacyEditor({ canEdit, initial }: { canEdit: boolean; initial:
     }
   }
 
+  const dirty = important || policy.notice !== saved.notice
+    || JSON.stringify(policy.sections) !== JSON.stringify(saved.sections);
+
   return (
-    <section className="settings-card" id="content-privacy">
-      <header className="settings-card-header">
-        <h2>Privacy policy and cookie notice</h2>
-        <p>
+    <Card
+      description={
+        <>
           Version {policy.version}, last updated {formatPolicyDate(policy.updatedOn)}. Saving updates the live site at once.
           Leave an empty line between paragraphs, and start a line with &quot;- &quot; for a list.
-        </p>
-      </header>
-      <form className="settings-form" onSubmit={save}>
+        </>
+      }
+      id="content-privacy"
+      title="Privacy policy and cookie notice"
+    >
+      <form className="settings-form" onSubmit={save} ref={form}>
         <div className="settings-field settings-field-wide">
           <label htmlFor="privacy-notice">Cookie notice</label>
           <textarea
@@ -81,15 +93,22 @@ export function PrivacyEditor({ canEdit, initial }: { canEdit: boolean; initial:
           </span>
         </label>
         {error && <p className="settings-feedback settings-feedback-error settings-field-wide" role="alert">{error}</p>}
-        {message && <p className="settings-feedback settings-feedback-success settings-field-wide" role="status">{message}</p>}
         {canEdit && (
-          <div className="settings-actions settings-field-wide">
-            <button className="settings-button" disabled={busy} type="submit">
-              {busy ? "Saving…" : "Save privacy policy"}
-            </button>
-          </div>
+          <SaveBar
+            message={busy ? "Saving…" : "Unsaved changes"}
+            onDiscard={() => {
+              setPolicy(saved);
+              setImportant(false);
+              setError("");
+            }}
+            onSave={() => form.current?.requestSubmit()}
+            saveLabel="Save privacy policy"
+            saving={busy}
+            visible={dirty || busy}
+          />
         )}
       </form>
-    </section>
+      <Toast message={message} onClose={() => setMessage("")} />
+    </Card>
   );
 }

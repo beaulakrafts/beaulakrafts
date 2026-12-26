@@ -1,8 +1,12 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useState, type FormEvent } from "react";
+import { useRef, useState, type FormEvent } from "react";
 import type { StoreSettings } from "@/lib/settings-validation";
+import { Card } from "../_components/ui/card";
+import { ConfirmModal } from "../_components/ui/confirm-modal";
+import { SaveBar } from "../_components/ui/save-bar";
+import { Toast } from "../_components/ui/toast";
 
 type Section = keyof StoreSettings;
 
@@ -42,17 +46,14 @@ function useSectionSave(section: Section) {
     }
   }
 
-  return { busy, message, error, save };
+  return { busy, message, error, save, clearMessage: () => setMessage("") };
 }
 
-function Feedback({ message, error }: { message: string; error: string }) {
+// Errors stay beside the form; success pops up as a short message.
+function Feedback({ message, error, onClose }: { message: string; error: string; onClose: () => void }) {
   return (
     <>
-      {message && (
-        <p className="settings-feedback settings-feedback-success settings-field-wide" role="status">
-          {message}
-        </p>
-      )}
+      <Toast message={message} onClose={onClose} />
       {error && (
         <p className="settings-feedback settings-feedback-error settings-field-wide" role="alert">
           {error}
@@ -70,24 +71,24 @@ function StoreForm({
   canManage: boolean;
 }) {
   const [values, setValues] = useState(initial);
-  const { busy, message, error, save } = useSectionSave("store");
+  const [saved, setSaved] = useState(initial);
+  const form = useRef<HTMLFormElement>(null);
+  const { busy, message, error, save, clearMessage } = useSectionSave("store");
   const set = (key: keyof typeof values) => (value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const dirty = JSON.stringify(values) !== JSON.stringify(saved);
 
   return (
-    <section className="settings-card" aria-labelledby="settings-store-title">
-      <header className="settings-card-header">
-        <h2 id="settings-store-title">Store information</h2>
-        <p>How your business appears to customers.</p>
-      </header>
+    <Card description="How your business appears to customers." id="settings-store" title="Store information">
       <form
         className="settings-form"
-        onSubmit={(event: FormEvent) => {
+        onSubmit={async (event: FormEvent) => {
           event.preventDefault();
-          void save(values);
+          if (await save(values)) setSaved(values);
         }}
+        ref={form}
       >
-        <Feedback error={error} message={message} />
+        <Feedback error={error} message={message} onClose={clearMessage} />
         <div className="settings-field">
           <label htmlFor="store-name">Store name</label>
           <input disabled={!canManage} id="store-name" maxLength={80} onChange={(e) => set("name")(e.target.value)} required value={values.name} />
@@ -105,14 +106,17 @@ function StoreForm({
           <textarea disabled={!canManage} id="store-address" maxLength={300} onChange={(e) => set("address")(e.target.value)} rows={3} value={values.address} />
         </div>
         {canManage && (
-          <div className="settings-actions settings-field-wide">
-            <button className="settings-button" disabled={busy} type="submit">
-              {busy ? "Saving…" : "Save store information"}
-            </button>
-          </div>
+          <SaveBar
+            message={busy ? "Saving…" : "Unsaved changes"}
+            onDiscard={() => setValues(saved)}
+            onSave={() => form.current?.requestSubmit()}
+            saveLabel="Save store information"
+            saving={busy}
+            visible={dirty || busy}
+          />
         )}
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -124,24 +128,28 @@ function StorefrontForm({
   canManage: boolean;
 }) {
   const [values, setValues] = useState(initial);
-  const { busy, message, error, save } = useSectionSave("storefront");
+  const [saved, setSaved] = useState(initial);
+  const form = useRef<HTMLFormElement>(null);
+  const { busy, message, error, save, clearMessage } = useSectionSave("storefront");
   const set = (key: keyof typeof values) => (value: string | boolean) =>
     setValues((current) => ({ ...current, [key]: value }));
+  const dirty = JSON.stringify(values) !== JSON.stringify(saved);
 
   return (
-    <section className="settings-card" aria-labelledby="settings-storefront-title">
-      <header className="settings-card-header">
-        <h2 id="settings-storefront-title">Storefront settings</h2>
-        <p>Delivery charge, announcement bar, timezone and social links. Currency is INR.</p>
-      </header>
+    <Card
+      description="Delivery charge, announcement bar, timezone and social links. Currency is INR."
+      id="settings-storefront"
+      title="Storefront settings"
+    >
       <form
         className="settings-form"
-        onSubmit={(event: FormEvent) => {
+        onSubmit={async (event: FormEvent) => {
           event.preventDefault();
-          void save(values);
+          if (await save(values)) setSaved(values);
         }}
+        ref={form}
       >
-        <Feedback error={error} message={message} />
+        <Feedback error={error} message={message} onClose={clearMessage} />
         <div className="settings-field">
           <label htmlFor="storefront-delivery-fee">Delivery charge per order (₹)</label>
           <input aria-describedby="storefront-delivery-fee-note" disabled={!canManage} id="storefront-delivery-fee" inputMode="decimal" maxLength={8} onChange={(e) => set("deliveryFee")(e.target.value)} required value={values.deliveryFee} />
@@ -178,14 +186,17 @@ function StorefrontForm({
           <input disabled={!canManage} id="storefront-facebook" maxLength={200} onChange={(e) => set("facebookUrl")(e.target.value)} value={values.facebookUrl} />
         </div>
         {canManage && (
-          <div className="settings-actions settings-field-wide">
-            <button className="settings-button" disabled={busy} type="submit">
-              {busy ? "Saving…" : "Save storefront settings"}
-            </button>
-          </div>
+          <SaveBar
+            message={busy ? "Saving…" : "Unsaved changes"}
+            onDiscard={() => setValues(saved)}
+            onSave={() => form.current?.requestSubmit()}
+            saveLabel="Save storefront settings"
+            saving={busy}
+            visible={dirty || busy}
+          />
         )}
       </form>
-    </section>
+    </Card>
   );
 }
 
@@ -199,7 +210,8 @@ function ClosureForm({
   const [closed, setClosed] = useState(initial.closed);
   const [text, setText] = useState(initial.message);
   const [savedText, setSavedText] = useState(initial.message);
-  const { busy, message, error, save } = useSectionSave("closure");
+  const [confirmClose, setConfirmClose] = useState(false);
+  const { busy, message, error, save, clearMessage } = useSectionSave("closure");
 
   async function submit(next: boolean, success: string) {
     if (await save({ closed: next, message: text }, success)) {
@@ -209,23 +221,23 @@ function ClosureForm({
   }
 
   return (
-    <section className="settings-card" aria-labelledby="settings-closure-title">
-      <header className="settings-card-header">
-        <h2 id="settings-closure-title">Shop open or closed</h2>
-        <p>Close the shop when you&apos;re busy or away. Customers see your message and can&apos;t order.</p>
-      </header>
+    <Card
+      description={<>Close the shop when you&apos;re busy or away. Customers see your message and can&apos;t order.</>}
+      id="settings-closure"
+      title="Shop open or closed"
+    >
       <form
         className="settings-form"
         onSubmit={(event: FormEvent) => {
           event.preventDefault();
           if (closed) {
             void submit(false, "The shop is open. Customers can order again.");
-          } else if (window.confirm("Close the shop now? Customers will see your message instead of your products.")) {
-            void submit(true, "The shop is closed. Customers now see your message.");
+          } else {
+            setConfirmClose(true);
           }
         }}
       >
-        <Feedback error={error} message={message} />
+        <Feedback error={error} message={message} onClose={clearMessage} />
         <p className={`settings-shop-state settings-field-wide${closed ? " is-closed" : ""}`}>
           {closed ? "Your shop is closed" : "Your shop is open"}
         </p>
@@ -236,17 +248,35 @@ function ClosureForm({
         {canManage && (
           <div className="settings-actions settings-closure-actions settings-field-wide">
             {closed && text !== savedText && (
-              <button className="settings-button settings-button-plain" disabled={busy || !text.trim()} onClick={() => void submit(true, "Your message was updated.")} type="button">
+              <button className="ui-button" disabled={busy || !text.trim()} onClick={() => void submit(true, "Your message was updated.")} type="button">
                 Update message
               </button>
             )}
-            <button className="settings-button" disabled={busy} type="submit">
+            <button
+              className={closed ? "ui-button ui-button-primary" : "ui-button ui-button-critical"}
+              disabled={busy}
+              type="submit"
+            >
               {busy ? "Saving…" : closed ? "Open the shop" : "Close the shop"}
             </button>
           </div>
         )}
       </form>
-    </section>
+      <ConfirmModal
+        cancelLabel="Keep shop open"
+        confirmLabel="Close the shop"
+        danger
+        onCancel={() => setConfirmClose(false)}
+        onConfirm={() => {
+          setConfirmClose(false);
+          void submit(true, "The shop is closed. Customers now see your message.");
+        }}
+        open={confirmClose}
+        title="Close the shop now?"
+      >
+        Customers will see your message instead of your products.
+      </ConfirmModal>
+    </Card>
   );
 }
 

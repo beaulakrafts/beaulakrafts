@@ -2,6 +2,13 @@
 
 import { useMemo, useState, type FormEvent } from "react";
 import type { FragranceRecord } from "@/lib/fragrance-catalog";
+import { Card } from "../_components/ui/card";
+import { ConfirmModal } from "../_components/ui/confirm-modal";
+import { DataTable } from "../_components/ui/data-table";
+import { EmptyState } from "../_components/ui/empty-state";
+import { PageHeader } from "../_components/ui/page-header";
+import { StatusBadge } from "../_components/ui/status-badge";
+import { Toast } from "../_components/ui/toast";
 
 type StatusFilter = "all" | "active" | "inactive";
 
@@ -19,6 +26,7 @@ export function FragranceManagement({
   const [busyId, setBusyId] = useState<string | "add" | null>(null);
   const [message, setMessage] = useState("");
   const [error, setError] = useState("");
+  const [deactivating, setDeactivating] = useState<FragranceRecord | null>(null);
 
   const filteredFragrances = useMemo(() => {
     const query = search.trim().toLowerCase();
@@ -116,15 +124,6 @@ export function FragranceManagement({
 
   async function setStatus(fragrance: FragranceRecord, isActive: boolean) {
     if (busyId) return;
-    if (
-      !isActive &&
-      !window.confirm(
-        `Deactivate "${fragrance.name}"? It will remain assigned to existing products.`,
-      )
-    ) {
-      return;
-    }
-
     setMessage("");
     setError("");
     setBusyId(fragrance.id);
@@ -155,32 +154,32 @@ export function FragranceManagement({
     }
   }
 
+  function startEdit(fragrance: FragranceRecord) {
+    setEditingId(fragrance.id);
+    setEditingName(fragrance.name);
+    setMessage("");
+    setError("");
+  }
+
   return (
     <div className="fragrance-management">
-      <header className="product-page-header">
-        <div>
-          <p className="admin-eyebrow">Catalogue</p>
-          <h1>Fragrances</h1>
-          <p>Manage names and availability for product fragrance selections.</p>
-        </div>
-      </header>
+      <PageHeader
+        description="Manage names and availability for product fragrance selections."
+        title="Fragrances"
+      />
 
-      {message && (
-        <p className="fragrance-success" role="status">
-          {message}
-        </p>
-      )}
       {error && (
-        <p className="fragrance-error" role="alert">
+        <p className="settings-banner settings-banner-error" role="alert">
           {error}
         </p>
       )}
+      <Toast message={message} onClose={() => setMessage("")} />
 
-      <section className="fragrance-add-panel" aria-labelledby="add-fragrance-title">
-        <div>
-          <h2 id="add-fragrance-title">Add fragrance</h2>
-          <p>Create a new record for use in the Products fragrance selector.</p>
-        </div>
+      <Card
+        description="Create a new record for use in the Products fragrance selector."
+        id="add-fragrance"
+        title="Add fragrance"
+      >
         <form onSubmit={addFragrance}>
           <label htmlFor="new-fragrance-name">
             Fragrance name <span className="product-required">*</span>
@@ -195,7 +194,7 @@ export function FragranceManagement({
               value={name}
             />
             <button
-              className="product-button product-button-primary"
+              className="ui-button ui-button-primary"
               disabled={busyId !== null}
               type="submit"
             >
@@ -203,9 +202,9 @@ export function FragranceManagement({
             </button>
           </div>
         </form>
-      </section>
+      </Card>
 
-      <section className="fragrance-list-panel" aria-label="Fragrance list">
+      <Card id="fragrance-list" title="All fragrances">
         <div className="fragrance-toolbar">
           <div className="fragrance-search">
             <label htmlFor="fragrance-search">Search fragrances</label>
@@ -233,122 +232,124 @@ export function FragranceManagement({
           </div>
         </div>
 
-        {filteredFragrances.length === 0 ? (
-          <div className="fragrance-empty">
-            <h2>{fragrances.length ? "No matching fragrances" : "No fragrances yet"}</h2>
-            <p>
+        <DataTable
+          columns={[
+            {
+              key: "name",
+              header: "Name",
+              cell: (fragrance) =>
+                editingId === fragrance.id ? (
+                  <form
+                    className="fragrance-edit-form"
+                    onSubmit={(event) => {
+                      event.preventDefault();
+                      void saveEdit(fragrance);
+                    }}
+                  >
+                    <label
+                      className="fragrance-visually-hidden"
+                      htmlFor={`edit-fragrance-${fragrance.id}`}
+                    >
+                      Fragrance name
+                    </label>
+                    <input
+                      id={`edit-fragrance-${fragrance.id}`}
+                      maxLength={100}
+                      onChange={(event) => setEditingName(event.target.value)}
+                      required
+                      value={editingName}
+                    />
+                    <button
+                      className="ui-button ui-button-small"
+                      disabled={busyId !== null}
+                      type="submit"
+                    >
+                      Save
+                    </button>
+                    <button
+                      className="ui-button ui-button-small"
+                      onClick={() => {
+                        setEditingId(null);
+                        setEditingName("");
+                      }}
+                      type="button"
+                    >
+                      Cancel
+                    </button>
+                  </form>
+                ) : (
+                  fragrance.name
+                ),
+            },
+            {
+              key: "status",
+              header: "Status",
+              cell: (fragrance) => (
+                <StatusBadge tone={fragrance.isActive ? "success" : "neutral"}>
+                  {fragrance.isActive ? "Active" : "Inactive"}
+                </StatusBadge>
+              ),
+            },
+            { key: "products", header: "Products", align: "end", cell: (fragrance) => fragrance.productCount },
+            {
+              key: "actions",
+              header: "Actions",
+              hideHeader: true,
+              cell: (fragrance) =>
+                editingId !== fragrance.id && (
+                  <div className="ui-row-actions">
+                    <button
+                      aria-label={`Edit ${fragrance.name}`}
+                      className="ui-button ui-button-small"
+                      onClick={() => startEdit(fragrance)}
+                      type="button"
+                    >
+                      Edit
+                    </button>
+                    <button
+                      aria-label={`${fragrance.isActive ? "Deactivate" : "Activate"} ${fragrance.name}`}
+                      className="ui-button ui-button-small"
+                      disabled={busyId !== null}
+                      onClick={() =>
+                        fragrance.isActive
+                          ? setDeactivating(fragrance)
+                          : void setStatus(fragrance, true)
+                      }
+                      type="button"
+                    >
+                      {fragrance.isActive ? "Deactivate" : "Activate"}
+                    </button>
+                  </div>
+                ),
+            },
+          ]}
+          empty={
+            <EmptyState title={fragrances.length ? "No matching fragrances" : "No fragrances yet"}>
               {fragrances.length
                 ? "Try another search term or clear the status filter."
                 : "Add the first fragrance above. No sample records are preloaded."}
-            </p>
-          </div>
-        ) : (
-          <div className="fragrance-table-wrap">
-            <table className="fragrance-table">
-              <thead>
-                <tr>
-                  <th scope="col">Name</th>
-                  <th scope="col">Status</th>
-                  <th scope="col">Products</th>
-                  <th scope="col">Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {filteredFragrances.map((fragrance) => (
-                  <tr key={fragrance.id}>
-                    <td>
-                      {editingId === fragrance.id ? (
-                        <form
-                          className="fragrance-edit-form"
-                          onSubmit={(event) => {
-                            event.preventDefault();
-                            void saveEdit(fragrance);
-                          }}
-                        >
-                          <label
-                            className="fragrance-visually-hidden"
-                            htmlFor={`edit-fragrance-${fragrance.id}`}
-                          >
-                            Fragrance name
-                          </label>
-                          <input
-                            id={`edit-fragrance-${fragrance.id}`}
-                            maxLength={100}
-                            onChange={(event) =>
-                              setEditingName(event.target.value)
-                            }
-                            required
-                            value={editingName}
-                          />
-                          <button
-                            className="fragrance-inline-button"
-                            disabled={busyId !== null}
-                            type="submit"
-                          >
-                            Save
-                          </button>
-                          <button
-                            className="fragrance-inline-button fragrance-inline-button-muted"
-                            onClick={() => {
-                              setEditingId(null);
-                              setEditingName("");
-                            }}
-                            type="button"
-                          >
-                            Cancel
-                          </button>
-                        </form>
-                      ) : (
-                        fragrance.name
-                      )}
-                    </td>
-                    <td>
-                      <span
-                        className={
-                          fragrance.isActive
-                            ? "fragrance-status fragrance-status-active"
-                            : "fragrance-status fragrance-status-inactive"
-                        }
-                      >
-                        {fragrance.isActive ? "Active" : "Inactive"}
-                      </span>
-                    </td>
-                    <td>{fragrance.productCount}</td>
-                    <td>
-                      {editingId !== fragrance.id && (
-                        <div className="fragrance-actions">
-                          <button
-                            className="fragrance-action-button"
-                            onClick={() => {
-                              setEditingId(fragrance.id);
-                              setEditingName(fragrance.name);
-                              setMessage("");
-                              setError("");
-                            }}
-                            type="button"
-                          >
-                            Edit
-                          </button>
-                          <button
-                            className="fragrance-action-button"
-                            disabled={busyId !== null}
-                            onClick={() =>
-                              void setStatus(fragrance, !fragrance.isActive)
-                            }
-                            type="button"
-                          >
-                            {fragrance.isActive ? "Deactivate" : "Activate"}
-                          </button>
-                        </div>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        )}
-      </section>
+            </EmptyState>
+          }
+          label="Fragrances"
+          rowKey={(fragrance) => fragrance.id}
+          rows={filteredFragrances}
+        />
+      </Card>
+
+      <ConfirmModal
+        cancelLabel="Keep active"
+        confirmLabel="Deactivate"
+        onCancel={() => setDeactivating(null)}
+        onConfirm={() => {
+          const fragrance = deactivating;
+          setDeactivating(null);
+          if (fragrance) void setStatus(fragrance, false);
+        }}
+        open={deactivating !== null}
+        title={`Deactivate "${deactivating?.name ?? ""}"?`}
+      >
+        It will remain assigned to existing products.
+      </ConfirmModal>
     </div>
   );
 }

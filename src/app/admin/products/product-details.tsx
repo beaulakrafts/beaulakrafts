@@ -48,14 +48,14 @@ export function ProductDetails({
         </div>
         <div className="product-detail-toolbar-actions">
           <button
-            className="product-button product-button-secondary"
+            className="ui-button"
             onClick={onBack}
             type="button"
           >
             Back to products
           </button>
           <button
-            className="product-button product-button-primary"
+            className="ui-button ui-button-primary"
             onClick={onEdit}
             type="button"
           >

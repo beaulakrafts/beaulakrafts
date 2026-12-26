@@ -4,6 +4,7 @@ import { AdminAuthorizationError } from "@/lib/admin-auth";
 import { indiaToday } from "@/lib/season";
 import { getSeasonEditorData } from "@/lib/season-catalog";
 import { AdminShell } from "../_components/admin-shell";
+import { PageHeader } from "../_components/ui/page-header";
 import { ThemeEditor } from "./theme-editor";
 
 export const metadata: Metadata = {
@@ -28,12 +29,11 @@ export default async function ThemesPage() {
 
   return (
     <AdminShell>
+      <PageHeader
+        description="Switch the look of your shop in one click. Each theme keeps its own colours and words."
+        title="Themes"
+      />
       <div className="settings-page">
-        <header className="settings-header">
-          <p className="admin-eyebrow">Storefront</p>
-          <h1>Themes</h1>
-          <p>Switch the look of your shop in one click. Each theme keeps its own colours and words.</p>
-        </header>
         <ThemeEditor {...data} today={indiaToday()} />
       </div>
     </AdminShell>

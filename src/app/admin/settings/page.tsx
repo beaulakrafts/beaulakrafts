@@ -5,6 +5,9 @@ import { alertSenders } from "@/lib/order-alerts";
 import { getSettingsData } from "@/lib/settings-catalog";
 import { STORE_CURRENCY } from "@/lib/settings-validation";
 import { AdminShell } from "../_components/admin-shell";
+import { Card } from "../_components/ui/card";
+import { PageHeader } from "../_components/ui/page-header";
+import { StatusBadge } from "../_components/ui/status-badge";
 import { SettingsForms } from "./settings-forms";
 
 export const metadata: Metadata = {
@@ -32,12 +35,11 @@ export default async function SettingsPage() {
 
   return (
     <AdminShell>
+      <PageHeader
+        description="Manage your store information and storefront preferences."
+        title="Settings"
+      />
       <div className="settings-page">
-        <header className="settings-header">
-          <p className="admin-eyebrow">Administration</p>
-          <h1>Settings</h1>
-          <p>Manage your store information and storefront preferences.</p>
-        </header>
 
         {data.tableMissing && (
           <p className="settings-banner settings-banner-error" role="alert">
@@ -57,11 +59,7 @@ export default async function SettingsPage() {
           initial={data.settings}
         />
 
-        <section className="settings-card" aria-labelledby="settings-operations-title">
-          <header className="settings-card-header">
-            <h2 id="settings-operations-title">Operations</h2>
-            <p>Read-only store operation details.</p>
-          </header>
+        <Card description="Read-only store operation details." id="settings-operations" title="Operations">
           <div className="settings-tiles">
             <div className="settings-tile">
               <span>Currency</span>
@@ -91,13 +89,9 @@ export default async function SettingsPage() {
           <p className="settings-note">
             Alerts go only to you. Customers get their own emails, which you can edit in Emails.
           </p>
-        </section>
+        </Card>
 
-        <section className="settings-card" aria-labelledby="settings-security-title">
-          <header className="settings-card-header">
-            <h2 id="settings-security-title">Security</h2>
-            <p>Your current admin session.</p>
-          </header>
+        <Card description="Your current admin session." id="settings-security" title="Security">
           <div className="settings-profile">
             <span className="settings-avatar" aria-hidden="true">
               {(data.admin.name || data.admin.email).trim().charAt(0).toUpperCase()}
@@ -106,13 +100,13 @@ export default async function SettingsPage() {
               <strong>{data.admin.name}</strong>
               <span>{data.admin.email}</span>
             </div>
-            <span className="settings-role">{roles}</span>
+            <StatusBadge tone="neutral">{roles}</StatusBadge>
           </div>
           <p className="settings-note">
             Sign-in, secrets and database credentials cannot be viewed or
             changed here.
           </p>
-        </section>
+        </Card>
       </div>
     </AdminShell>
   );
