@@ -2379,6 +2379,35 @@ img {
   text-underline-offset: 4px;
 }
 
+.footer-email {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+}
+
+.copy-email-button {
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--footer-muted);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--footer-text);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.copy-email-button:hover {
+  border-color: var(--white);
+  color: var(--white);
+}
+
+.copy-email-button:focus-visible {
+  outline: 2px solid var(--white);
+  outline-offset: 2px;
+}
+
 .footer-social {
   display: flex;
   margin-top: 6px;
@@ -2871,6 +2900,14 @@ summary:active {
     width: 100%;
     min-height: 44px;
     align-items: center;
+  }
+
+  .footer-email a {
+    width: auto;
+  }
+
+  .copy-email-button {
+    min-height: 44px;
   }
 
   .product-cart-stepper,

@@ -4,6 +4,7 @@ import type { PublicCategory } from "@/lib/public-catalog";
 import { BrandMark } from "./brand-mark";
 import { FacebookIcon, InstagramIcon, WhatsAppIcon } from "./icons";
 import { CookieNotice } from "./cookie-notice";
+import { CopyEmailButton } from "./copy-email-button";
 import { NOTICE_COOKIE, noticeSeen } from "@/lib/notice-cookie";
 import { getPrivacyPolicy, getStoreSettings } from "@/lib/public-content";
 import { ORDER_EMAIL, phoneLink, whatsAppOrderUrl } from "@/lib/order-contact";
@@ -58,7 +59,10 @@ export async function Footer({
         </div>
         <div className="footer-column" id="contact">
           <h2>Say hello</h2>
-          <a href={`mailto:${store.email || ORDER_EMAIL}`}>{store.email || ORDER_EMAIL}</a>
+          <div className="footer-email">
+            <a href={`mailto:${store.email || ORDER_EMAIL}`}>{store.email || ORDER_EMAIL}</a>
+            <CopyEmailButton email={store.email || ORDER_EMAIL} />
+          </div>
           <a href={phone.href}>{phone.display}</a>
           {store.address && <span>{store.address}</span>}
           {storefront.contactUrl && <a href={storefront.contactUrl}>Contact us</a>}
