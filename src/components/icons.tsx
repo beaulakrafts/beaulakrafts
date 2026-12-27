@@ -34,6 +34,24 @@ export function AccountIcon({ className }: IconProps) {
   );
 }
 
+// Filled when the item is saved.
+export function HeartIcon({ className, filled = false }: IconProps & { filled?: boolean }) {
+  return (
+    <svg
+      aria-hidden="true"
+      className={className}
+      fill={filled ? "currentColor" : "none"}
+      viewBox="0 0 24 24"
+    >
+      <path
+        d="M12 20s-7.5-4.6-7.5-10.1A4.15 4.15 0 0 1 12 7.4a4.15 4.15 0 0 1 7.5 2.5C19.5 15.4 12 20 12 20Z"
+        stroke="currentColor"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 export function BagIcon({ className }: IconProps) {
   return (
     <svg

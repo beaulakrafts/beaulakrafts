@@ -171,7 +171,7 @@ const pages = [
   ...products.slice(0, 4).map((href) => [href.slice(1).replace("/", "-"), href]),
   ["our-story", "/our-story"], ["track-order", "/track-order"],
   ...["shipping", "returns", "privacy", "terms"].map((slug) => [`policy-${slug}`, `/policies/${slug}`]),
-  ["cart-empty", "/cart"], ["checkout-empty", "/checkout"],
+  ["saved-empty", "/saved"], ["cart-empty", "/cart"], ["checkout-empty", "/checkout"],
   ["not-found", "/this-page-does-not-exist"],
   ["cart-filled", "/cart", fillCart], ["checkout", "/checkout", fillCart],
   ["menu-open", "/", null, async (page, width) => width < 1081 && page.locator(".mobile-menu summary").click({ timeout: 1500 })],

@@ -12,6 +12,7 @@ import { ProductGallery } from "@/components/product-gallery";
 import { JsonLd } from "@/components/json-ld";
 import { ProductCard } from "@/components/product-card";
 import { ProductCartControls } from "@/components/product-cart-controls";
+import { SaveButton } from "@/components/save-button";
 import { formatPrice } from "@/lib/format-price";
 import {
   getCategoryCareTips,
@@ -127,6 +128,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
               productId={product.id}
               slug={product.slug}
             />
+            <SaveButton name={product.name} productId={product.id} withText />
             <p className="product-detail-delivery">
               {Number(storefront.deliveryFee) > 0
                 ? `Flat ${formatPrice(storefront.deliveryFee)} delivery per order, anywhere in India.`

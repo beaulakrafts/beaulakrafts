@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ProtectedImage as Image } from "@/components/protected-image";
 import { CardCartButton } from "@/components/card-cart-button";
 import { ProductArt } from "@/components/product-art";
+import { SaveButton } from "@/components/save-button";
 import { formatPrice } from "@/lib/format-price";
 import type { PublicProduct } from "@/lib/public-catalog";
 
@@ -49,6 +50,7 @@ export function ProductCard({ product, eager = false }: { product: PublicProduct
         <span className="product-price">{formatPrice(price)}</span>
         {fewLeft && <span className="product-stock">Only {product.availableQuantity} left</span>}
       </Link>
+      <SaveButton name={name} productId={product.id} />
       {canAdd && product.colours.length > 0 ? (
         <Link aria-label={`Choose a colour: ${name}`} className="card-button" href={href}>
           Choose colour

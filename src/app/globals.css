@@ -996,6 +996,67 @@ img {
   text-align: center;
 }
 
+.product-card {
+  position: relative;
+}
+
+/* The heart sits on the photo's top-right corner. */
+.product-card .save-button {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--white);
+  color: var(--brand);
+  cursor: pointer;
+}
+
+.save-button:hover {
+  color: var(--brand-hover);
+}
+
+.save-button:focus-visible {
+  outline: 2px solid var(--brand);
+  outline-offset: 2px;
+}
+
+.save-icon {
+  width: 22px;
+  height: 22px;
+  stroke-width: 1.5;
+}
+
+.save-button-text {
+  display: inline-flex;
+  min-height: 44px;
+  align-items: center;
+  margin-top: 12px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--brand);
+  cursor: pointer;
+  font-size: 15px;
+  gap: 8px;
+}
+
+.save-button-text:hover span {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.saved-status {
+  margin: 40px 0;
+  color: var(--muted);
+  text-align: center;
+}
+
 .product-card-link {
   display: flex;
   flex: 1;

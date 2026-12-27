@@ -5,9 +5,10 @@ import { usePathname } from "next/navigation";
 import { useState } from "react";
 import { BrandMark } from "./brand-mark";
 import { HeaderSearch } from "./header-search";
-import { AccountIcon, BagIcon, MenuIcon } from "./icons";
+import { AccountIcon, BagIcon, HeartIcon, MenuIcon } from "./icons";
 import type { MenuLink } from "@/lib/menu-content";
 import { useCart } from "@/components/cart-provider";
+import { useSaved } from "@/components/use-saved";
 import { NavigationProgress } from "@/components/navigation-progress";
 
 // Links to other websites open in a new tab.
@@ -90,6 +91,7 @@ function NavigationLinks({ menu, slim = false }: { menu: MenuLink[]; slim?: bool
 
 export function Header({ menu = [] }: { menu?: MenuLink[] }) {
   const { itemCount, hydrated } = useCart();
+  const savedCount = useSaved().ids.length;
   return (
     <header className="site-header">
       <NavigationProgress />
@@ -120,6 +122,14 @@ export function Header({ menu = [] }: { menu?: MenuLink[] }) {
         </nav>
         <div className="header-actions">
           <HeaderSearch />
+          <Link
+            aria-label={savedCount > 0 ? `Saved items, ${savedCount}` : "Saved items"}
+            className="header-saved"
+            href="/saved"
+          >
+            <HeartIcon className="header-icon" />
+            {savedCount > 0 ? <span className="bag-count">{savedCount}</span> : null}
+          </Link>
           <Link aria-label="Your account" href="/account">
             <AccountIcon className="header-icon" />
           </Link>
