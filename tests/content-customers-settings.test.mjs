@@ -93,6 +93,49 @@ test("homepage content validation rejects unsafe or incomplete content", () => {
   assert.equal(parsed.sectionOrder[0], "instagram");
 });
 
+test("homepage questions start hidden and are checked before saving", () => {
+  assert.equal(DEFAULT_HOMEPAGE_CONTENT.faq.visible, false);
+  assert.equal(DEFAULT_HOMEPAGE_CONTENT.faq.items.length, 7);
+
+  const cases = [
+    (c) => { c.faq.heading = " "; },
+    (c) => { c.faq.items[0].question = " "; },
+    (c) => { c.faq.items[0].answer = " "; },
+    (c) => { c.faq.items[0].answer = "x".repeat(601); },
+    (c) => { c.faq.items[0].answer = "<b>hi</b>"; },
+    (c) => { c.faq.items[0].href = "javascript:alert(1)"; },
+    (c) => { c.faq.items[0].href = "//evil.example"; },
+    (c) => { c.faq.items = Array.from({ length: 11 }, () => ({ question: "Q", answer: "A", href: "" })); },
+    (c) => { c.faq.visible = true; c.faq.items = []; },
+    (c) => { delete c.faq; },
+  ];
+  for (const mutate of cases) {
+    const content = clone();
+    mutate(content);
+    assert.throws(() => parseHomepageContent(content), ContentValidationError);
+  }
+
+  const ok = clone();
+  ok.faq.visible = true;
+  ok.faq.items = [{ question: " Gift wrap? ", answer: " Yes. ", href: "/shop" }];
+  assert.deepEqual(parseHomepageContent(ok).faq.items, [{ question: "Gift wrap?", answer: "Yes.", href: "/shop" }]);
+
+  // Hidden with no questions is fine.
+  const empty = clone();
+  empty.faq.items = [];
+  assert.deepEqual(parseHomepageContent(empty).faq.items, []);
+});
+
+test("content saved before the questions existed still loads, with them hidden", () => {
+  const old = clone();
+  delete old.faq;
+  old.hero.heading = "Saved earlier";
+  const merged = mergeStoredContent(old);
+  assert.equal(merged.hero.heading, "Saved earlier");
+  assert.equal(merged.faq.visible, false);
+  assert.equal(merged.faq.items.length, 7);
+});
+
 test("the hero photo needs a valid Images id and a description", () => {
   const cases = [
     (c) => { c.hero.imageId = "not-a-uuid"; },

@@ -4,7 +4,7 @@ import { formatPrice } from "./format-price.ts";
 export type ShownMessage = { text: string; href: string | null; external: boolean };
 
 // "{delivery}" always shows the charge from Settings, so the bar cannot disagree with checkout.
-function withDelivery(text: string, deliveryFee: string) {
+export function withDelivery(text: string, deliveryFee: string) {
   if (Number(deliveryFee) > 0) return text.replaceAll("{delivery}", formatPrice(deliveryFee));
   return text.replace(/(?:flat )?\{delivery\}(?: delivery)?/gi, "Free delivery");
 }

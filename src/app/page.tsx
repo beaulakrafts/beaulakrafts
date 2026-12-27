@@ -13,6 +13,7 @@ import { ChristmasGifting } from "../components/christmas-gifting";
 import { ChristmasHero } from "../components/christmas-hero";
 import { JsonLd } from "../components/json-ld";
 import { HeadingStar } from "../components/season-art";
+import { HomeFaq } from "../components/home-faq";
 import { UspStrip } from "../components/usp-strip";
 import { withCategoryPhotos } from "@/lib/category-photos";
 import type { HomepageSectionId } from "@/lib/content-validation";
@@ -195,6 +196,7 @@ export default async function Home() {
           <Fragment key={id}>{content[id].visible && sections[id]}</Fragment>
         ))}
         {content.usp.visible && <UspStrip items={content.usp.items} />}
+        {content.faq.visible && content.faq.items.length > 0 && <HomeFaq content={content.faq} />}
       </main>
       <Footer categories={categories} />
     </>

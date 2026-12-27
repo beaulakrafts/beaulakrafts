@@ -32,6 +32,9 @@ export type UspIconId = keyof typeof USP_ICON_LABELS;
 export type UspItem = { icon: UspIconId; heading: string; text: string };
 export const USP_ITEM_COUNT = 4;
 
+export type FaqItem = { question: string; answer: string; href: string };
+export const MAX_FAQ_ITEMS = 10;
+
 export type HomepageContent = {
   announcement: { messages: AnnouncementMessage[] };
   promoBanner: {
@@ -69,6 +72,8 @@ export type HomepageContent = {
   // The Our Story page.
   story: { eyebrow: string; heading: string; text: string };
   instagram: { visible: boolean };
+  // Questions and answers near the bottom of the homepage.
+  faq: { visible: boolean; heading: string; helpText: string; items: FaqItem[] };
   sectionOrder: HomepageSectionId[];
 };
 
@@ -124,6 +129,49 @@ export const DEFAULT_HOMEPAGE_CONTENT: HomepageContent = {
     text: "BeaulaKrafts is a handmade candle and gifting brand, creating warm, thoughtful pieces for the everyday and the occasions you hold close.\n\nEach creation begins with a love for making the ordinary feel a little more personal.",
   },
   instagram: { visible: true },
+  // Hidden until the owner checks the answers and turns it on.
+  faq: {
+    visible: false,
+    heading: "Questions, answered",
+    helpText: "Can't find your answer? We're happy to help.",
+    items: [
+      {
+        question: "How much is delivery?",
+        answer: "Flat {delivery} delivery anywhere in India. You'll see the full total before you pay.",
+        href: "/policies/shipping",
+      },
+      {
+        question: "How long will my order take?",
+        answer: "Every piece is handmade, so please allow 5–6 days for us to make and pack your order, plus the courier's time. You can follow your order on the Track Order page.",
+        href: "/track-order",
+      },
+      {
+        question: "How can I pay?",
+        answer: "Pay securely at checkout by card, UPI or the other options shown there. Payments are handled by Razorpay.",
+        href: "",
+      },
+      {
+        question: "What if something arrives broken?",
+        answer: "Please record an unboxing video, starting with the sealed parcel. Send it with your order number on WhatsApp or by email, and we'll arrange a replacement or refund.",
+        href: "/policies/returns",
+      },
+      {
+        question: "Will my candle melt in the heat?",
+        answer: "Soy wax softens in strong heat. Please bring your parcel indoors soon after delivery and keep your candles somewhere cool.",
+        href: "",
+      },
+      {
+        question: "How do I get the best burn?",
+        answer: "On the first light, let the top melt right to the edge. Trim the wick before each use, and burn for no more than 4 hours at a time.",
+        href: "",
+      },
+      {
+        question: "Can I cancel my order?",
+        answer: "Yes, within 24 hours of ordering. Message us on WhatsApp or email us with your order details.",
+        href: "",
+      },
+    ],
+  },
   sectionOrder: [...HOMEPAGE_SECTION_IDS],
 };
 
@@ -227,6 +275,32 @@ export function announcements(source: Record<string, unknown>): AnnouncementMess
   });
 }
 
+function faqItems(source: Record<string, unknown>, visible: boolean): FaqItem[] {
+  const raw = source.items;
+  if (!Array.isArray(raw)) {
+    throw new ContentValidationError("The questions are invalid.");
+  }
+  if (raw.length > MAX_FAQ_ITEMS) {
+    throw new ContentValidationError(`Use at most ${MAX_FAQ_ITEMS} questions.`);
+  }
+  if (visible && raw.length === 0) {
+    throw new ContentValidationError("Add a question, or untick “Show this section”.");
+  }
+  return raw.map((item, index) => {
+    const label = `Question ${index + 1}`;
+    const entry = record(item, label);
+    const href = text(entry, "href", `${label} link`, 200, false);
+    if (href && !isSafeLink(href)) {
+      throw new ContentValidationError(`${label}: the link must start with / or https://.`);
+    }
+    return {
+      question: text(entry, "question", label, 120, true),
+      answer: text(entry, "answer", `${label} answer`, 600, true),
+      href,
+    };
+  });
+}
+
 function uspItems(source: Record<string, unknown>): UspItem[] {
   const raw = source.items;
   if (!Array.isArray(raw) || raw.length !== USP_ITEM_COUNT) {
@@ -272,6 +346,8 @@ export function parseHomepageContent(input: unknown): HomepageContent {
   const bestsellers = record(root.bestsellers, "Bestsellers");
   const story = record(root.story, "Our story");
   const instagram = record(root.instagram, "Studio");
+  const faq = record(root.faq, "Questions");
+  const faqVisible = flag(faq, "visible", "Questions");
 
   // Older saved content still lists sections that have left the home page.
   const order = Array.isArray(root.sectionOrder)
@@ -325,6 +401,12 @@ export function parseHomepageContent(input: unknown): HomepageContent {
       text: text(story, "text", "Our story text", 5000, true),
     },
     instagram: { visible: flag(instagram, "visible", "Studio") },
+    faq: {
+      visible: faqVisible,
+      heading: text(faq, "heading", "Questions heading", 80, true),
+      helpText: text(faq, "helpText", "Questions closing line", 160, false),
+      items: faqItems(faq, faqVisible),
+    },
     sectionOrder: order as HomepageSectionId[],
   };
 }

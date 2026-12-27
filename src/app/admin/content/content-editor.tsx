@@ -20,6 +20,7 @@ import { SaveBar } from "../_components/ui/save-bar";
 import { StatusBadge } from "../_components/ui/status-badge";
 import { Toast } from "../_components/ui/toast";
 import { ImagePicker } from "../images/image-picker";
+import { FaqList } from "./faq-list";
 import { MessageList } from "./message-list";
 
 type Option = { id: string; name: string };
@@ -74,7 +75,7 @@ export function ContentEditor(props: Props) {
   const dirty = JSON.stringify(content) !== saved;
   const editable = props.canUpdate;
 
-  function setText<S extends "promoBanner" | "hero" | "story" | "collections" | "bestsellers">(
+  function setText<S extends "promoBanner" | "hero" | "story" | "collections" | "bestsellers" | "faq">(
     section: S,
     key: TextKey<HomepageContent[S]>,
     value: string,
@@ -96,7 +97,7 @@ export function ContentEditor(props: Props) {
   }
 
   function setVisible(
-    section: "usp" | "promoBanner" | "collections" | "bestsellers" | "instagram",
+    section: "usp" | "promoBanner" | "collections" | "bestsellers" | "instagram" | "faq",
     visible: boolean,
   ) {
     setContent((current) => ({
@@ -308,7 +309,8 @@ export function ContentEditor(props: Props) {
       shown: content[id].visible,
       href: `#${anchorFor(id)}`,
     })),
-    { key: "usp", label: "Selling points", type: "Strip above the footer", shown: content.usp.visible, href: "#content-usp" },
+    { key: "usp", label: "Selling points", type: "Strip near the bottom", shown: content.usp.visible, href: "#content-usp" },
+    { key: "faq", label: "Questions (FAQ)", type: "Above the footer", shown: content.faq.visible, href: "#content-faq" },
     { key: "story", label: "Our Story page", type: "Its own page", shown: null, href: "#content-story" },
   ];
 
@@ -461,6 +463,23 @@ export function ContentEditor(props: Props) {
           ))}
         </Card>
 
+        <Card id="content-faq" title="Questions (FAQ)" description="Questions and answers above the footer. Shoppers tap a question to see its answer.">
+          <p className="settings-note content-repeat-note">
+            Write {"{delivery}"} where you want your delivery charge to appear. It always matches Settings.
+            Your WhatsApp and email links are added after the closing line automatically.
+          </p>
+          <div className="settings-form">
+            {toggle("Show this section", content.faq.visible, (v) => setVisible("faq", v))}
+            {field("faq-heading", "Heading", content.faq.heading, (v) => setText("faq", "heading", v), { max: 80 })}
+            {field("faq-help", "Closing line (optional)", content.faq.helpText, (v) => setText("faq", "helpText", v), { max: 160, wide: true })}
+          </div>
+          <FaqList
+            disabled={!editable}
+            items={content.faq.items}
+            onChange={(items) => setContent((current) => ({ ...current, faq: { ...current.faq, items } }))}
+          />
+        </Card>
+
         <Card id="content-story" title="Our Story page" description="A page of its own, opened from the menu.">
           <div className="settings-form">
             {field("story-eyebrow", "Small label", content.story.eyebrow, (v) => setText("story", "eyebrow", v), { max: 80 })}
@@ -583,6 +602,17 @@ export function ContentEditor(props: Props) {
             </div>
           ) : (
             <p className="content-preview-muted">Selling points — hidden</p>
+          )}
+          {content.faq.visible && content.faq.items.length > 0 ? (
+            <div className="content-preview-block">
+              <h3>{content.faq.heading}</h3>
+              {content.faq.items.map(({ question, answer }, index) => (
+                <p key={index}><strong>{question}</strong> {answer}</p>
+              ))}
+              {content.faq.helpText && <p>{content.faq.helpText}</p>}
+            </div>
+          ) : (
+            <p className="content-preview-muted">Questions (FAQ) — hidden</p>
           )}
         </div>
       </Card>
