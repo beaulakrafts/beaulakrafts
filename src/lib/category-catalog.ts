@@ -25,6 +25,7 @@ export type CategoryRecord = {
   productCount: number;
   coverImageId: string | null;
   coverUrl: string | null;
+  careTips: string | null;
 };
 
 export class CategoryCatalogError extends Error {
@@ -64,10 +65,11 @@ export async function getCategoryManagementData(): Promise<CategoryRecord[]> {
     product_count: string;
     cover_media_id: string | null;
     cover_key: string | null;
+    care_tips: string | null;
   }>(
     `SELECT c.id, c.name, c.slug, c.description, c.sort_order, c.is_active,
             COUNT(p.id)::text AS product_count,
-            c.cover_media_id, cover.object_key AS cover_key
+            c.cover_media_id, cover.object_key AS cover_key, c.care_tips
      FROM categories AS c
      LEFT JOIN media_assets AS cover ON cover.id = c.cover_media_id
      LEFT JOIN products AS p ON ${listedInCategory("c.id")} AND p.removed_at IS NULL
@@ -85,6 +87,7 @@ export async function getCategoryManagementData(): Promise<CategoryRecord[]> {
     productCount: Number(row.product_count),
     coverImageId: row.cover_media_id,
     coverUrl: row.cover_key ? getProductImageUrl(row.cover_key) : null,
+    careTips: row.care_tips,
   }));
 }
 
@@ -95,8 +98,8 @@ export async function createCategory(body: unknown) {
 
   try {
     const result = await db.query<{ id: string }>(
-      `INSERT INTO categories (name, slug, description, sort_order, is_active, cover_media_id)
-       VALUES ($1, $2, $3, $4, $5, $6)
+      `INSERT INTO categories (name, slug, description, sort_order, is_active, cover_media_id, care_tips)
+       VALUES ($1, $2, $3, $4, $5, $6, $7)
        RETURNING id`,
       [
         input.name,
@@ -105,6 +108,7 @@ export async function createCategory(body: unknown) {
         input.sortOrder,
         input.isActive,
         input.coverImageId,
+        input.careTips,
       ],
     );
     revalidateStorefront();
@@ -124,7 +128,7 @@ export async function updateCategory(id: string, body: unknown) {
     const result = await db.query<{ id: string }>(
       `UPDATE categories
        SET name = $2, slug = $3, description = $4, sort_order = $5,
-           is_active = $6, cover_media_id = $7, updated_at = now()
+           is_active = $6, cover_media_id = $7, care_tips = $8, updated_at = now()
        WHERE id = $1
        RETURNING id`,
       [
@@ -135,6 +139,7 @@ export async function updateCategory(id: string, body: unknown) {
         input.sortOrder,
         input.isActive,
         input.coverImageId,
+        input.careTips,
       ],
     );
     if (result.rowCount !== 1) {

@@ -3,6 +3,7 @@
 import Image from "next/image";
 import { useState, type FormEvent } from "react";
 import type { CategoryRecord } from "@/lib/category-catalog";
+import { MAX_CARE_TIPS_LENGTH } from "@/lib/category-validation";
 import { Card } from "../_components/ui/card";
 import { ConfirmModal } from "../_components/ui/confirm-modal";
 import { DataTable } from "../_components/ui/data-table";
@@ -20,6 +21,7 @@ type FormState = {
   isActive: boolean;
   coverImageId: string;
   coverUrl: string;
+  careTips: string;
 };
 
 const emptyForm: FormState = {
@@ -30,6 +32,7 @@ const emptyForm: FormState = {
   isActive: true,
   coverImageId: "",
   coverUrl: "",
+  careTips: "",
 };
 
 export function CategoryManagement({
@@ -75,6 +78,7 @@ export function CategoryManagement({
       isActive: category.isActive,
       coverImageId: category.coverImageId ?? "",
       coverUrl: category.coverUrl ?? "",
+      careTips: category.careTips ?? "",
     });
     setMessage("");
     setError("");
@@ -106,6 +110,7 @@ export function CategoryManagement({
             sortOrder: form.sortOrder.trim() === "" ? undefined : sortOrder,
             isActive: form.isActive,
             coverImageId: form.coverImageId || null,
+            careTips: form.careTips,
           }),
         },
       );
@@ -249,6 +254,22 @@ export function CategoryManagement({
               rows={3}
               value={form.description}
             />
+          </div>
+          <div className="category-form-field category-form-wide">
+            <label htmlFor="category-care-tips">Care tips (optional, one per line)</label>
+            <textarea
+              aria-describedby="category-care-tips-note"
+              id="category-care-tips"
+              maxLength={MAX_CARE_TIPS_LENGTH}
+              onChange={(event) =>
+                setForm({ ...form, careTips: event.target.value })
+              }
+              rows={5}
+              value={form.careTips}
+            />
+            <p className="settings-note" id="category-care-tips-note">
+              Shown as a list on the product page of every product in this category. Leave empty to show none.
+            </p>
           </div>
           <div className="category-form-field">
             <label htmlFor="category-sort-order">Display order</label>

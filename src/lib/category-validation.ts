@@ -6,7 +6,16 @@ export type CategoryInput = {
   isActive: boolean;
   // The cover photo for the home page card, from Images. Null means automatic.
   coverImageId: string | null;
+  // One tip per line, for the product pages. Null means none.
+  careTips: string | null;
 };
+
+export const MAX_CARE_TIPS_LENGTH = 1000;
+
+// The tips as a list: one per line, blank lines left out.
+export function careTipLines(careTips: string | null) {
+  return (careTips ?? "").split("\n").map((line) => line.trim()).filter(Boolean);
+}
 
 export class CategoryValidationError extends Error {
   constructor(message: string) {
@@ -105,5 +114,20 @@ export function parseCategoryInput(body: unknown): CategoryInput {
     coverImageId = raw.coverImageId.toLowerCase();
   }
 
-  return { name, slug, description, sortOrder, isActive, coverImageId };
+  let careTips: string | null = null;
+  if (raw.careTips !== undefined && raw.careTips !== null) {
+    if (typeof raw.careTips !== "string") {
+      throw new CategoryValidationError("Enter valid care tips.");
+    }
+    const lines = careTipLines(raw.careTips.replace(/\r\n?/g, "\n"));
+    const joined = lines.join("\n");
+    if (joined.length > MAX_CARE_TIPS_LENGTH) {
+      throw new CategoryValidationError(
+        `Care tips must be ${MAX_CARE_TIPS_LENGTH} characters or fewer.`,
+      );
+    }
+    careTips = joined === "" ? null : joined;
+  }
+
+  return { name, slug, description, sortOrder, isActive, coverImageId, careTips };
 }

@@ -2,6 +2,7 @@ import "server-only";
 
 import { cache } from "react";
 import { db } from "@/lib/db";
+import { careTipLines } from "@/lib/category-validation";
 import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
 import { getHomepageContent, getSeason } from "@/lib/public-content";
@@ -236,6 +237,20 @@ export async function getCategoryCovers(): Promise<Map<string, string>> {
      JOIN media_assets AS cover ON cover.id = c.cover_media_id`,
   );
   return new Map(result.rows.map((row) => [row.id, getProductImageUrl(row.object_key)]));
+}
+
+// The care tips written in the admin for a category, one per line. Empty when there are none.
+// The tips must never stop a product page from loading.
+export async function getCategoryCareTips(categoryId: string): Promise<string[]> {
+  try {
+    const result = await db.query<{ care_tips: string | null }>(
+      `SELECT care_tips FROM categories WHERE id = $1`,
+      [categoryId],
+    );
+    return careTipLines(result.rows[0]?.care_tips ?? null);
+  } catch {
+    return [];
+  }
 }
 
 // When each product and category last changed, for the sitemap. A category also

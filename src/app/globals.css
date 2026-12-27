@@ -1482,6 +1482,15 @@ img {
   font-size: 13px;
 }
 
+.product-care-tips {
+  padding-left: 20px;
+  list-style: disc;
+}
+
+.product-care-tips li + li {
+  margin-top: 4px;
+}
+
 .product-folds {
   margin-top: 30px;
   border-top: 1px solid var(--line);

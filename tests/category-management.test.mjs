@@ -5,6 +5,7 @@ import { PGlite } from "@electric-sql/pglite";
 import { btree_gist } from "@electric-sql/pglite/contrib/btree_gist";
 import {
   CategoryValidationError,
+  careTipLines,
   parseCategoryInput,
   slugify,
 } from "../src/lib/category-validation.ts";
@@ -43,6 +44,7 @@ test("parseCategoryInput normalises and defaults fields", () => {
     sortOrder: 0,
     isActive: true,
     coverImageId: null,
+    careTips: null,
   });
   assert.equal(
     parseCategoryInput({ name: "A", coverImageId: "6F9619FF-8B86-4D01-B42D-00CF4FC964FF" }).coverImageId,
@@ -71,9 +73,37 @@ test("parseCategoryInput rejects invalid input", () => {
     { name: "A", description: "x".repeat(1001) },
     { name: "A", coverImageId: "not-a-photo" },
     { name: "A", coverImageId: 5 },
+    { name: "A", careTips: 5 },
+    { name: "A", careTips: "x".repeat(1001) },
   ]) {
     assert.throws(() => parseCategoryInput(body), CategoryValidationError);
   }
+});
+
+test("care tips keep one tip per line and drop blank lines", () => {
+  assert.equal(
+    parseCategoryInput({ name: "A", careTips: "  Trim the wick \r\n\n  Burn 4 hours at most\n " }).careTips,
+    "Trim the wick\nBurn 4 hours at most",
+  );
+  assert.equal(parseCategoryInput({ name: "A", careTips: " \n " }).careTips, null);
+  assert.deepEqual(careTipLines("One\n\n Two "), ["One", "Two"]);
+  assert.deepEqual(careTipLines(null), []);
+});
+
+test("the care tips migration adds the column for the shop and rolls back", async () => {
+  await applyMigration("20261227120000_category_care_tips");
+  const allowed = await db.query(
+    "SELECT has_column_privilege('beaulakrafts_app', 'public.categories', 'care_tips', 'UPDATE') AS ok",
+  );
+  assert.equal(allowed.rows[0].ok, true);
+  await db.query("INSERT INTO categories (name, slug, care_tips) VALUES ('Tips', 'tips', 'Trim the wick')");
+  await assert.rejects(db.query("INSERT INTO categories (name, slug, care_tips) VALUES ('Long', 'long', $1)", ["x".repeat(1001)]));
+  await db.query("DELETE FROM categories WHERE slug = 'tips'");
+  await applyMigration("20261227120000_category_care_tips", "down");
+  const column = await db.query(
+    "SELECT 1 FROM information_schema.columns WHERE table_name = 'categories' AND column_name = 'care_tips'",
+  );
+  assert.equal(column.rows.length, 0);
 });
 
 test("database enforces unique names (case-insensitive) and slugs", async () => {

@@ -14,6 +14,7 @@ import { ProductCard } from "@/components/product-card";
 import { ProductCartControls } from "@/components/product-cart-controls";
 import { formatPrice } from "@/lib/format-price";
 import {
+  getCategoryCareTips,
   getPublicCategories,
   getPublicProductBySlug,
   getPublicProducts,
@@ -60,6 +61,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
     getPublicProducts(),
   ]);
   if (!product) notFound();
+  const careTips = await getCategoryCareTips(product.category.id);
 
   // Others from the same category, with a photo, so the row never shows empty tiles.
   const goesWellWith = allProducts
@@ -162,6 +164,16 @@ export default async function ProductPage({ params }: ProductPageProps) {
                   <ul className="product-detail-options">
                     {customisationLabels.map((label) => (
                       <li key={label}>{label}</li>
+                    ))}
+                  </ul>
+                </details>
+              ) : null}
+              {careTips.length > 0 ? (
+                <details>
+                  <summary>Care tips</summary>
+                  <ul className="product-care-tips">
+                    {careTips.map((tip, index) => (
+                      <li key={index}>{tip}</li>
                     ))}
                   </ul>
                 </details>
