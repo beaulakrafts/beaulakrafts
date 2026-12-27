@@ -12,13 +12,16 @@ The online shop for BeaulaKrafts, handmade soy candles and gifts from Hyderabad:
 | Database | PostgreSQL on Neon |
 | Product photos | Cloudflare R2 |
 | Payments | Razorpay |
-| Order emails | Resend |
+| Order emails (sending) | Resend, from a send-only address |
+| Contact email (receiving) | ImprovMX forwards contact@beaulakrafts.com to the shop's Gmail |
 | Admin sign-in | Google, through Auth.js |
 | Code | GitHub |
 
 The shop and admin are custom-built, with no CMS or shop platform.
 
 The admin photo editor runs in the browser. Crop, filters and sliders are our own code. The cream background also uses `onnxruntime-web` (MIT) and the IMG.LY `isnet-general-onnx` model (MIT), which the browser downloads from Hugging Face on first use. Photos are not sent to either.
+
+Email works in two separate parts. Resend only sends the shop's emails (order updates, sign-in codes, owner alerts). ImprovMX only receives: the domain's MX and SPF records in Netlify DNS point to ImprovMX, which forwards mail for contact@ to Gmail. To test contact@, send from a different address, because Gmail hides mail forwarded back to the account that sent it.
 
 ## Folders
 

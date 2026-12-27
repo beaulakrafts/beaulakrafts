@@ -2380,6 +2380,7 @@ img {
 }
 
 .footer-email {
+  position: relative;
   display: flex;
   align-items: flex-start;
 }
@@ -2387,11 +2388,14 @@ img {
 /* A tiny icon raised at the top-right of the address, like a superscript.
    The tap area is bigger than the icon, without moving the text. */
 .copy-email-button {
+  position: absolute;
+  top: -9px;
+  left: 100%;
   display: grid;
   width: 28px;
   height: 28px;
   place-items: center;
-  margin: -9px -8px 0 -4px;
+  margin-left: -4px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2412,6 +2416,17 @@ img {
 .copy-email-button:focus-visible {
   outline: 2px solid var(--white);
   outline-offset: -4px;
+}
+
+/* "Copied" replaces the icon for two seconds after a tap, small and raised. */
+.copy-email-button.is-copied {
+  width: auto;
+  margin-left: 0;
+  padding: 0 4px;
+  color: var(--white);
+  font: inherit;
+  font-size: 11px;
+  white-space: nowrap;
 }
 
 /* With a mouse it shows only over the address; phones always show it. */
@@ -2926,9 +2941,16 @@ summary:active {
   }
 
   .copy-email-button {
+    top: 0;
     width: 36px;
     height: 36px;
-    margin: -2px -10px 0 -8px;
+    margin-left: -8px;
+  }
+
+  .copy-email-button.is-copied {
+    top: 4px;
+    height: 24px;
+    margin-left: 2px;
   }
 
   .product-cart-stepper,
