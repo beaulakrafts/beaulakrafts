@@ -141,7 +141,7 @@ export default async function Home() {
             <Link className="studio-tile" href={`/product/${product.slug}`} key={product.id}>
               <Image
                 src={image}
-                alt=""
+                alt={`${product.name} by BeaulaKrafts`}
                 fill
                 sizes="(max-width: 600px) 80vw, 30vw"
               />

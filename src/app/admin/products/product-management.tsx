@@ -135,7 +135,7 @@ export function ProductManagement({
       JSON.stringify({
         ...editableValues,
         originalBulkPricingTierIds,
-        images: editableValues.images.map(({ id, name, mediaAssetId }) => ({ id, name, mediaAssetId })),
+        images: editableValues.images.map(({ id, name, mediaAssetId, altText }) => ({ id, name, mediaAssetId, altText: altText ?? "" })),
       }),
     );
     for (const image of editableValues.images) {

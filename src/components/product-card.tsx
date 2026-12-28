@@ -17,7 +17,10 @@ const MAX_SCENTS = 2;
 export function ProductCard({ product, eager = false }: { product: PublicProduct; eager?: boolean }) {
   const { name, slug, price, minimumOrderQuantity } = product;
   const href = `/product/${slug}`;
-  const image = product.images.find((item) => item.url !== null)?.url ?? null;
+  const photo = product.images.find((item) => item.url !== null);
+  const image = photo?.url ?? null;
+  // Not just the name, which the card already shows as text beside the photo.
+  const alt = photo?.alt || `${name} by BeaulaKrafts`;
   const canAdd = product.availableQuantity >= minimumOrderQuantity;
   const scents = product.fragrances.slice(0, MAX_SCENTS);
   const moreScents = product.fragrances.length - scents.length;
@@ -28,7 +31,7 @@ export function ProductCard({ product, eager = false }: { product: PublicProduct
       <Link className="product-card-link" href={href} prefetch>
         <span className="product-image">
           {image ? (
-            <Image alt="" fill loading={eager ? "eager" : "lazy"} sizes={IMAGE_SIZES} src={image} />
+            <Image alt={alt} fill loading={eager ? "eager" : "lazy"} sizes={IMAGE_SIZES} src={image} />
           ) : (
             <ProductArt hint={`${product.category.name} ${name}`} sizes={IMAGE_SIZES} />
           )}

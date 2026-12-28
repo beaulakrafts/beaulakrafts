@@ -117,6 +117,13 @@ export function productJsonLd(product: {
   };
 }
 
+// Photos saved before descriptions could be typed have their file name stored instead
+// ("WhatsApp Image 2026-08-10.jpeg"). Those are not descriptions, so they count as empty.
+export function photoDescription(saved: string | null | undefined) {
+  const text = (saved ?? "").trim();
+  return /\.(jpe?g|png|webp|gif|heic|heif|avif)$/i.test(text) ? "" : text;
+}
+
 // Escapes "<" so that a product name can never close the script early.
 export function jsonLdText(data: object) {
   return JSON.stringify(data).replace(/</g, "\\u003c");

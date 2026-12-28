@@ -177,6 +177,15 @@ test("parseProductInput keeps optional size, burn time and care instructions, or
   );
 });
 
+test("parseProductInput keeps a typed photo description, and tells an empty box from a missing one", () => {
+  const id = randomUUID();
+  const photo = (extra) => parseProductInput(productForm({ images: [{ id, name: "a.jpg", ...extra }], mainImageId: id })).images[0];
+  assert.equal(photo({ altText: " Snowman sachet " }).altText, "Snowman sachet");
+  assert.equal(photo({ altText: "" }).altText, "");
+  assert.equal("altText" in photo({}), false);
+  assert.throws(() => photo({ altText: "x".repeat(151) }), ProductCatalogError);
+});
+
 test("publishing and discontinuing require their own permissions", () => {
   assert.equal(statusNeedsPermission("Draft"), null);
   assert.equal(statusNeedsPermission("Active"), "products.publish");

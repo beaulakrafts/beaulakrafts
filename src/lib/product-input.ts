@@ -22,6 +22,8 @@ export type ProductState = {
 export type ProductInputImage = {
   id: string;
   name: string;
+  // What the photo shows, for search engines and screen readers. Empty uses the product name.
+  altText?: string;
   mediaAssetId?: string;
   file?: File;
 };
@@ -234,9 +236,12 @@ export function parseProductInput(formData: FormData): ProductInput {
     if (!uuid.test(id) || (mediaAssetId && !uuid.test(mediaAssetId))) {
       throw new ProductCatalogError(400, "The product image list is invalid.");
     }
+    // Left out means "keep what is saved"; an empty box means "no description".
+    const altText = image.altText === undefined ? undefined : readString(image, "altText", 150);
     return {
       id,
       name: readString(image, "name", 255) || "Product image",
+      ...(altText !== undefined ? { altText } : {}),
       ...(mediaAssetId ? { mediaAssetId } : {}),
     };
   });

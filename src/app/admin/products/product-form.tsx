@@ -755,6 +755,21 @@ export function ProductForm({
                     Remove
                   </button>
                   </div>
+                  <label className="product-image-alt">
+                    <span>Photo description (optional)</span>
+                    <input
+                      maxLength={150}
+                      onChange={(event) => {
+                        const altText = event.target.value;
+                        updateField(
+                          "images",
+                          values.images.map((item) => (item.id === image.id ? { ...item, altText } : item)),
+                        );
+                      }}
+                      placeholder={`Leave empty to use “${values.name.trim() || "the product name"}”`}
+                      value={image.altText ?? ""}
+                    />
+                  </label>
                 </li>
               ))}
             </ol>

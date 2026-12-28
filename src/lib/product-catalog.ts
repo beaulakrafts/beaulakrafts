@@ -35,6 +35,7 @@ import {
   type UploadedProductImage,
 } from "@/lib/product-media";
 import { PROTECTION_VERSION } from "@/lib/photo-config";
+import { photoDescription } from "@/lib/seo";
 import {
   type ProductImageFile,
   type ProductRecord,
@@ -203,6 +204,7 @@ export async function getProductManagementData() {
       id: image.id,
       mediaAssetId: image.media_asset_id,
       name: image.original_filename ?? image.alt_text ?? "Product image",
+      altText: photoDescription(image.alt_text),
       previewUrl: getProductImageUrl(image.object_key),
     });
     imagesByProduct.set(image.product_id, productImages);
@@ -546,12 +548,12 @@ async function persistProduct(
           ],
         );
         mediaAssetId = media.rows[0].id;
-        altText = uploaded.originalFilename;
+        altText = image.altText || null;
       } else {
         const existing = existingImagesById.get(image.id);
         if (existing) {
           mediaAssetId = existing.media_asset_id;
-          altText = existing.alt_text;
+          altText = image.altText === undefined ? existing.alt_text : image.altText || null;
         } else {
           const saved = await client.query<{ original_filename: string | null }>(
             `SELECT original_filename FROM media_assets WHERE id = $1`,
@@ -564,7 +566,7 @@ async function persistProduct(
             );
           }
           mediaAssetId = image.mediaAssetId;
-          altText = saved.rows[0].original_filename;
+          altText = image.altText || null;
         }
       }
 

@@ -5,6 +5,7 @@ import { db } from "@/lib/db";
 import { careTipLines } from "@/lib/category-validation";
 import { getCheckoutCatalog } from "@/lib/checkout-catalog";
 import { getProductImageUrl } from "@/lib/product-media";
+import { photoDescription } from "@/lib/seo";
 import { getHomepageContent, getSeason } from "@/lib/public-content";
 import { listedInCategory, publicProductWhere } from "@/lib/public-product-filter";
 import { CHRISTMAS_TAG } from "@/lib/season";
@@ -13,6 +14,8 @@ import { releaseExpiredStockSoon } from "@/lib/stock-release";
 export type PublicProductImage = {
   id: string;
   name: string;
+  // Typed in the admin; empty means use the product name.
+  alt?: string;
   url: string | null;
 };
 
@@ -169,6 +172,7 @@ async function mapPublicProducts(
     images.push({
       id: image.id,
       name: image.original_filename ?? image.alt_text ?? "Product image",
+      alt: photoDescription(image.alt_text),
       url,
     });
     imagesByProduct.set(image.product_id, images);

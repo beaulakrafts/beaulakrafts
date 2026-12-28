@@ -1237,6 +1237,15 @@
   object-fit: cover;
 }
 
+/* The description box takes a whole row under its photo. */
+.product-image-alt {
+  display: grid;
+  grid-column: 1 / -1;
+  gap: 4px;
+  color: var(--admin-charcoal);
+  font-size: 13px;
+}
+
 .product-image-name {
   overflow-wrap: anywhere;
   color: var(--admin-charcoal);

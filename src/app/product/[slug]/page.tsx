@@ -74,7 +74,7 @@ export default async function ProductPage({ params }: ProductPageProps) {
       other.images.some(({ url }) => url !== null))
     .slice(0, 4);
 
-  const photos = product.images.flatMap(({ id, url }) => (url ? [{ id, url }] : []));
+  const photos = product.images.flatMap(({ id, url, alt }) => (url ? [{ id, url, alt }] : []));
   const customisationLabels = [
     product.customisations.fragrance ? "Fragrance choice" : null,
     product.customisations.colour ? "Colour choice" : null,

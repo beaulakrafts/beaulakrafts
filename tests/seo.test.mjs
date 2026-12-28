@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { breadcrumbJsonLd, jsonLdText, pageMetadata, pageTitle, productJsonLd, shorten, siteJsonLd } from "../src/lib/seo.ts";
+import { breadcrumbJsonLd, jsonLdText, photoDescription, pageMetadata, pageTitle, productJsonLd, shorten, siteJsonLd } from "../src/lib/seo.ts";
 
 const product = {
   name: "Peony Candle", slug: "peony-candle", description: "", price: "149.00",
@@ -63,4 +63,11 @@ test("breadcrumbs number each step and give full addresses", () => {
     [1, "Shop", "https://beaulakrafts.com/shop"],
     [2, "Jar Candles", "https://beaulakrafts.com/category/jar-candles"],
   ]);
+});
+
+test("a saved file name never becomes a photo description", () => {
+  assert.equal(photoDescription("WhatsApp Image 2026-08-10 at 6.49.49 PM (2).jpeg"), "");
+  assert.equal(photoDescription("file_000000003d5071fabd25aa9d27001e7a.png"), "");
+  assert.equal(photoDescription(null), "");
+  assert.equal(photoDescription(" Snowman wax sachet in a gold scarf "), "Snowman wax sachet in a gold scarf");
 });

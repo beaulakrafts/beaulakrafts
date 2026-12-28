@@ -34,6 +34,8 @@ export type ProductTag = keyof typeof PRODUCT_TAGS;
 export type ProductImageFile = {
   id: string;
   name: string;
+  // What the photo shows, for Google and screen readers. Empty uses the product name.
+  altText?: string;
   previewUrl: string;
   // The saved photo in Images; a new upload has a file instead.
   mediaAssetId?: string;

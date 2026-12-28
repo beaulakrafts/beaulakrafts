@@ -6,7 +6,7 @@ import { useEffect, useRef, useState } from "react";
 const SIZES = "(max-width: 760px) 100vw, 52vw";
 
 // A carousel: swipe, use the arrows, or tap a small photo.
-export function ProductGallery({ name, photos }: { name: string; photos: { id: string; url: string }[] }) {
+export function ProductGallery({ name, photos }: { name: string; photos: { id: string; url: string; alt?: string }[] }) {
   const track = useRef<HTMLDivElement>(null);
   const settled = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [current, setCurrent] = useState(0);
@@ -44,7 +44,7 @@ export function ProductGallery({ name, photos }: { name: string; photos: { id: s
           {photos.map((photo, index) => (
             <div className="product-gallery-photo" key={photo.id}>
               <Image
-                alt={count > 1 ? `${name}, photo ${index + 1} of ${count}` : name}
+                alt={photo.alt || (count > 1 ? `${name}, photo ${index + 1} of ${count}` : name)}
                 fill
                 loading={index === 0 ? "eager" : "lazy"}
                 sizes={SIZES}
