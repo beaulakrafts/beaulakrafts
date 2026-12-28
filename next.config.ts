@@ -53,7 +53,12 @@ const nextConfig: NextConfig = {
     ],
   },
   poweredByHeader: false,
-  headers: async () => [{ source: "/:path*", headers: securityHeaders }],
+  headers: async () => [
+    { source: "/:path*", headers: securityHeaders },
+    // Admin is crawlable (see robots.ts) but never indexed, even its sign-in redirect.
+    { source: "/admin", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+    { source: "/admin/:path*", headers: [{ key: "X-Robots-Tag", value: "noindex, nofollow" }] },
+  ],
   // Old shop links that Google still remembers, sent to the matching new page.
   redirects: async () => [
     { source: "/policies/refund-policy", destination: "/policies/returns", permanent: true },

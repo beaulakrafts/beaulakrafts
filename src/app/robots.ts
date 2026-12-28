@@ -1,7 +1,10 @@
 import type { MetadataRoute } from "next";
 import { SITE_URL } from "@/lib/site-url";
 
-const disallow = ["/account", "/admin", "/api/", "/cart", "/checkout"];
+// Only the data routes are blocked. Cart, checkout, account, saved items, order tracking and admin
+// stay crawlable so search engines can read their noindex tag and keep them out of results;
+// admin still needs a login.
+const disallow = ["/api/"];
 
 export default function robots(): MetadataRoute.Robots {
   return {
