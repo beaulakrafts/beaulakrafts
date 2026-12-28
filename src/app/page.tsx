@@ -22,7 +22,8 @@ import {
   getPublicCategories,
   getPublicProducts,
 } from "@/lib/public-catalog";
-import { getHomepageContent, getHomepageHeroImageUrl, getSeason } from "@/lib/public-content";
+import { getHomepageContent, getHomepageHeroImageUrl, getSeason, getStoreSettings } from "@/lib/public-content";
+import { ORDER_EMAIL, phoneLink } from "@/lib/order-contact";
 import { CHRISTMAS_GIFTS_PATH } from "@/lib/season";
 import { pageMetadata, siteJsonLd } from "@/lib/seo";
 import { getStorefrontMenu } from "@/lib/menu-content-catalog";
@@ -69,9 +70,10 @@ export default async function Home() {
   const studioProducts = photographed.slice(0, 3);
   // The hero shows the photo chosen in Website Content, or else the first
   // bestseller's photo. Phones get their own photo when one is chosen.
-  const [chosenHeroUrl, chosenMobileUrl] = await Promise.all([
+  const [chosenHeroUrl, chosenMobileUrl, { store, storefront }] = await Promise.all([
     getHomepageHeroImageUrl(content.hero.imageId),
     getHomepageHeroImageUrl(content.hero.mobileImageId),
+    getStoreSettings(),
   ]);
   const mainPhoto = chosenHeroUrl
     ? { url: chosenHeroUrl, alt: content.hero.imageAlt }
@@ -155,7 +157,14 @@ export default async function Home() {
 
   return (
     <>
-      <JsonLd data={siteJsonLd()} />
+      <JsonLd
+        data={siteJsonLd({
+          // The same details and links the footer shows.
+          email: store.email || ORDER_EMAIL,
+          phone: phoneLink(store.phone).href.replace(/^tel:/, ""),
+          sameAs: [storefront.instagramUrl || "https://instagram.com/beaulakrafts", storefront.facebookUrl],
+        })}
+      />
       <Announcement />
       {promoBanner.visible && promoBanner.text && (
         <div className="announcement">

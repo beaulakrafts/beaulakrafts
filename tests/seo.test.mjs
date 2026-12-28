@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { jsonLdText, pageMetadata, pageTitle, productJsonLd, shorten, siteJsonLd } from "../src/lib/seo.ts";
+import { breadcrumbJsonLd, jsonLdText, pageMetadata, pageTitle, productJsonLd, shorten, siteJsonLd } from "../src/lib/seo.ts";
 
 const product = {
   name: "Peony Candle", slug: "peony-candle", description: "", price: "149.00",
@@ -40,4 +40,27 @@ test("the home page data names the site, and text can not close the script", () 
     "@type": "WebSite", "@id": "https://beaulakrafts.com/#website", name: "BeaulaKrafts", url: "https://beaulakrafts.com/",
   });
   assert.equal(jsonLdText({ name: "</script>" }).includes("<"), false);
+});
+
+test("product data names its own page", () => {
+  assert.equal(productJsonLd(product).url, `https://beaulakrafts.com/product/${product.slug}`);
+});
+
+test("the shop's details name its logo, contact and social pages, and leave out empty ones", () => {
+  const shop = siteJsonLd({ email: "contact@beaulakrafts.com", phone: "+919000460042", sameAs: ["https://instagram.com/beaulakrafts", ""] })["@graph"][1];
+  assert.equal(shop.logo, "https://beaulakrafts.com/icon.png");
+  assert.equal(shop.email, "contact@beaulakrafts.com");
+  assert.equal(shop.contactPoint.telephone, "+919000460042");
+  assert.deepEqual(shop.sameAs, ["https://instagram.com/beaulakrafts"]);
+  const bare = siteJsonLd()["@graph"][1];
+  assert.equal("sameAs" in bare || "contactPoint" in bare || "email" in bare, false);
+});
+
+test("breadcrumbs number each step and give full addresses", () => {
+  const trail = breadcrumbJsonLd([{ name: "Shop", path: "/shop" }, { name: "Jar Candles", path: "/category/jar-candles" }]);
+  assert.equal(trail["@type"], "BreadcrumbList");
+  assert.deepEqual(trail.itemListElement.map((step) => [step.position, step.name, step.item]), [
+    [1, "Shop", "https://beaulakrafts.com/shop"],
+    [2, "Jar Candles", "https://beaulakrafts.com/category/jar-candles"],
+  ]);
 });

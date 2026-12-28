@@ -40,7 +40,9 @@ export function pageMetadata({ title, description, path, image }: {
   };
 }
 
-export function siteJsonLd() {
+// The shop's own details for search engines, taken from Admin, Settings. Empty ones are left out.
+export function siteJsonLd(details: { email?: string; phone?: string; sameAs?: string[] } = {}) {
+  const sameAs = (details.sameAs ?? []).filter(Boolean);
   return {
     "@context": "https://schema.org",
     "@graph": [
@@ -50,8 +52,37 @@ export function siteJsonLd() {
         "@id": `${SITE_URL}/#organization`,
         name: SITE_NAME,
         url: `${SITE_URL}/`,
+        logo: `${SITE_URL}/icon.png`,
+        ...(details.email ? { email: details.email } : {}),
+        ...(details.phone ? { telephone: details.phone } : {}),
+        ...(details.email || details.phone
+          ? {
+              contactPoint: {
+                "@type": "ContactPoint",
+                contactType: "customer service",
+                areaServed: "IN",
+                ...(details.email ? { email: details.email } : {}),
+                ...(details.phone ? { telephone: details.phone } : {}),
+              },
+            }
+          : {}),
+        ...(sameAs.length ? { sameAs } : {}),
       },
     ],
+  };
+}
+
+// The trail of links above a page, in order, ending with the page itself.
+export function breadcrumbJsonLd(trail: { name: string; path: string }[]) {
+  return {
+    "@context": "https://schema.org",
+    "@type": "BreadcrumbList",
+    itemListElement: trail.map(({ name, path }, index) => ({
+      "@type": "ListItem",
+      position: index + 1,
+      name,
+      item: `${SITE_URL}${path}`,
+    })),
   };
 }
 
@@ -71,6 +102,7 @@ export function productJsonLd(product: {
     "@context": "https://schema.org",
     "@type": "Product",
     name: product.name,
+    url,
     ...(product.description ? { description: product.description } : {}),
     ...(images.length ? { image: images } : {}),
     brand: { "@type": "Brand", name: SITE_NAME },

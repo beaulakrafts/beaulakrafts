@@ -10,7 +10,8 @@ import {
   getPublicCategories,
   getPublicCategoryProducts,
 } from "@/lib/public-catalog";
-import { pageMetadata, pageTitle, shorten } from "@/lib/seo";
+import { JsonLd } from "@/components/json-ld";
+import { breadcrumbJsonLd, pageMetadata, pageTitle, shorten } from "@/lib/seo";
 import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 // The page and its metadata use the same category, so read it once per request.
@@ -51,6 +52,12 @@ export default async function CategoryPage({ params }: CategoryPageProps) {
 
   return (
     <>
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: "Shop", path: "/shop" },
+          { name: data.category.name, path: `/category/${data.category.slug}` },
+        ])}
+      />
       <Announcement />
       <Header menu={await getStorefrontMenu(categories)} />
       <main className="catalogue-page">

@@ -21,7 +21,7 @@ import {
   getPublicProducts,
 } from "@/lib/public-catalog";
 import { getStoreSettings } from "@/lib/public-content";
-import { pageMetadata, pageTitle, productJsonLd, shorten } from "@/lib/seo";
+import { breadcrumbJsonLd, pageMetadata, pageTitle, productJsonLd, shorten } from "@/lib/seo";
 import { getStorefrontMenu } from "@/lib/menu-content-catalog";
 
 // The page and its metadata use the same product, so read it once per request.
@@ -88,6 +88,14 @@ export default async function ProductPage({ params }: ProductPageProps) {
   return (
     <>
       <JsonLd data={productJsonLd(product)} />
+      {/* The same trail as the Shop › category › product links at the top of the page. */}
+      <JsonLd
+        data={breadcrumbJsonLd([
+          { name: "Shop", path: "/shop" },
+          { name: product.category.name, path: `/category/${product.category.slug}` },
+          { name: product.name, path: `/product/${product.slug}` },
+        ])}
+      />
       <Announcement />
       <Header menu={await getStorefrontMenu(categories)} />
       <main className="product-detail-page">
