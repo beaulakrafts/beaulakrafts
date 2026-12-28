@@ -19,15 +19,16 @@ export function Hero({
       fill: true,
       loading: "eager",
       sizes: "100vw",
-      unoptimized: true,
     } as const;
+    // Shrunk to the screen's width, like the other photos, so phones download less.
+    const mobile = image.mobileUrl ? getImageProps({ ...photo, src: image.mobileUrl }).props : null;
     return (
       <section className="hero hero-with-photo">
         <div className={`hero-photo${image.mobileUrl ? " hero-photo-has-mobile" : ""}`}>
-          {image.mobileUrl ? (
+          {mobile ? (
             // Phones load only their own photo, and computers only theirs.
             <picture>
-              <source media="(max-width: 760px)" srcSet={image.mobileUrl} />
+              <source media="(max-width: 760px)" sizes={mobile.sizes} srcSet={mobile.srcSet} />
               <img {...getImageProps({ ...photo, src: image.url }).props} alt={image.alt} />
             </picture>
           ) : (

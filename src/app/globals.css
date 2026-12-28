@@ -3436,6 +3436,9 @@ summary:active {
 }
 
 .cookie-notice a {
+  /* Tall enough to tap, so it doesn't count as too small beside the page behind. */
+  display: inline-block;
+  padding: 3px 0;
   color: var(--brand);
   text-decoration: underline;
   text-underline-offset: 3px;
