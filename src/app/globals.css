@@ -1543,6 +1543,11 @@ img {
   font-size: 13px;
 }
 
+/* Keeps the line breaks typed in the admin. */
+.product-care-instructions {
+  white-space: pre-line;
+}
+
 .product-care-tips {
   padding-left: 20px;
   list-style: disc;

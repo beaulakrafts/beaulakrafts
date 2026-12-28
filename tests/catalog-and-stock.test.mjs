@@ -147,6 +147,11 @@ test("parseProductInput rejects invalid products", () => {
     { seoSlug: "Not A Slug" },
     { minimumOrderQuantity: "0" },
     { productWeight: "5" },
+    { sizeLength: "8" },
+    { sizeLength: "8", sizeWidth: "8", sizeHeight: "-2" },
+    { burnTimeHours: "2.5" },
+    { burnTimeHours: "501" },
+    { careInstructions: "x".repeat(1001) },
     { fragranceNames: ["Rose", "rose"] },
     { mainImageId: randomUUID() },
     { bulkPricingTiers: "nope" },
@@ -158,6 +163,18 @@ test("parseProductInput rejects invalid products", () => {
     );
   }
   assert.throws(() => parseProductInput(new FormData()), ProductCatalogError);
+});
+
+test("parseProductInput keeps optional size, burn time and care instructions, or leaves them empty", () => {
+  const empty = parseProductInput(productForm({}));
+  assert.deepEqual([empty.sizeLength, empty.burnTimeHours, empty.careInstructions], ["", "", ""]);
+  const filled = parseProductInput(productForm({
+    sizeLength: "8", sizeWidth: "8", sizeHeight: "10.5", burnTimeHours: "25", careInstructions: " Trim the wick. ",
+  }));
+  assert.deepEqual(
+    [filled.sizeLength, filled.sizeWidth, filled.sizeHeight, filled.burnTimeHours, filled.careInstructions],
+    ["8", "8", "10.5", "25", "Trim the wick."],
+  );
 });
 
 test("publishing and discontinuing require their own permissions", () => {

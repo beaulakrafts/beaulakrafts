@@ -44,6 +44,12 @@ export type PublicProduct = {
   unit: string;
   weight: string;
   weightUnit: "" | "g" | "kg";
+  // Optional details, only read by the product page. Checkout's copy of a product leaves them out.
+  size?: { length: string; width: string; height: string } | null;
+  burnTimeHours?: number | null;
+  careInstructions?: string;
+  seoTitle?: string;
+  seoDescription?: string;
   minimumOrderQuantity: number;
   availableQuantity: number;
   inStock: boolean;
@@ -78,6 +84,13 @@ type ProductRow = {
   unit: string;
   product_weight: string | null;
   product_weight_unit: "" | "g" | "kg" | null;
+  length: string | null;
+  width: string | null;
+  height: string | null;
+  burn_time_hours: number | null;
+  care_instructions: string | null;
+  seo_title: string | null;
+  seo_description: string | null;
   minimum_order_quantity: number;
   available_quantity: string;
 };
@@ -191,6 +204,12 @@ async function mapPublicProducts(
       unit: row.unit,
       weight: row.product_weight ?? "",
       weightUnit: row.product_weight_unit ?? "",
+      // Optional details: empty or null means the product page leaves them out.
+      size: row.length && row.width && row.height ? { length: row.length, width: row.width, height: row.height } : null,
+      burnTimeHours: row.burn_time_hours,
+      careInstructions: row.care_instructions ?? "",
+      seoTitle: row.seo_title ?? "",
+      seoDescription: row.seo_description ?? "",
       minimumOrderQuantity: row.minimum_order_quantity,
       availableQuantity,
       inStock: availableQuantity > 0,
@@ -309,6 +328,8 @@ export async function getPublicProducts(): Promise<PublicProduct[]> {
             ) AS extra_category_ids,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
+            p.length::text, p.width::text, p.height::text, p.burn_time_hours, p.care_instructions,
+            p.seo_title, p.seo_description,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
      JOIN categories AS c ON c.id = p.category_id
@@ -343,6 +364,8 @@ export async function getPublicCategoryProducts(
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
+            p.length::text, p.width::text, p.height::text, p.burn_time_hours, p.care_instructions,
+            p.seo_title, p.seo_description,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
      JOIN categories AS c ON c.id = p.category_id
@@ -365,6 +388,8 @@ export async function getPublicProductBySlug(
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
+            p.length::text, p.width::text, p.height::text, p.burn_time_hours, p.care_instructions,
+            p.seo_title, p.seo_description,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
      JOIN categories AS c ON c.id = p.category_id
@@ -386,6 +411,8 @@ async function getBasicCartProducts(ids: string[]): Promise<PublicProduct[]> {
             c.id AS category_id, c.name AS category_name, c.slug AS category_slug,
             p.product_price::text, p.unit, p.minimum_order_quantity,
             p.product_weight::text, p.product_weight_unit,
+            p.length::text, p.width::text, p.height::text, p.burn_time_hours, p.care_instructions,
+            p.seo_title, p.seo_description,
             COALESCE(pa.available_quantity, 0)::text AS available_quantity
      FROM products AS p
      JOIN categories AS c ON c.id = p.category_id

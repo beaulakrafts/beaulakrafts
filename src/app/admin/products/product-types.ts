@@ -74,6 +74,12 @@ export type ProductFormValues = {
   minimumOrderQuantity: string;
   productWeight: string;
   productWeightUnit: string;
+  // Optional. Length x width x height in cm, all three or none.
+  sizeLength: string;
+  sizeWidth: string;
+  sizeHeight: string;
+  burnTimeHours: string;
+  careInstructions: string;
   fragranceNames: string[];
   tags: ProductTag[];
   // As typed, with commas between them.
@@ -114,6 +120,11 @@ export function createEmptyProductForm(): ProductFormValues {
     minimumOrderQuantity: "1",
     productWeight: "",
     productWeightUnit: "",
+    sizeLength: "",
+    sizeWidth: "",
+    sizeHeight: "",
+    burnTimeHours: "",
+    careInstructions: "",
     fragranceNames: [],
     tags: [],
     colours: "",

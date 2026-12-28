@@ -37,6 +37,12 @@ export type ProductInput = {
   minimumOrderQuantity: number;
   productWeight: string;
   productWeightUnit: "" | "g" | "kg";
+  // Optional. Size is length x width x height in cm, all three or none.
+  sizeLength: string;
+  sizeWidth: string;
+  sizeHeight: string;
+  burnTimeHours: string;
+  careInstructions: string;
   fragranceNames: string[];
   tags: ProductTag[];
   colours: string[];
@@ -193,6 +199,20 @@ export function parseProductInput(formData: FormData): ProductInput {
     throw new ProductCatalogError(400, "Choose a valid unit for the product weight.");
   }
 
+  const size = (["sizeLength", "sizeWidth", "sizeHeight"] as const).map((key) => {
+    const value = readDecimal(readString(data, key, 16), "size", 2, false, 99_999_999.99);
+    if (value && Number(value) <= 0) throw new ProductCatalogError(400, "Size must be greater than 0.");
+    return value;
+  });
+  if (size.some(Boolean) && !size.every(Boolean)) {
+    throw new ProductCatalogError(400, "Enter the length, width and height, or leave all three empty.");
+  }
+  const burnTimeHours = readString(data, "burnTimeHours", 8);
+  if (burnTimeHours && (!/^[1-9]\d*$/.test(burnTimeHours) || Number(burnTimeHours) > 500)) {
+    throw new ProductCatalogError(400, "Burn time must be a whole number of hours from 1 to 500.");
+  }
+  const careInstructions = readString(data, "careInstructions", 1000);
+
   const status = readString(data, "status", 24, true);
   if (!PRODUCT_EDITABLE_STATUSES.includes(status as EditableProductStatus)) {
     throw new ProductCatalogError(400, "Choose a valid product status.");
@@ -339,6 +359,11 @@ export function parseProductInput(formData: FormData): ProductInput {
     minimumOrderQuantity,
     productWeight,
     productWeightUnit: weightUnit as "" | "g" | "kg",
+    sizeLength: size[0],
+    sizeWidth: size[1],
+    sizeHeight: size[2],
+    burnTimeHours,
+    careInstructions,
     fragranceNames,
     tags,
     colours,

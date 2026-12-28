@@ -100,6 +100,17 @@ export function ProductDetails({
             />
           </DetailSection>
 
+          <DetailSection title="More details">
+            <DetailValue
+              label="Size"
+              value={product.sizeLength ? `${product.sizeLength} × ${product.sizeWidth} × ${product.sizeHeight} cm` : ""}
+            />
+            <DetailValue label="Burn time" value={product.burnTimeHours ? `${product.burnTimeHours} hours` : ""} />
+            <DetailValue label="Care instructions" value={product.careInstructions} />
+            <DetailValue label="Search title" value={product.seoTitle} />
+            <DetailValue label="Search description" value={product.seoDescription} />
+          </DetailSection>
+
           <DetailSection title="Fragrance">
             <DetailValue
               label="Fragrance names"

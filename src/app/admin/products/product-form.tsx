@@ -251,6 +251,24 @@ function validateProduct(values: ProductFormValues): FieldErrors {
     errors.productWeight = "Weight must be greater than 0.";
   }
 
+  const size = [values.sizeLength, values.sizeWidth, values.sizeHeight].map((value) => value.trim());
+  if (size.some((value) => value && !(Number(value) > 0))) {
+    errors.sizeLength = "Each size must be a number greater than 0.";
+  } else if (size.some(Boolean) && !size.every(Boolean)) {
+    errors.sizeLength = "Enter the length, width and height, or leave all three empty.";
+  }
+  const burnTime = values.burnTimeHours.trim();
+  if (burnTime && !(/^[1-9]\d*$/.test(burnTime) && Number(burnTime) <= 500)) {
+    errors.burnTimeHours = "Enter whole hours from 1 to 500, or leave it empty.";
+  }
+  if (values.careInstructions.length > 1000) {
+    errors.careInstructions = "Keep care instructions under 1,000 characters.";
+  }
+  if (values.seoTitle.length > 70) errors.seoTitle = "Keep the search title under 70 characters.";
+  if (values.seoDescription.length > 160) {
+    errors.seoDescription = "Keep the search description under 160 characters.";
+  }
+
   const tierRanges: { id: string; minimum: number; maximum: number }[] = [];
   for (const tier of values.bulkPricingTiers) {
     const minKey = `tier-${tier.id}-minimumQuantity`;
@@ -339,7 +357,8 @@ export function ProductForm({
   const isNew = !initialValues.name;
   const [moreOpen, setMoreOpen] = useState(
     () => initialValues.unit !== "Piece" || initialValues.minimumOrderQuantity !== "1" ||
-      initialValues.bulkPricingTiers.length > 0 || initialValues.colours !== "",
+      initialValues.bulkPricingTiers.length > 0 || initialValues.colours !== "" ||
+      initialValues.seoTitle !== "" || initialValues.seoDescription !== "",
   );
   const [originalBulkPricingTierIds] = useState(() =>
     initialValues.bulkPricingTiers.map((tier) => tier.id),
@@ -528,7 +547,7 @@ export function ProductForm({
     if (stockError) validationErrors.addStock = stockError;
     setErrors(validationErrors);
     if (Object.keys(validationErrors).length) {
-      if (Object.keys(validationErrors).some((key) => key.startsWith("tier-") || ["unit", "minimumOrderQuantity", "colours"].includes(key))) {
+      if (Object.keys(validationErrors).some((key) => key.startsWith("tier-") || ["unit", "minimumOrderQuantity", "colours", "seoTitle", "seoDescription"].includes(key))) {
         setMoreOpen(true);
       }
       setSubmitError("Check the highlighted boxes before saving.");
@@ -788,6 +807,54 @@ export function ProductForm({
           type="number"
           value={values.productWeight}
         />
+        <TextField
+          error={errors.sizeLength}
+          hint="Length, width and height, in cm. Fill in all three, or leave them empty."
+          id="product-size-length"
+          label="Size: length in cm (optional)"
+          min={0}
+          onChange={(value) => updateField("sizeLength", value)}
+          step={0.1}
+          type="number"
+          value={values.sizeLength}
+        />
+        <TextField
+          id="product-size-width"
+          label="Size: width in cm (optional)"
+          min={0}
+          onChange={(value) => updateField("sizeWidth", value)}
+          step={0.1}
+          type="number"
+          value={values.sizeWidth}
+        />
+        <TextField
+          id="product-size-height"
+          label="Size: height in cm (optional)"
+          min={0}
+          onChange={(value) => updateField("sizeHeight", value)}
+          step={0.1}
+          type="number"
+          value={values.sizeHeight}
+        />
+        <TextField
+          error={errors.burnTimeHours}
+          hint="Only once you have tested it. Leave empty to hide it."
+          id="product-burn-time"
+          label="Burn time in hours (optional)"
+          min={1}
+          onChange={(value) => updateField("burnTimeHours", value)}
+          step={1}
+          type="number"
+          value={values.burnTimeHours}
+        />
+        <TextareaField
+          error={errors.careInstructions}
+          hint="Shown on this product's page. Leave empty to hide it."
+          id="product-care"
+          label="Care instructions (optional)"
+          onChange={(value) => updateField("careInstructions", value)}
+          value={values.careInstructions}
+        />
       </ProductFormSection>
 
       <details
@@ -825,6 +892,22 @@ export function ProductForm({
             onChange={(value) => updateField("colours", value)}
             placeholder="Red, White, Gold"
             value={values.colours}
+          />
+          <TextField
+            error={errors.seoTitle}
+            hint="The heading Google shows. Leave empty to use the product name."
+            id="product-seo-title"
+            label="Search title (optional)"
+            onChange={(value) => updateField("seoTitle", value)}
+            value={values.seoTitle}
+          />
+          <TextareaField
+            error={errors.seoDescription}
+            hint="The short text under it in Google, up to 160 characters. Leave empty to use the description."
+            id="product-seo-description"
+            label="Search description (optional)"
+            onChange={(value) => updateField("seoDescription", value)}
+            value={values.seoDescription}
           />
         <div className="product-field product-field-wide">
           <div className="product-subsection-heading">

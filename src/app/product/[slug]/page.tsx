@@ -38,8 +38,10 @@ export async function generateMetadata({
   const product = await getProduct(slug);
   if (!product) return {};
   return pageMetadata({
-    title: pageTitle(product.name),
+    // A search title or description from the admin is used as it is; otherwise the usual wording.
+    title: product.seoTitle || pageTitle(product.name),
     description: shorten(
+      product.seoDescription ||
       product.description ||
         `${product.name} by BeaulaKrafts, ${formatPrice(product.price)}. Handmade in Hyderabad and delivered across India.`,
     ),
@@ -147,14 +149,35 @@ export default async function ProductPage({ params }: ProductPageProps) {
             ) : null}
 
             <div className="product-folds">
-              {product.weight && product.weightUnit ? (
+              {(product.weight && product.weightUnit) || product.size || product.burnTimeHours ? (
                 <details open>
                   <summary>Product details</summary>
                   <dl className="product-detail-specs">
-                    <dt>Weight</dt>
-                    <dd>
-                      {product.weight} {product.weightUnit}
-                    </dd>
+                    {product.weight && product.weightUnit ? (
+                      <>
+                        <dt>Weight</dt>
+                        <dd>
+                          {product.weight} {product.weightUnit}
+                        </dd>
+                      </>
+                    ) : null}
+                    {product.size ? (
+                      <>
+                        <dt>Size</dt>
+                        <dd>
+                          {[product.size.length, product.size.width, product.size.height]
+                            .map((side) => String(Number(side)))
+                            .join(" × ")}{" "}
+                          cm
+                        </dd>
+                      </>
+                    ) : null}
+                    {product.burnTimeHours ? (
+                      <>
+                        <dt>Burn time</dt>
+                        <dd>About {product.burnTimeHours} hours</dd>
+                      </>
+                    ) : null}
                   </dl>
                 </details>
               ) : null}
@@ -176,6 +199,12 @@ export default async function ProductPage({ params }: ProductPageProps) {
                       <li key={label}>{label}</li>
                     ))}
                   </ul>
+                </details>
+              ) : null}
+              {product.careInstructions ? (
+                <details>
+                  <summary>Care instructions</summary>
+                  <p className="product-care-instructions">{product.careInstructions}</p>
                 </details>
               ) : null}
               {careTips.length > 0 ? (
