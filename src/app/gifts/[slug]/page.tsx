@@ -57,7 +57,9 @@ export default async function LandingPage({ params }: LandingPageProps) {
   const { page, preview } = found;
   const [allProducts, categories] = await Promise.all([getPublicProducts(), getPublicCategories()]);
   // In the order chosen; products that are gone or sold out are simply left out.
-  const products = page.productIds.flatMap((id) => allProducts.filter((product) => product.id === id));
+  const products = page.showAllProducts
+    ? allProducts
+    : page.productIds.flatMap((id) => allProducts.filter((product) => product.id === id));
   const whatsapp = `https://wa.me/${ORDER_WHATSAPP_NUMBER}?text=${encodeURIComponent(
     page.whatsappText || "Hello BeaulaKrafts, I have a question.",
   )}`;

@@ -21,6 +21,7 @@ const EMPTY_PAGE: LandingPage = {
   heading: "",
   intro: "",
   productIds: [],
+  showAllProducts: false,
   questions: [],
   whatsappText: "",
   seoTitle: "",
@@ -124,6 +125,16 @@ export function LandingEditor({ canEdit, canPublish, initial, products }: {
 
               <fieldset className="content-picker settings-field-wide">
                 <legend>Products</legend>
+                <label className="landing-show-all">
+                  <input
+                    checked={page.showAllProducts}
+                    disabled={!canEdit}
+                    onChange={(event) => change(index, { showAllProducts: event.target.checked })}
+                    type="checkbox"
+                  />
+                  <span>Show all products from the shop (new products appear by themselves)</span>
+                </label>
+                {!page.showAllProducts && (<>
                 <p className="settings-note">
                   Choose up to {MAX_LANDING_PRODUCTS}. With none chosen, the page shows no products.
                   {" "}<strong>{page.productIds.length}</strong> selected.
@@ -148,6 +159,7 @@ export function LandingEditor({ canEdit, canPublish, initial, products }: {
                     );
                   })}
                 </div>
+                </>)}
               </fieldset>
 
               <fieldset className="settings-field-wide landing-questions">

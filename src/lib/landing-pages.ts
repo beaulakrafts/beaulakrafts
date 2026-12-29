@@ -18,6 +18,8 @@ export type LandingPage = {
   heading: string;
   intro: string;
   productIds: string[];
+  // Shows every product in the shop instead of the chosen ones.
+  showAllProducts: boolean;
   questions: LandingQuestion[];
   // Filled in for the customer when they tap the WhatsApp button.
   whatsappText: string;
@@ -34,6 +36,7 @@ export const DEFAULT_LANDING_PAGES: LandingPage[] = [
     intro:
       "Small handmade candles and wax sachets for weddings, birthdays and poojas. Tell us how many you need and your date.",
     productIds: [],
+    showAllProducts: false,
     questions: [
       {
         question: "Is there a minimum?",
@@ -64,6 +67,7 @@ export const DEFAULT_LANDING_PAGES: LandingPage[] = [
     intro:
       "Handmade soy candles and wax sachets for your team, clients or event. Message us your quantity and date for a price.",
     productIds: [],
+    showAllProducts: false,
     questions: [
       {
         question: "Is there a minimum?",
@@ -98,6 +102,7 @@ export const DEFAULT_LANDING_PAGES: LandingPage[] = [
     intro:
       "Wax flower candles, little bouquets and teddy candles, hand-poured in Hyderabad. Delivered anywhere in India.",
     productIds: [],
+    showAllProducts: false,
     questions: [
       {
         question: "Will it arrive before Valentine's Day?",
@@ -157,6 +162,7 @@ function parsePage(raw: unknown, index: number): LandingPage {
     heading: text(source, "heading", `heading for ${where}`, 80, true),
     intro: text(source, "intro", `intro for ${where}`, 600),
     productIds: [...new Set(productIds as string[])],
+    showAllProducts: source.showAllProducts === true,
     questions: questions.map((item, number) => {
       const entry = record(item);
       return {

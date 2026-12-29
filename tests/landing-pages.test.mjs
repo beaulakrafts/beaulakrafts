@@ -34,6 +34,15 @@ test("a page is saved trimmed, with each product once", () => {
   const [saved] = parseLandingPages({ pages: [page({ heading: "  Return gifts ", productIds: [id, id] })] });
   assert.equal(saved.heading, "Return gifts");
   assert.deepEqual(saved.productIds, [id]);
+  assert.equal(saved.showAllProducts, false);
+});
+
+test("a page can show every product, and older saved pages default to chosen products", () => {
+  const [all] = parseLandingPages({ pages: [page({ showAllProducts: true })] });
+  assert.equal(all.showAllProducts, true);
+  const older = page();
+  delete older.showAllProducts;
+  assert.equal(parseLandingPages({ pages: [older] })[0].showAllProducts, false);
 });
 
 test("bad pages are refused", () => {

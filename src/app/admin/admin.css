@@ -4130,6 +4130,14 @@
   gap: 18px;
 }
 
+.landing-show-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-weight: 600;
+}
+
 .landing-questions {
   display: grid;
   gap: 12px;
