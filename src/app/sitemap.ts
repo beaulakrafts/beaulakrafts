@@ -1,4 +1,6 @@
 import type { MetadataRoute } from "next";
+import { getLandingPages } from "@/lib/landing-catalog";
+import { LANDING_PATH } from "@/lib/landing-pages";
 import { POLICIES, POLICIES_UPDATED } from "@/lib/policies";
 import { getLastChanged, getPublicCategories, getPublicProducts } from "@/lib/public-catalog";
 import { getPrivacyPolicy, getSeason } from "@/lib/public-content";
@@ -9,8 +11,8 @@ import { SITE_URL } from "@/lib/site-url";
 export const dynamic = "force-dynamic";
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const [categories, products, changed, privacy, season] = await Promise.all([
-    getPublicCategories(), getPublicProducts(), getLastChanged(), getPrivacyPolicy(), getSeason(),
+  const [categories, products, changed, privacy, season, landing] = await Promise.all([
+    getPublicCategories(), getPublicProducts(), getLastChanged(), getPrivacyPolicy(), getSeason(), getLandingPages(),
   ]);
   const newest = products.map(({ id }) => changed.get(id)).filter((date) => date !== undefined)
     .sort((a, b) => b.getTime() - a.getTime())[0];
@@ -21,6 +23,8 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     ["/shop", newest],
     ["/our-story"],
     ...(season?.hasGifts ? [[CHRISTMAS_GIFTS_PATH, newest] as [string, Date?]] : []),
+    // Only published gift pages; drafts stay unknown to search engines.
+    ...landing.filter(({ published }) => published).map(({ slug }): [string, Date?] => [`${LANDING_PATH}/${slug}`]),
     ...categories.map(({ id, slug }): [string, Date?] => [`/category/${slug}`, changed.get(id)]),
     ...products.map(({ id, slug }): [string, Date?] => [`/product/${slug}`, changed.get(id)]),
     ...POLICIES.map(({ slug }): [string, Date?] => [

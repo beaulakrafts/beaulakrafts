@@ -107,6 +107,14 @@ export const ADMIN_NAVIGATION_ITEMS: readonly AdminNavigationItem[] = [
     viewPermission: "content.view",
   },
   {
+    id: "landing-pages",
+    label: "Landing pages",
+    icon: "content",
+    parent: "website-content",
+    href: "/admin/landing-pages",
+    viewPermission: "content.view",
+  },
+  {
     id: "themes",
     label: "Themes",
     icon: "themes",

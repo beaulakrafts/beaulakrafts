@@ -14,6 +14,7 @@ import {
 } from "@/lib/content-validation";
 import { db } from "@/lib/db";
 import { PrivacyPolicyError } from "@/lib/privacy-policy";
+import { LandingPageError } from "@/lib/landing-pages";
 import { getProductImageUrl } from "@/lib/product-media";
 import {
   HOMEPAGE_CONTENT_KEY,
@@ -236,7 +237,7 @@ export function getContentApiError(error: unknown) {
   if (error instanceof AdminAuthorizationError) {
     return { status: error.status, message: error.message };
   }
-  if (error instanceof ContentValidationError || error instanceof PrivacyPolicyError) {
+  if (error instanceof ContentValidationError || error instanceof PrivacyPolicyError || error instanceof LandingPageError) {
     return { status: error.status, message: error.message };
   }
   if (error instanceof SyntaxError) {

@@ -1208,6 +1208,26 @@ img {
   line-height: 1.2;
 }
 
+/* Gift landing pages: a WhatsApp button under the intro, and a note on unpublished drafts. */
+.landing-whatsapp {
+  margin-top: 20px;
+}
+
+.landing-page .catalogue-heading {
+  margin-bottom: 36px;
+}
+
+.landing-draft-note {
+  max-width: 560px;
+  margin: 0 auto 18px;
+  padding: 10px 14px;
+  border: 1px solid var(--line);
+  background: var(--stone);
+  color: var(--charcoal);
+  font-size: 14px;
+  text-align: center;
+}
+
 .catalogue-intro {
   max-width: 560px;
   margin: 12px auto 0;

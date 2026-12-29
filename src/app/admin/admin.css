@@ -4123,3 +4123,36 @@
     margin-left: 8px;
   }
 }
+
+/* Landing pages: each question and answer stacked, with room between them. */
+.landing-editor {
+  display: grid;
+  gap: 18px;
+}
+
+.landing-questions {
+  display: grid;
+  gap: 12px;
+  border: 0;
+  margin: 0;
+  padding: 0;
+}
+
+.landing-question {
+  display: grid;
+  gap: 8px;
+  padding: 12px;
+  border: 1px solid var(--admin-line);
+}
+
+.landing-question label {
+  display: grid;
+  gap: 4px;
+  font-size: 13px;
+}
+
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+}
