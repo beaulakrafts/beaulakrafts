@@ -125,6 +125,9 @@ export default async function ProductPage({ params }: ProductPageProps) {
             <p className="product-detail-price">
               {formatPrice(product.price)}
             </p>
+            {product.description ? (
+              <p className="product-detail-description">{product.description}</p>
+            ) : null}
             {product.inStock ? null : (
               <p className="product-detail-status">Out of stock</p>
             )}
@@ -144,9 +147,6 @@ export default async function ProductPage({ params }: ProductPageProps) {
                 ? `Flat ${formatPrice(storefront.deliveryFee)} delivery per order, anywhere in India.`
                 : "Free delivery, anywhere in India."}
             </p>
-            {product.description ? (
-              <p className="product-detail-description">{product.description}</p>
-            ) : null}
 
             <div className="product-folds">
               {(product.weight && product.weightUnit) || product.size || product.burnTimeHours ? (

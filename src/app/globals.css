@@ -1525,7 +1525,7 @@ img {
 }
 
 .product-detail-description {
-  margin: 16px 0 0;
+  margin: 4px 0 20px;
   color: var(--muted);
   font-size: 15px;
   line-height: 1.8;
